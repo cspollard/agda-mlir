@@ -18,7 +18,7 @@ open import Syntax.Ty
 open import Signature.Arith
 open import Syntax.Free Arith
 open import Syntax.Free.Category Arith using (Free; Free-cartesian)
-open import Semantics.Float using (Float-rawSemiring)
+open import Semantics.Float using (oracle)
 open import Codegen.Functor Arith using (emit; emit-resp-≈)
 
 one : 𝟙 ⇒ F32
@@ -51,7 +51,7 @@ poly′≈poly = begin
     open BinaryProducts (Cartesian.products Free-cartesian) using (⟨⟩∘; ⟨⟩-cong₂)
 
 -- Therefore equal in every reference semantics, by functoriality.
-module _ {c ℓ} (R : RawSemiring c ℓ) where
+module _ {c ℓ} (R : Scalar → RawSemiring c ℓ) where
   open Reference R
 
   poly′-meaning : ∀ x → ⟦ poly′ ⟧ x ≡ ⟦ poly ⟧ x
@@ -67,7 +67,7 @@ poly′-code = emit-resp-≈ poly′≈poly
 -- Float oracle (no laws assumed; this is a computation, not a proof
 -- about reals).
 private
-  open Reference Float-rawSemiring
+  open Reference oracle
 
   test : ⟦ poly ⟧ 3.0 ≡ 10.0
   test = refl

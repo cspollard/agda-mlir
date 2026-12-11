@@ -6,8 +6,8 @@
 void rt_puts(const char *s) { fputs(s, stdout); }
 void rt_eputs(const char *s) { fputs(s, stderr); }
 
-void rt_print_f32(float x) { printf("%g\n", (double)x); }
-void rt_print_f64(double x) { printf("%g\n", x); }
+void rt_print_f32(float x) { printf("%.9g\n", (double)x); }
+void rt_print_f64(double x) { printf("%.17g\n", x); }
 void rt_print_i64(int64_t x) { printf("%lld\n", (long long)x); }
 
 void *rt_stdout(void) { return stdout; }

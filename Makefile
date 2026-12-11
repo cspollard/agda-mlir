@@ -11,6 +11,8 @@ CLANG          := $(LLVM_BIN)/clang
 # Type-checking must fit in 4GB of heap; each module should check in
 # under a minute (see `make profile`).
 AGDA := agda +RTS -M4G -RTS
+# The generated driver is capped too (baked into the executable).
+GHC_FLAGS := --ghc-flag=-with-rtsopts=-M4G
 
 BUILD := build
 GEN   := $(BUILD)/agda-mlir-gen
@@ -19,7 +21,7 @@ SRCS  := $(shell find src -name '*.agda')
 # Lowering pipeline (M0/M1: scalars + func + llvm only).
 PIPELINE := --convert-arith-to-llvm --convert-func-to-llvm --reconcile-unrealized-casts
 
-.PHONY: check profile gen hello poly raw clean
+.PHONY: check profile gen hello poly raw test-random clean
 .PRECIOUS: $(BUILD)/%.mlir $(BUILD)/%.ll
 
 check:
@@ -32,7 +34,7 @@ profile:
 
 $(GEN): $(SRCS)
 	@mkdir -p $(BUILD)
-	$(AGDA) --compile --compile-dir=$(BUILD)/MAlonzo src/Driver/Main.agda
+	$(AGDA) --compile $(GHC_FLAGS) --compile-dir=$(BUILD)/MAlonzo src/Driver/Main.agda
 	mv $(BUILD)/MAlonzo/Main $(GEN)
 
 gen: $(GEN)
@@ -48,6 +50,13 @@ $(BUILD)/%.exe: $(BUILD)/%.ll runtime/rt.c
 
 hello poly raw: %: $(BUILD)/%.exe
 	./$<
+
+# M2 exit test: random programs verify and agree with the oracle.
+N    ?= 200
+SEED ?= 1
+test-random: $(GEN)
+	MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) \
+	PIPELINE="$(PIPELINE)" test/random.sh $(N) $(SEED)
 
 clean:
 	rm -rf $(BUILD) _build

@@ -63,23 +63,40 @@ polyProg = A.render (A.func "poly" F32 F32 poly ∷ A.rawTop (mainCalling "poly"
 module R = Emit (printArith ⊕ᴱ printRaw)
 open import Syntax.Free (Arith ⊕ Raw) as P using (_∘_; ⟨_,_⟩; gen; id; !)
 open import Data.Sum.Base using (inj₁; inj₂)
+open import Syntax.Free.Subst Arith (Arith ⊕ Raw) using (rename)
+open import Examples.Poly using (one)
 
 -- x ↦ (x·x via raw MLIR) + 1
 rawPoly : F32 P.⇒ F32
 rawPoly = gen (inj₁ addf)
         ∘ ⟨ gen (inj₂ (raw "{o0} = arith.mulf {i0}, {i0} : f32"))
-          , gen (inj₁ (constf 1)) ∘ ! ⟩
+          , rename inj₁ one ∘ ! ⟩
 
 rawProg : String
 rawProg = R.render (R.func "rawpoly" F32 F32 rawPoly ∷ R.rawTop (mainCalling "rawpoly") ∷ [])
 
 ------------------------------------------------------------------------
 
+-- random / expected: random programs and their oracle outputs.
+open import Data.Maybe.Base using (Maybe; just; nothing)
+open import Data.Nat.Base using (ℕ)
+open import Data.Nat.Show using (readMaybe)
+import Testing.Random as Random
+
+usage : String
+usage = "// usage: agda-mlir-gen (hello | poly | raw | random N SEED | expected N SEED)\n"
+
+withNums : (ℕ → ℕ → String) → Maybe ℕ → Maybe ℕ → String
+withNums k (just n) (just s) = k n s
+withNums k _        _        = usage
+
 select : List String → String
 select ("hello" ∷ _) = hello
 select ("poly"  ∷ _) = polyProg
 select ("raw"   ∷ _) = rawProg
-select _             = "// usage: agda-mlir-gen (hello | poly | raw)\n"
+select ("random"   ∷ n ∷ s ∷ _) = withNums Random.mlir     (readMaybe 10 n) (readMaybe 10 s)
+select ("expected" ∷ n ∷ s ∷ _) = withNums Random.expected (readMaybe 10 n) (readMaybe 10 s)
+select _             = usage
 
 main : Main
 main = run (getArgs >>= λ args → putStr (select args))

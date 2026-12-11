@@ -15,12 +15,18 @@ open import Data.List.Base as List using (List; []; _∷_)
 open import Data.Nat.Base using (ℕ; zero; suc)
 open import Data.Nat.Show using (show)
 open import Data.Product.Base using (_×_; _,_)
+open import Function.Base using (case_of_)
 open import Data.String.Base as String using (String; _++_; intersperse; unlines)
 open import Data.Sum.Base using (inj₁; inj₂)
 
 open import Syntax.Ty
 open import Syntax.Sig using (Sig; _⊕_)
 import Syntax.Free as Free
+
+------------------------------------------------------------------------
+-- NB: Agda's `let` is substitution, not sharing (`let x = e in x + x`
+-- runs e twice when compiled).  Bind intermediate results with
+-- `case e of λ x → …` (an application, which the backend shares).
 
 ------------------------------------------------------------------------
 -- Printing types
@@ -61,9 +67,9 @@ freshNames : String → (A : Obj) → ℕ → Names A × ℕ
 freshNames p 𝟙       n = ⟨⟩ , n
 freshNames p (‵ _)   n = ‵ (p ++ show n) , suc n
 freshNames p (A ⊗ B) n =
-  let a , n′ = freshNames p A n
-      b , n″ = freshNames p B n′
-  in (a , b) , n″
+  case freshNames p A n of λ (a , n′) →
+  case freshNames p B n′ of λ (b , n″) →
+  (a , b) , n″
 
 -- How each generator of a signature prints, given its operand and
 -- result names.  May produce several lines.
@@ -88,9 +94,9 @@ module Emit {Σ : Sig} (printGen : PrintGen Σ) where
   printBlock : ∀ {Γ C} → Block Γ C → Γ ⇛ (λ _ → String) → ℕ → List String × Names C
   printBlock (ret v)            ρ n = [] , mapAll ρ v
   printBlock (op {A} {B} s x k) ρ n =
-    let out  , n′  = freshNames "%v" B n
-        body , res = printBlock k (ext ρ out) n′
-    in printGen s (mapAll ρ x) out List.++ body , res
+    case freshNames "%v" B n of λ (out , n′) →
+    case printBlock k (ext ρ out) n′ of λ (body , res) →
+    printGen s (mapAll ρ x) out List.++ body , res
 
   data TopDecl : Set where
     rawTop : String → TopDecl
@@ -110,14 +116,15 @@ module Emit {Σ : Sig} (printGen : PrintGen Σ) where
 
   renderCode : String → (A B : Obj) → Code A B → List String
   renderCode name A B c =
-    let a , _      = freshNames "%arg" A 0
-        body , res = printBlock c (ext ε a) 0
-        outs   = names res
-        outTys = commaSep (List.map showTy (leaves B))
-        ret    = if0 outs "func.return" ("func.return " ++ commaSep outs ++ " : " ++ outTys)
-    in ("func.func @" ++ name ++ "(" ++ commaSep (typed (names a) (leaves A)) ++ ") -> (" ++ outTys ++ ") {")
-       ∷ List.map indent (body List.++ ret ∷ [])
-       List.++ "}" ∷ []
+    case freshNames "%arg" A 0 of λ (a , _) →
+    case printBlock c (ext ε a) 0 of λ (body , res) →
+    case commaSep (List.map showTy (leaves B)) of λ outTys →
+    ("func.func @" ++ name ++ "(" ++ commaSep (typed (names a) (leaves A)) ++ ") -> (" ++ outTys ++ ") {")
+    ∷ List.map indent (body List.++ returnLine (names res) outTys ∷ [])
+    List.++ "}" ∷ []
+    where
+      returnLine : List String → String → String
+      returnLine outs outTys = if0 outs "func.return" ("func.return " ++ commaSep outs ++ " : " ++ outTys)
 
   renderTop : TopDecl → List String
   renderTop (rawTop s)     = s ∷ []

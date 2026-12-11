@@ -48,10 +48,7 @@ private
     A B C : Obj
 
 -- Objects: determined by the base types, products go to products.
-⟦_⟧ₒ : Obj → 𝒟.Obj
-⟦ 𝟙 ⟧ₒ     = T.⊤
-⟦ ‵ t ⟧ₒ   = ⟦ t ⟧ᵀ
-⟦ A ⊗ B ⟧ₒ = ⟦ A ⟧ₒ P.× ⟦ B ⟧ₒ
+open import Syntax.Free.Objects 𝒟 ⟦_⟧ᵀ public using (⟦_⟧ₒ)
 
 -- An interpretation of the generators of Σ.
 Gens : Set ℓ

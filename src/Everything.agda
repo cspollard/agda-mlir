@@ -7,7 +7,9 @@ import Syntax.Ty
 import Syntax.Sig
 import Syntax.Free
 import Syntax.Free.Category
+import Syntax.Free.Objects
 import Syntax.Free.Universal
+import Syntax.Free.Subst
 import Semantics.Tensor
 import Semantics.Reference
 import Semantics.Float
@@ -20,3 +22,4 @@ import Codegen.Emit
 import Signature.Arith
 import Signature.Raw
 import Examples.Poly
+import Testing.Random

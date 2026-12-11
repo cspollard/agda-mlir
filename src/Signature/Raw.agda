@@ -23,6 +23,7 @@ open import Data.Maybe.Base using (Maybe; just; nothing; maybe′)
 open import Data.Nat.Base using (ℕ; zero; suc; _*_; _+_; _∸_)
 open import Data.Product.Base using (_×_; _,_)
 open import Data.String.Base as String using (String)
+open import Function.Base using (case_of_)
 
 open import Syntax.Ty
 open import Syntax.Sig using (Sig)
@@ -76,7 +77,7 @@ private
 
 instantiate : List String → List String → String → String
 instantiate ins outs s =
-  let cs = String.toList s in String.fromList (subst (List.length cs) ins outs cs)
+  case String.toList s of λ cs → String.fromList (subst (List.length cs) ins outs cs)
 
 printRaw : PrintGen Raw
 printRaw (raw s) ins outs = instantiate (names ins) (names outs) s ∷ []

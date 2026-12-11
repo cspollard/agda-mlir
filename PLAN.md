@@ -367,7 +367,7 @@ applied. Matmul is benchmarked against NumPy/BLAS.
 
 ## 5. Status
 
-**2026-12-11: M0 done, M1 skeleton done, M2 core done.** `make profile`: the whole project checks in about 6s, and every module in under 1s. Pinned toolchain: Homebrew LLVM 23.1.7
+**2026-12-11: M0 done, M1 skeleton done, M2 nearly done (exit tests pass).** `make profile`: the whole project checks in about 6s, and every module in under 1s. Pinned toolchain: Homebrew LLVM 23.1.7
 (MLIR) and Agda 2.7.0.1 with GHC 9.4.8. `make hello poly raw` prints `hello`, `10`, `10`. Everything except
 `Driver.Main` is `--without-K --safe`. `make check` type-checks it all.
 
@@ -381,10 +381,12 @@ can't import it.
 | `Syntax.Sig` | `Sig`, `∅`, `_⊕_` |
 | `Syntax.Free Σ` | Free cartesian syntax `_⇒_` and congruence `_≈_` |
 | `Syntax.Free.Category Σ` | agda-categories `Category`, `Cartesian`, `CartesianCategory` instances |
+| `Syntax.Free.Objects 𝒟 ⟦_⟧ᵀ` | `⟦_⟧ₒ`, independent of Σ, so that interpretations of different signatures agree on objects definitionally |
+| `Syntax.Free.Subst Σ₁ Σ₂` | Substitution of generators by programs, `⟪_⟫ : Free Σ₁ → Free Σ₂`, as a strict cartesian functor. `rename` (e.g. `inj₁` into `Σ ⊕ Raw`), and `⟦⟧-subst` (semantics commutes with substitution, via uniqueness) |
 | `Syntax.Free.Universal Σ 𝒟 ⟦_⟧ᵀ` | `Interpret ⟦_⟧ᴳ` gives `⟦_⟧`, `⟦⟧-resp-≈`, the functor `⟦_⟧F`, `IsCartesianF`/`CartesianF`, and uniqueness `⟦⟧-unique` |
-| `Semantics.Reference R` | Target `Sets`, base types over a `RawSemiring`, tensors as Naperian functors |
-| `Semantics.Float` | Raw (lawless) Float semiring, used only as a test oracle |
-| `Signature.Arith` | Toy f32 signature, with reference semantics, MLIR printing, and codegen correctness at every raw semiring |
+| `Semantics.Reference R` | Target `Sets`, with one raw semiring `R s` per scalar type. Tensors are Naperian functors. Literals are read in binary (O(log n)) |
+| `Semantics.Float` | `oracle`: lawless Float for `f32`/`f64`, ℤ/2^b for `i32`/`i64`/`index` (the machine's wrap-around), and GF(2) for `i1`. Test oracle only |
+| `Signature.Arith` | `add`, `mul` and `const` at every scalar type (`addf`/`addi`, …), with reference semantics, MLIR printing, and codegen correctness at every family of raw semirings |
 | `Signature.Raw` | Raw MLIR generator with `{iN}`/`{oN}` placeholders |
 | `Codegen.Block Σ` | SSA blocks with de Bruijn variables: `ret`, and `op` that binds one variable per result leaf. Also `seq`, `pair`, `idC`, `π₁C`, `π₂C`, `!C`, `genC` |
 | `Codegen.Unfold Σ` | Dataflow semantics: `unfold`/`run` from a block to op-trees `Tm` (the free monad over Σ), with lemmas for `run` on each structure and for substitution (`run-generic`) |
@@ -392,8 +394,9 @@ can't import it.
 | `Codegen.Functor Σ` | `emit` from the universal property, so it is a strict cartesian functor. `emit-resp-≈`, plus `emit-id`, `emit-∘`, … on the nose |
 | `Codegen.Correct Σ V` | Evaluation of code in any Sets-model, `Sem`, which respects `≈`. Theorem `correct`: `toS (Sem (emit f) w) ≡ ⟦ f ⟧ (toS w)` |
 | `Codegen.Emit` | Prints blocks. `PrintGen` gives one generator's lines from operand and result names. `TopDecl`, `render` |
+| `Testing.Random` | Seeded generator of random well-typed programs at every scalar type, their MLIR, and the oracle's expected outputs |
 | `Examples.Poly` | `poly′ ≈ poly`, so their meanings are equal in every raw semiring and `emit poly′ ≈ emit poly`. Float tests: `⟦ poly ⟧ 3.0 ≡ 10.0`, and the generated block evaluated in Agda gives `10.0` |
-| `Driver.Main` | `agda-mlir-gen hello\|poly\|raw` prints MLIR |
+| `Driver.Main` | `agda-mlir-gen hello\|poly\|raw\|random N SEED\|expected N SEED`. Built with a baked-in 4GB heap cap |
 
 Uniqueness in `⟦⟧-unique` is stated as follows: any structure-preserving
 assignment of morphisms, on the same object map, is `≈` to `⟦_⟧`.
@@ -412,15 +415,22 @@ M2 design notes:
   the two share. CSE is sound in this category, since equality is
   dataflow, but is not yet implemented.
 
+M2 exit test: `make test-random N=500 SEED=…` (`test/random.sh`).
+- Random programs of 0–76 ops at all six scalar types must pass
+  `mlir-opt`, lower and run.
+- Their outputs must agree with the oracle: exactly for integers
+  (including overflow) and to a relative tolerance for floats.
+- Seeds 1, 2, 3, 42 and 1234 all pass (2,500 programs).
+
+Lesson (performance): Agda's `let` is *substitution*. `let x = e in x + x`,
+and `let (a , b) = e`, evaluate `e` once per use when compiled, which can be
+exponential. Bind with `case e of λ x → …` or a helper function instead.
+
 Open items (rest of M2):
 
-- `⟦_⟧ᵀ` uses one carrier for every scalar type. A per-scalar family of
-  structures is needed (ints vs floats).
 - `Signature.Raw` has no reference semantics yet. The plan is an
-  optional `ref` field.
-- A signature-renaming functor (`Free Σ₁ → Free Σ₂`) is needed so that
-  programs written over `Arith` can be reused inside `Arith ⊕ Raw`.
-- More generators: `func.call`, `math.*`, integer `arith`, and tensors.
-- Exit tests: random well-typed terms must verify in `mlir-opt`, and the
-  compiled code must agree with the Float oracle. This needs a
-  term generator and a harness script.
+  optional `ref` field, which must be parametric in the model.
+- More generators: `func.call` (non-inlined functions), comparisons and
+  `select`, and `math.*`. Division needs the field structure.
+- Non-integer constants: rationals interpreted by the model, or weights
+  passed as inputs (decide by M5).
