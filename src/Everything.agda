@@ -46,3 +46,6 @@ import Syntax.Term
 import Syntax.Term.Sound
 import Surface.Linalg
 import Linear.NatDiv
+import Linear.Einsum.Spec
+import Signature.Linalg.Einsum
+import Examples.Einsum

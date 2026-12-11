@@ -28,6 +28,9 @@ open import Signature.Arith as Ar using (S; isFloat)
 open import Signature.Real as Re using (Body)
 open import Signature.Linalg as La using (Linalg; Tsr; Args; Comb; sumᶜ; maxᶜ; validReduce)
 import Syntax.Free Body as BF
+open import Data.String.Base using (String)
+open import Linear.Einsum.Spec using (outShape)
+open import Signature.Linalg.Einsum as E using (Ok)
 
 open import Syntax.Term Linalg public
 import Syntax.Term
@@ -120,3 +123,20 @@ max[ g ] {v} x = op (La.reduce _ maxᶜ g {v}) x
 -- The identity index map, for an input read at the iteration point.
 id′ : Z ⇒ⁱ Z
 id′ = idⁱ _
+
+-- Einsum by named axes: einsum₂ "ij,jk->ik" x y is one generic
+-- (Signature.Linalg.Einsum).  The spec is checked against the shapes
+-- by computation.
+einsum₁ : (spec : String) → .{True (Ok s spec (S₁ ∷ []))} →
+          Tm Δ (Tsr S₁ s) → Tm Δ (Tsr (outShape spec (S₁ ∷ [])) s)
+einsum₁ {s = s} {S₁ = S₁} spec {ok} x = op (E.einsum s spec (S₁ ∷ []) {ok}) (x , ⟨⟩)
+
+einsum₂ : (spec : String) → .{True (Ok s spec (S₁ ∷ S₂ ∷ []))} →
+          Tm Δ (Tsr S₁ s) → Tm Δ (Tsr S₂ s) → Tm Δ (Tsr (outShape spec (S₁ ∷ S₂ ∷ [])) s)
+einsum₂ {s = s} {S₁ = S₁} {S₂ = S₂} spec {ok} x y = op (E.einsum s spec (S₁ ∷ S₂ ∷ []) {ok}) (x , y , ⟨⟩)
+
+einsum₃ : (spec : String) → .{True (Ok s spec (S₁ ∷ S₂ ∷ S₃ ∷ []))} →
+          Tm Δ (Tsr S₁ s) → Tm Δ (Tsr S₂ s) → Tm Δ (Tsr S₃ s) →
+          Tm Δ (Tsr (outShape spec (S₁ ∷ S₂ ∷ S₃ ∷ [])) s)
+einsum₃ {s = s} {S₁ = S₁} {S₂ = S₂} {S₃ = S₃} spec {ok} x y z =
+  op (E.einsum s spec (S₁ ∷ S₂ ∷ S₃ ∷ []) {ok}) (x , y , z , ⟨⟩)

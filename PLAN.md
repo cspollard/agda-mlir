@@ -420,7 +420,10 @@ can't import it.
 | `Syntax.Term` | (M3) Named-variable front end: intrinsically typed terms written with Agda lambdas (`fun₁`, `fun₂`, `fun₃`, `let′ x ≔ e ⨾ b`), variables found by position, with a decidable scope check; `compile` into the free cartesian category, with `let′` compiled to `b ∘ ⟨ id , e ⟩`, so e is shared |
 | `Syntax.Term.Sound` | (M3) `compile-sound`: in every Sets model, `⟦ compile t ⟧ ρ ≡ eval t ρ` |
 | `Linear.NatDiv` | `_/′_`, `_%′_` on ℕ without `NonZero` instances (builtin helpers) |
-| `Surface.Linalg` | (M3) Surface syntax for tensors: `map₁/₂/₃` with bodies as lambdas (`+ * - / exp max lit`), `sum[ g ]`, `max[ g ]`; float evidence as `True (isFloat s)`, or `open Float s fl` in generic code |
+| `Linear.Einsum.Spec` | (M3) Named-axis einsum specs (`"ij,jk->ik"`): parsing; iteration space (output letters first) as a flat product; index maps and output map computed from the operand shapes, with sizes and arities checked (`plan`, `outShape`) |
+| `Signature.Linalg.Einsum` | (M3) `einsum s spec Ss`: one sum-of-products `mapReduce`; the side condition `Ok s spec Ss` is one decidable check |
+| `Examples.Einsum` | (M3) Checks by computation: output shapes, equality with the hand-written matmul generator, the affine maps, accepted and rejected specs |
+| `Surface.Linalg` | (M3) Surface syntax for tensors: `map₁/₂/₃` with bodies as lambdas (`+ * - / exp max lit`), `sum[ g ]`, `max[ g ]`, `einsum₁/₂/₃ "spec"`; float evidence as `True (isFloat s)`, or `open Float s fl` in generic code |
 | `NN.Softmax` | (M3) Numerically stable softmax along the fibres of any index map `g`, in the surface syntax (4 generics: m and e shared). `softmaxPF` is the old point-free form (6 generics); `softmax≡softmaxPF` holds by refl in every model |
 | `Testing.Linalg` | (M3) 70 programs: contractions, pointwise maps (1–3 inputs, broadcasting), reductions, unfused/fused matmul at f32/f64/i32/i64, plus softmax (rows, columns, fused), max reduction and a sub/div/exp map at f32/f64. The oracle tags each line with its type: integers must be exact, floats within relative 1e-5 (f32) or 1e-12 (f64). `make test-linalg` |
 | `Examples.MatMul` | (M3) `refl` tests: matmul's affine maps and a concrete product over ℕ |

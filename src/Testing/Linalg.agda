@@ -47,6 +47,7 @@ open import Signature.Real using (Body)
 import Syntax.Free Body as A
 open import NN.Softmax using (softmax; softmaxPF)
 import Surface.Linalg as Su
+open import Signature.Linalg.Einsum using (einsum)
 open import Data.Bool.Base using () renaming (T to True)
 open import Data.Sum.Base using (inj₁; inj₂)
 import Syntax.Free Linalg as L
@@ -143,6 +144,19 @@ forScalar s =
   -- unfused, and fused by the pass
   ∷ mkCase s (ι 2 ⊗ ι 3 ∷ ι 3 ⊗ ι 4 ∷ []) (ι 2 ⊗ ι 4) (matmulUnfused s)
   ∷ mkCase s (ι 2 ⊗ ι 3 ∷ ι 3 ⊗ ι 4 ∷ []) (ι 2 ⊗ ι 4) (fuse (matmulUnfused s))
+  -- einsum by named axes
+  ∷ mkCase s (ι 2 ⊗ ι 3 ∷ []) (ι 3 ⊗ ι 2) (gen (einsum s "ij->ji" _))       -- transpose
+  ∷ mkCase s (ι 3 ⊗ ι 3 ∷ []) 𝟏 (gen (einsum s "ii->" _))                     -- trace
+  ∷ mkCase s (ι 3 ⊗ ι 3 ∷ []) (ι 3) (gen (einsum s "ii->i" _))                -- diagonal
+  ∷ mkCase s (ι 2 ⊗ ι 2 ⊗ ι 3 ∷ ι 2 ⊗ ι 3 ⊗ ι 4 ∷ []) (ι 2 ⊗ ι 2 ⊗ ι 4)              -- batch matmul
+      (gen (einsum s "bij,bjk->bik" _))
+  ∷ mkCase s (ι 2 ⊗ ι 3 ∷ ι 3 ⊗ ι 4 ∷ ι 4 ⊗ ι 2 ∷ []) (ι 2 ⊗ ι 2)                   -- chain x y z
+      (gen (einsum s "ij,jk,kl->il" _))
+  ∷ mkCase s (ι 2 ⊗ ι 3 ∷ ι 3 ⊗ ι 4 ∷ []) (ι 4)                                      -- column sums of x y
+      (Su.fun₂ (λ x y →
+         Su.let′ (Su.einsum₂ "ij,jk->ik" x y) λ t →
+         Su.einsum₁ "ik->k" t)
+       ∘ L.⟨ L.π₁ , L.π₁ ∘ L.π₂ ⟩)
   ∷ []
 
 -- Float-only programs.  softmax is written in the surface syntax
