@@ -100,6 +100,25 @@ Lin = categoryHelper record
   }
 
 ------------------------------------------------------------------------
+-- Matrices act on vectors
+
+apply-cong : ∀ {M N : Mat S T} → M ≈ N → ∀ v t → apply M v t ≈ᴿ apply N v t
+apply-cong {S} e v t = ∑-cong S (λ s → *-cong (e t s) reflᴿ)
+
+-- Applying a product is applying one matrix after the other.
+apply-∘ : ∀ (N : Mat U T) (M : Mat S U) v t → apply N (apply M v) t ≈ᴿ apply (N ∘M M) v t
+apply-∘ {U} {T} {S} N M v t = begin
+  ∑ U (λ u → N t u * ∑ S (λ s → M u s * v s))
+    ≈⟨ ∑-cong U (λ u → ∑-*ˡ S (N t u) _) ⟩
+  ∑ U (λ u → ∑ S (λ s → N t u * (M u s * v s)))
+    ≈⟨ ∑-comm U S _ ⟩
+  ∑ S (λ s → ∑ U (λ u → N t u * (M u s * v s)))
+    ≈⟨ ∑-cong S (λ s → ∑-cong U (λ u → symᴿ (*-assoc _ _ _))) ⟩
+  ∑ S (λ s → ∑ U (λ u → (N t u * M u s) * v s))
+    ≈⟨ ∑-cong S (λ s → symᴿ (∑-*ʳ U (v s) _)) ⟩
+  ∑ S (λ s → ∑ U (λ u → N t u * M u s) * v s)  ∎
+
+------------------------------------------------------------------------
 -- ⊕ as cartesian product, 𝟘 terminal
 
 π₁M : Mat (S ⊕ T) S

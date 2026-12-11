@@ -21,7 +21,7 @@ open import Data.Nat.Base using (ℕ)
 open import Data.Nat.Binary.Base using (ℕᵇ; zero; 2[1+_]; 1+[2_]) renaming (fromℕ to toℕᵇ)
 import Level
 
-open import Semantics.Tensor using (Tensor)
+open import Linear.Prod using (P)
 
 RefCC : CartesianCategory (Level.suc c) c c
 RefCC = record { U = Sets c ; cartesian = Product.Sets-is }
@@ -34,7 +34,7 @@ Car s = R.Carrier s
 
 ⟦_⟧ᵀ : Ty → Set c
 ⟦ scalar s    ⟧ᵀ = Car s
-⟦ tensor ns s ⟧ᵀ = Tensor ns (Car s)
+⟦ tensor S s ⟧ᵀ = P S → Car s
 
 -- Numeric literals, meaningful in any semiring: n is read in binary,
 -- by doubling (x + x), so a literal costs O(log n) operations.  In a

@@ -9,15 +9,17 @@ module Syntax.Ty where
 
 open import Data.List.Base using (List; []; _∷_; _++_)
 open import Data.Nat.Base using (ℕ)
+open import Linear.Prod using (Prod)
 
 -- MLIR scalar (builtin) types we support.
 data Scalar : Set where
   i1 i32 i64 index f32 f64 : Scalar
 
--- Object-language value types.  Tensors have static shapes for now.
+-- Object-language value types.  Tensors have static product shapes
+-- (MLIR sees their dimensions, Linear.Prod.dimsᴾ).
 data Ty : Set where
   scalar : Scalar → Ty
-  tensor : List ℕ → Scalar → Ty
+  tensor : Prod → Scalar → Ty
 
 -- Objects of the free cartesian category: finite products of Ty.
 -- 𝟙 is the terminal object, _×_ the (cartesian) product.

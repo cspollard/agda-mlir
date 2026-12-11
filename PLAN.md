@@ -406,8 +406,11 @@ can't import it.
 | `Linear.Idx` | (M3) `Idx`: shapes and arbitrary position maps |
 | `Linear.Index` | (M3) Index maps as syntax over product shapes `Prod`: each output axis picks an input axis of equal extent. `IndexCC`, the free cartesian category on axes, with a faithful functor `⟦_⟧F : Index → Idx`, and `affineMap` printing |
 | `Linear.Einsum R` | (M3) Binary contraction along a span, `g_! (f₁* x · f₂* y)` (definitions in `Linear.Einsum.Base` over raw semirings). Theorem `MatMul.matmul-∘`: matmul as a contraction is composition in Lin |
-| `Signature.Linalg` | (M3) Generator `contract s f₁ f₂ g` on tensors of product shapes, with a decidable side condition (every axis is used, and the output map is a projected permutation). Reference semantics via `Linear.Einsum.Base` and `encode`/`decode`; prints as `linalg.fill` and `linalg.generic` |
-| `Testing.Linalg` | (M3) 28 contractions (matmul, transposed variants, outer, dot, diagonal, matvec) at f32/f64/i32/i64, with an oracle. `make test-linalg` |
+| `Linear.Prod` | (M3) Product shapes `Prod` (`𝟏 ι ⊗`), `P`, `dimsᴾ` (what MLIR sees) and row-major `positions`. `Syntax.Ty`'s `tensor` is indexed by `Prod`, so shapes unify structurally and the semantics needs no encode/decode |
+| `Signature.Linalg` | (M3) `linalg.generic` in three forms, with n inputs and an `Arith` body printed inline in the region: `map s fs b` (gather plus pointwise), `reduce s g` (`g_!`), and `mapReduce s fs g b` (fused, body `acc + b(…)`). Decidable side conditions (axes covered, output a projected permutation). Reference semantics via `Linear.Einsum.Base` |
+| `Signature.Linalg.Laws` | (M3) Proven rewrites: fusion `reduce g ∘ map fs b = mapReduce fs g b` (refl, any raw semiring); `reduce-id` and `reduce-∘` (any lawful semiring per scalar) |
+| `Signature.Linalg.Fuse` | (M3) A rewrite pass with proof: `fuse` replaces every `reduce ∘ map` by `mapReduce` when the side condition allows; `fuse-sound : ⟦ fuse f ⟧ x ≡ ⟦ f ⟧ x` in every raw-semiring model. Matches through a view, so there are no stuck catch-alls |
+| `Testing.Linalg` | (M3) 60 programs (contractions, pointwise maps with 1–3 inputs and broadcasting, reductions, and an unfused matmul before and after `fuse`) at f32/f64/i32/i64, with an oracle. A `refl` test checks that `fuse` fuses. `make test-linalg` |
 | `Examples.MatMul` | (M3) `refl` tests: matmul's affine maps and a concrete product over ℕ |
 | `Linear.Reindex R` | (M3) `Idx` (position maps), `f*` and `f_!` as functors `Pull : Idx^op → Lin` and `Push : Idx → Lin`, `f_! ≈ (f*)ᵀ`, and `f*` is a gather |
 

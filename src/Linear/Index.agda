@@ -32,25 +32,12 @@ open import Categories.Functor.Core using (Functor)
 
 open import Linear.Shape as Sh using (Shape; Pos)
 open import Linear.Idx using (Idx)
+open import Linear.Prod public
 
-infixr 7 _⊗_
 infixr 4 _,_
 
 ------------------------------------------------------------------------
 -- Product shapes and their axes
-
-data Prod : Set where
-  𝟏   : Prod
-  ι   : ℕ → Prod
-  _⊗_ : Prod → Prod → Prod
-
-⌜_⌝ : Prod → Shape
-⌜ 𝟏 ⌝     = Sh.𝟏
-⌜ ι n ⌝   = Sh.ι n
-⌜ S ⊗ T ⌝ = ⌜ S ⌝ Sh.⊗ ⌜ T ⌝
-
-P : Prod → Set
-P S = Pos ⌜ S ⌝
 
 private
   variable

@@ -30,7 +30,10 @@ import Linear.Index
 import Linear.Sum.Base
 import Linear.Einsum.Base
 import Linear.Einsum
+import Linear.Prod
 import Signature.Linalg
+import Signature.Linalg.Laws
+import Signature.Linalg.Fuse
 import Examples.MatMul
 import Testing.Linalg
 import Linear.Shape.Flat

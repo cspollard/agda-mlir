@@ -17,5 +17,5 @@ paste -d ' ' $B.expected $B.actual | awk -v k="$K" '
   $1 + 0 != $2 + 0 { fails++; printf "FAIL line %d: expected %s, got %s\n", NR, $1, $2 }
   END {
     if (fails) { printf "%d/%d elements wrong\n", fails, NR; exit 1 }
-    printf "ok: %d output elements of %d contractions agree with the oracle\n", NR, k
+    printf "ok: %d output elements of %d linalg.generic ops agree with the oracle\n", NR, k
   }'

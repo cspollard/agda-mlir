@@ -1,21 +1,24 @@
 {-# OPTIONS --without-K --safe #-}
 
 ------------------------------------------------------------------------
--- End-to-end tests of tensor contractions (Signature.Linalg).
+-- End-to-end tests of the linalg generators (Signature.Linalg).
 --
--- A fixed family of contractions (matmul, transposed matmul, outer
--- product, dot product, diagonal gather, batched matmul with permuted
--- output) at f32, f64, i32 and i64.  Each is emitted as a func; main
--- builds the inputs as dense constants, calls it, and prints every
--- output element in row-major order.  `expected` prints the oracle's
--- values for the same program (Semantics.Float.oracle).
---
+-- A fixed family of programs at f32, f64, i32 and i64:
+--   contractions as mapReduce (matmul and transposes, outer, dot,
+--     diagonal, matvec);
+--   pointwise maps (sum, bias broadcast, x·x + 1, three-input x·y + z);
+--   reductions (row sums, total);
+--   unfused pipelines reduce ∘ map, and the same after the proven
+--     `fuse` pass (Signature.Linalg.Fuse).
+-- Each is emitted as a func; main builds the inputs as dense
+-- constants, calls it, and prints every output element in row-major
+-- order.  `expected` prints the oracle's values (Semantics.Float).
 -- Inputs are small integers, so float results are exact.
 ------------------------------------------------------------------------
 
 module Testing.Linalg where
 
-open import Data.Bool.Base using (true; false)
+open import Data.Bool.Base using (true; false; if_then_else_)
 open import Data.Fin.Base using (Fin; toℕ)
 open import Data.Float.Base as Float using ()
 open import Data.List.Base as List using (List; []; _∷_; upTo; concatMap)
@@ -26,14 +29,17 @@ open import Data.Product.Base using (_,_) renaming (_×_ to _∧_)
 open import Data.String.Base using (String; _++_; intersperse; unlines)
 open import Data.Unit.Base using (tt)
 open import Function.Base using (case_of_)
+open import Level using (lift)
+open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl)
 
 open import Syntax.Ty
 open import Linear.Index hiding (⟦_⟧)
-open import Linear.Shape.Flat using (dims)
-import Semantics.Tensor as Tensor
+open import Linear.Shape.Flat using (toFin)
 open import Signature.Linalg
-open import Signature.Arith using (literal)
-open import Syntax.Free Linalg using (_⇒_; gen)
+open import Signature.Linalg.Fuse using (fuse)
+open import Signature.Arith as Ar using (Arith; literal)
+import Syntax.Free Arith as A
+import Syntax.Free Linalg as L
 open import Semantics.Float using (oracle)
 open import Codegen.Emit using (showScalar; showTy; module Emit)
 
@@ -43,15 +49,12 @@ open import Codegen.Emit using (showScalar; showTy; module Emit)
 record Case : Set where
   constructor mkCase
   field
-    sc       : Scalar
-    S₁ S₂ Tₒ : Prod
-    prog     : Tsr S₁ sc × Tsr S₂ sc ⇒ Tsr Tₒ sc
+    sc   : Scalar
+    Ins′ : List Prod
+    Out  : Prod
+    prog : Ins Ins′ sc L.⇒ Tsr Out sc
 
-mk : ∀ s {Z S₁ S₂ T} (f₁ : Z ⇒ⁱ S₁) (f₂ : Z ⇒ⁱ S₂) (g : Z ⇒ⁱ T) →
-     .{_ : _} → Case
-mk s {S₁ = S₁} {S₂} {T} f₁ f₂ g {v} = mkCase s S₁ S₂ T (gen (contract s f₁ f₂ g {v}))
-
--- Axes of a three-axis iteration shape a ⊗ b ⊗ c.
+-- Axes of a three-axis iteration shape a ⊗ b ⊗ c, and of a ⊗ b.
 x0 : ∀ {a b c} → Axis (ι a ⊗ ι b ⊗ ι c) a
 x0 = left here
 x1 : ∀ {a b c} → Axis (ι a ⊗ ι b ⊗ ι c) b
@@ -64,22 +67,72 @@ y0 = left here
 y1 : ∀ {a b} → Axis (ι a ⊗ ι b) b
 y1 = right here
 
+-- Bodies (Arith programs on one scalar per input).
+module Bodies (s : Scalar) where
+  open A using (_⇒_; _∘_; gen; π₁; π₂; ⟨_,_⟩; !)
+  open Ar using (S)
+
+  a₀ : ∀ {X} → S s × X ⇒ S s
+  a₀ = π₁
+  a₁ : ∀ {X} → S s × (S s × X) ⇒ S s
+  a₁ = π₁ ∘ π₂
+  a₂ : ∀ {X} → S s × (S s × (S s × X)) ⇒ S s
+  a₂ = π₁ ∘ π₂ ∘ π₂
+
+  mul′ add′ : ∀ {X} → S s × (S s × X) ⇒ S s
+  mul′ = gen (Ar.mul s) ∘ ⟨ a₀ , a₁ ⟩
+  add′ = gen (Ar.add s) ∘ ⟨ a₀ , a₁ ⟩
+
+  sq1 : S s × 𝟙 ⇒ S s     -- x·x + 1
+  sq1 = gen (Ar.add s) ∘ ⟨ gen (Ar.mul s) ∘ ⟨ a₀ , a₀ ⟩ , gen (Ar.const s 1) ∘ ! ⟩
+
+  fma : S s × (S s × (S s × 𝟙)) ⇒ S s   -- x·y + z
+  fma = gen (Ar.add s) ∘ ⟨ mul′ , a₂ ⟩
+
+open L using (_⇒_; gen; _∘_)
+
+contr : ∀ s {Z S₁ S₂ T} (f₁ : Z ⇒ⁱ S₁) (f₂ : Z ⇒ⁱ S₂) (g : Z ⇒ⁱ T) → .{_ : _} → Case
+contr s {S₁ = S₁} {S₂} {T} f₁ f₂ g {v} =
+  mkCase s (S₁ ∷ S₂ ∷ []) T (gen (mapReduce s (f₁ ∷ f₂ ∷ []) g (Bodies.mul′ s) {v}))
+
+-- Unfused matmul pipeline: a pointwise product on Z, then a reduction.
+matmulUnfused : ∀ s → Ins (ι 2 ⊗ ι 3 ∷ ι 3 ⊗ ι 4 ∷ []) s ⇒ Tsr (ι 2 ⊗ ι 4) s
+matmulUnfused s =
+  gen (reduce s {ι 2 ⊗ ι 3 ⊗ ι 4} (ax x0 , ax x2))
+  ∘ gen (map s ((ax x0 , ax x1) ∷ (ax x1 , ax x2) ∷ []) (Bodies.mul′ s))
+
+-- The pass fuses it into one generic.
+_ : fuse (matmulUnfused f32)
+  ≡ gen (mapReduce f32 ((ax x0 , ax x1) ∷ (ax x1 , ax x2) ∷ []) (ax x0 , ax x2) (Bodies.mul′ f32))
+_ = refl
+
 forScalar : Scalar → List Case
 forScalar s =
-  -- matmul  (2×3)(3×4)
-    mk s {ι 2 ⊗ ι 3 ⊗ ι 4} (ax x0 , ax x1) (ax x1 , ax x2) (ax x0 , ax x2)
-  -- transposed matmul: xᵀ y with x : 3×2
-  ∷ mk s {ι 2 ⊗ ι 3 ⊗ ι 4} (ax x1 , ax x0) (ax x1 , ax x2) (ax x0 , ax x2)
-  -- matmul with transposed output (4×2)
-  ∷ mk s {ι 2 ⊗ ι 3 ⊗ ι 4} (ax x0 , ax x1) (ax x1 , ax x2) (ax x2 , ax x0)
-  -- outer product  2 ⊗ 3
-  ∷ mk s {ι 2 ⊗ ι 3} (ax y0) (ax y1) (ax y0 , ax y1)
-  -- dot product  (rank-0 result)
-  ∷ mk s {ι 5} (ax here) (ax here) unit
-  -- diagonal gather: x_ii · y_i
-  ∷ mk s {ι 3} (ax here , ax here) (ax here) (ax here)
-  -- row sums of x weighted by y (matvec)
-  ∷ mk s {ι 3 ⊗ ι 4} (ax y0 , ax y1) (ax y1) (ax y0)
+  -- contractions
+    contr s {ι 2 ⊗ ι 3 ⊗ ι 4} (ax x0 , ax x1) (ax x1 , ax x2) (ax x0 , ax x2)   -- matmul
+  ∷ contr s {ι 2 ⊗ ι 3 ⊗ ι 4} (ax x1 , ax x0) (ax x1 , ax x2) (ax x0 , ax x2)   -- xᵀ y
+  ∷ contr s {ι 2 ⊗ ι 3 ⊗ ι 4} (ax x0 , ax x1) (ax x1 , ax x2) (ax x2 , ax x0)   -- (x y)ᵀ
+  ∷ contr s {ι 2 ⊗ ι 3} (ax y0) (ax y1) (ax y0 , ax y1)                       -- outer
+  ∷ contr s {ι 5} (ax here) (ax here) unit                                     -- dot
+  ∷ contr s {ι 3} (ax here , ax here) (ax here) (ax here)                      -- diagonal
+  ∷ contr s {ι 3 ⊗ ι 4} (ax y0 , ax y1) (ax y1) (ax y0)                        -- matvec
+  -- pointwise maps
+  ∷ mkCase s (ι 2 ⊗ ι 3 ∷ ι 2 ⊗ ι 3 ∷ []) (ι 2 ⊗ ι 3)
+      (gen (map s {ι 2 ⊗ ι 3} ((ax y0 , ax y1) ∷ (ax y0 , ax y1) ∷ []) (Bodies.add′ s)))
+  ∷ mkCase s (ι 2 ⊗ ι 3 ∷ ι 3 ∷ []) (ι 2 ⊗ ι 3)                              -- bias
+      (gen (map s {ι 2 ⊗ ι 3} ((ax y0 , ax y1) ∷ ax y1 ∷ []) (Bodies.add′ s)))
+  ∷ mkCase s (ι 4 ∷ []) (ι 4)
+      (gen (map s {ι 4} (ax here ∷ []) (Bodies.sq1 s)))
+  ∷ mkCase s (ι 2 ⊗ ι 3 ∷ ι 3 ∷ ι 2 ∷ []) (ι 2 ⊗ ι 3)
+      (gen (map s {ι 2 ⊗ ι 3} ((ax y0 , ax y1) ∷ ax y1 ∷ ax y0 ∷ []) (Bodies.fma s)))
+  -- reductions
+  ∷ mkCase s (ι 3 ⊗ ι 4 ∷ []) (ι 3)
+      (gen (reduce s {ι 3 ⊗ ι 4} (ax y0)) ∘ L.π₁)
+  ∷ mkCase s (ι 3 ⊗ ι 4 ∷ []) 𝟏
+      (gen (reduce s {ι 3 ⊗ ι 4} unit) ∘ L.π₁)
+  -- unfused, and fused by the pass
+  ∷ mkCase s (ι 2 ⊗ ι 3 ∷ ι 3 ⊗ ι 4 ∷ []) (ι 2 ⊗ ι 4) (matmulUnfused s)
+  ∷ mkCase s (ι 2 ⊗ ι 3 ∷ ι 3 ⊗ ι 4 ∷ []) (ι 2 ⊗ ι 4) (fuse (matmulUnfused s))
   ∷ []
 
 cases : List Case
@@ -133,18 +186,30 @@ private
        ++ "] : " ++ ty)
     ∷ printer s p (p ++ "_w")
 
+  -- Dense constants for every input: (name, type, definition).
+  inputLines : Scalar → ℕ → List (ℕ ∧ Prod) → List (String ∧ String ∧ String)
+  inputLines s k [] = []
+  inputLines s k ((j , S) ∷ rest) =
+    case "%x" ++ show k ++ "_" ++ show j of λ x →
+    case showTy (TTy S s) of λ t →
+    (x , t , x ++ " = arith.constant dense<" ++ dense s (value j) (dimsᴾ S) 0 ++ "> : " ++ t)
+    ∷ inputLines s k rest
+
+  fst₃ snd₃ thd₃ : String ∧ String ∧ String → String
+  fst₃ (a , _ , _) = a
+  snd₃ (_ , b , _) = b
+  thd₃ (_ , _ , c) = c
+
   callCase : ℕ → Case → List String
-  callCase k (mkCase s S₁ S₂ T _) =
-    case showTy (TTy S₁ s) of λ t₁ →
-    case showTy (TTy S₂ s) of λ t₂ →
-    case showTy (TTy T s)  of λ tₒ →
-    case "%x" ++ show k of λ x →
-    case "%y" ++ show k of λ y →
+  callCase k (mkCase s Ss T _) =
+    case inputLines s k (numbered 0 Ss) of λ ins →
+    case showTy (TTy T s) of λ tₒ →
     case "%r" ++ show k of λ r →
-      (x ++ " = arith.constant dense<" ++ dense s (value 0) (dims ⌜ S₁ ⌝) 0 ++ "> : " ++ t₁)
-    ∷ (y ++ " = arith.constant dense<" ++ dense s (value 1) (dims ⌜ S₂ ⌝) 0 ++ "> : " ++ t₂)
-    ∷ (r ++ " = func.call @" ++ name k ++ "(" ++ x ++ ", " ++ y ++ ") : (" ++ t₁ ++ ", " ++ t₂ ++ ") -> " ++ tₒ)
-    ∷ concatMap (λ (e , cs) → element s r tₒ e cs) (numbered 0 (coords (dims ⌜ T ⌝)))
+    List.map thd₃ ins
+    List.++
+    (r ++ " = func.call @" ++ name k ++ "(" ++ intersperse ", " (List.map fst₃ ins) ++ ") : ("
+       ++ intersperse ", " (List.map snd₃ ins) ++ ") -> " ++ tₒ)
+    ∷ concatMap (λ (e , cs) → element s r tₒ e cs) (numbered 0 (coords (dimsᴾ T)))
 
   indent : String → String
   indent l = "  " ++ l
@@ -152,7 +217,7 @@ private
 mlir : String
 mlir =
   case numbered 0 cases of λ cs →
-  E.render (List.map (λ (k , mkCase s S₁ S₂ T f) → E.func (name k) (Tsr S₁ s × Tsr S₂ s) (Tsr T s) f) cs
+  E.render (List.map (λ (k , mkCase s Ss T f) → E.func (name k) (Ins Ss s) (Tsr T s) f) cs
             List.++ E.rawTop (main cs) ∷ [])
   where
     main : List (ℕ ∧ Case) → String
@@ -168,25 +233,19 @@ mlir =
 ------------------------------------------------------------------------
 -- The oracle
 
-open Reference oracle using (⟦_⟧)
+open Reference oracle using (⟦_⟧; ⟦_⟧ₒ)
 open import Semantics.Reference oracle using (Car; fromℕ)
 
 private
-  lin : ∀ ns → Tensor.Pos ns → ℕ
-  lin []       tt      = 0
-  lin (n ∷ ns) (i , p) = toℕ i * product ns + lin ns p
+  input : ∀ s S → ℕ → P S → Car s
+  input s S j p = fromℕ s (value j (toℕ (toFin ⌜ S ⌝ p)))
 
-  -- All positions in row-major order.
-  positions : ∀ ns → List (Tensor.Pos ns)
-  positions []       = tt ∷ []
-  positions (n ∷ ns) = concatMap (λ i → List.map (i ,_) (positions ns)) (List.allFin n)
-
-  input : ∀ s ns → ℕ → Tensor.Tensor ns (Car s)
-  input s ns j p = fromℕ s (value j (lin ns p))
+  inputs : ∀ s Ss → ℕ → ⟦ Ins Ss s ⟧ₒ
+  inputs s []       j = lift tt
+  inputs s (S ∷ Ss) j = input s S j , inputs s Ss (suc j)
 
   signed : ℕ → ℕ → String
   signed b r = if r <ᵇ 2 ^ (b ∸ 1) then show r else "-" ++ show (2 ^ b ∸ r)
-    where open import Data.Bool.Base using (if_then_else_)
 
   showCar : ∀ s → Car s → String
   showCar i1    true  = "1"
@@ -198,9 +257,9 @@ private
   showCar f64   x     = Float.show x
 
   outputs : Case → List String
-  outputs (mkCase s S₁ S₂ T f) =
-    case ⟦ f ⟧ (input s (dims ⌜ S₁ ⌝) 0 , input s (dims ⌜ S₂ ⌝) 1) of λ r →
-    List.map (λ p → showCar s (r p)) (positions (dims ⌜ T ⌝))
+  outputs (mkCase s Ss T f) =
+    case ⟦ f ⟧ (inputs s Ss 0) of λ r →
+    List.map (λ p → showCar s (r p)) (positions T)
 
 expected : String
 expected = unlines (concatMap outputs cases)

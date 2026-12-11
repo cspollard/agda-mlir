@@ -20,6 +20,7 @@ open import Data.String.Base as String using (String; _++_; intersperse; unlines
 open import Data.Sum.Base using (inj₁; inj₂)
 
 open import Syntax.Ty
+open import Linear.Prod using (dimsᴾ)
 open import Syntax.Sig using (Sig; _⊕_)
 import Syntax.Free as Free
 
@@ -41,7 +42,7 @@ showScalar f64   = "f64"
 
 showTy : Ty → String
 showTy (scalar s)    = showScalar s
-showTy (tensor ns s) = "tensor<" ++ dims ns ++ showScalar s ++ ">"
+showTy (tensor S s) = "tensor<" ++ dims (dimsᴾ S) ++ showScalar s ++ ">"
   where
     dims : List ℕ → String
     dims []       = ""
@@ -91,12 +92,17 @@ module Emit {Σ : Sig} (printGen : PrintGen Σ) where
 
   -- Print a block whose variables are named by ρ; fresh result names
   -- are numbered from n.  Returns the body lines and the results.
-  printBlock : ∀ {Γ C} → Block Γ C → Γ ⇛ (λ _ → String) → ℕ → List String ∧ Names C
-  printBlock (ret v)            ρ n = [] , mapAll ρ v
-  printBlock (op {A} {B} s x k) ρ n =
-    case freshNames "%v" B n of λ (out , n′) →
-    case printBlock k (ext ρ out) n′ of λ (body , res) →
+  -- printBlockWith p: fresh names are p0, p1, … (regions use their
+  -- own prefix, so their names cannot clash with the enclosing ones).
+  printBlockWith : String → ∀ {Γ C} → Block Γ C → Γ ⇛ (λ _ → String) → ℕ → List String ∧ Names C
+  printBlockWith p (ret v)            ρ n = [] , mapAll ρ v
+  printBlockWith p (op {A} {B} s x k) ρ n =
+    case freshNames p B n of λ (out , n′) →
+    case printBlockWith p k (ext ρ out) n′ of λ (body , res) →
     printGen s (mapAll ρ x) out List.++ body , res
+
+  printBlock : ∀ {Γ C} → Block Γ C → Γ ⇛ (λ _ → String) → ℕ → List String ∧ Names C
+  printBlock = printBlockWith "%v"
 
   data TopDecl : Set where
     rawTop : String → TopDecl
