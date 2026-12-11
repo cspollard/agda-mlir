@@ -10,7 +10,7 @@
 --
 -- Scalar bodies are terms too (Syntax.Term over Body), written as Agda
 -- lambdas with + * - / exp max and literals.  Float-only operations
--- take their evidence ⦃ IsFloat s ⦄ by instance search.  Side
+-- take the evidence True (isFloat s) as an implicit (see Float).  Side
 -- conditions of reductions are irrelevant implicit arguments, solved
 -- automatically for closed index maps.
 ------------------------------------------------------------------------
@@ -24,8 +24,8 @@ open import Data.Sum.Base using (inj₁; inj₂)
 
 open import Syntax.Ty
 open import Linear.Index using (Prod; _⇒ⁱ_; idⁱ)
-open import Signature.Arith as Ar using (S)
-open import Signature.Real as Re using (Body; IsFloat; isFloat-true)
+open import Signature.Arith as Ar using (S; isFloat)
+open import Signature.Real as Re using (Body)
 open import Signature.Linalg as La using (Linalg; Tsr; Args; Comb; sumᶜ; maxᶜ; validReduce)
 import Syntax.Free Body as BF
 
@@ -50,13 +50,28 @@ _+_ _*_ : B.Tm Γ (S s) → B.Tm Γ (S s) → B.Tm Γ (S s)
 x + y = B.op (inj₁ (Ar.add _)) (x B., y)
 x * y = B.op (inj₁ (Ar.mul _)) (x B., y)
 
-_-_ _/_ max : ⦃ IsFloat s ⦄ → B.Tm Γ (S s) → B.Tm Γ (S s) → B.Tm Γ (S s)
-_-_ ⦃ f ⦄ x y = B.op (inj₂ (Re.sub _ {isFloat-true f})) (x B., y)
-_/_ ⦃ f ⦄ x y = B.op (inj₂ (Re.div _ {isFloat-true f})) (x B., y)
-max ⦃ f ⦄ x y = B.op (inj₂ (Re.max _ {isFloat-true f})) (x B., y)
+-- Float-only operations.  In closed code the evidence that s is a
+-- float type is an implicit, solved by computation; in code generic in
+-- s, open `Float s fl` with the evidence in hand.
+module Float (s : Scalar) .(fl : True (isFloat s)) where
+  infixl 6 _-_
+  infixl 7 _/_
 
-exp : ⦃ IsFloat s ⦄ → B.Tm Γ (S s) → B.Tm Γ (S s)
-exp ⦃ f ⦄ x = B.op (inj₂ (Re.exp _ {isFloat-true f})) x
+  _-_ _/_ max : B.Tm Γ (S s) → B.Tm Γ (S s) → B.Tm Γ (S s)
+  x - y   = B.op (inj₂ (Re.sub s {fl})) (x B., y)
+  x / y   = B.op (inj₂ (Re.div s {fl})) (x B., y)
+  max x y = B.op (inj₂ (Re.max s {fl})) (x B., y)
+
+  exp : B.Tm Γ (S s) → B.Tm Γ (S s)
+  exp x = B.op (inj₂ (Re.exp s {fl})) x
+
+_-_ _/_ max : .{fl : True (isFloat s)} → B.Tm Γ (S s) → B.Tm Γ (S s) → B.Tm Γ (S s)
+_-_ {fl = fl} = Float._-_ _ fl
+_/_ {fl = fl} = Float._/_ _ fl
+max {fl = fl} = Float.max _ fl
+
+exp : .{fl : True (isFloat s)} → B.Tm Γ (S s) → B.Tm Γ (S s)
+exp {fl = fl} = Float.exp _ fl
 
 lit : ∀ {s} → ℕ → B.Tm Γ (S s)
 lit {s = s} n = B.op (inj₁ (Ar.const s n)) B.⟨⟩
@@ -64,9 +79,9 @@ lit {s = s} n = B.op (inj₁ (Ar.const s n)) B.⟨⟩
 -- Bodies of one, two and three arguments, as Agda lambdas.
 Body₁ Body₂ Body₃ : Scalar → Set
 Body₁ s = B.Var (B.ε B.▸ S s) (S s) → B.Tm (B.ε B.▸ S s) (S s)
-Body₂ s = B.Var (B.ε B.▸ S s B.▸ S s) (S s) → B.Var (B.ε B.▸ S s B.▸ S s) (S s) →
+Body₂ s = B.Var (B.ε B.▸ S s) (S s) → B.Var (B.ε B.▸ S s B.▸ S s) (S s) →
           B.Tm (B.ε B.▸ S s B.▸ S s) (S s)
-Body₃ s = B.Var (B.ε B.▸ S s B.▸ S s B.▸ S s) (S s) → B.Var (B.ε B.▸ S s B.▸ S s B.▸ S s) (S s) →
+Body₃ s = B.Var (B.ε B.▸ S s) (S s) → B.Var (B.ε B.▸ S s B.▸ S s) (S s) →
           B.Var (B.ε B.▸ S s B.▸ S s B.▸ S s) (S s) → B.Tm (B.ε B.▸ S s B.▸ S s B.▸ S s) (S s)
 
 body₁ : Body₁ s → S s × 𝟙 BF.⇒ S s

@@ -29,16 +29,6 @@ data Real : Sig where
   sub div max : (s : Scalar) → .{True (isFloat s)} → Real (S s × S s) (S s)
   exp         : (s : Scalar) → .{True (isFloat s)} → Real (S s) (S s)
 
--- Evidence that a scalar type is a float type, found by instance
--- search (also from a local ⦃ IsFloat s ⦄ in generic code).
-data IsFloat : Scalar → Set where
-  instance f32ᶠ : IsFloat f32
-           f64ᶠ : IsFloat f64
-
-isFloat-true : ∀ {s} → IsFloat s → True (isFloat s)
-isFloat-true f32ᶠ = _
-isFloat-true f64ᶠ = _
-
 -- Scalar bodies.
 Body : Sig
 Body = Arith ⊕ Real

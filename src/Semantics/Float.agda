@@ -15,8 +15,8 @@ open import Data.Float.Base as F using (Float)
 open import Level using (0ℓ)
 open import Relation.Binary.PropositionalEquality.Core using (_≡_)
 open import Algebra.Bundles using (CommutativeRing; CommutativeSemiring)
-open import Data.Nat.Base as ℕ using (ℕ; _^_; NonZero; >-nonZero)
-open import Data.Nat.Properties using (m^n>0)
+open import Data.Nat.Base as ℕ using (ℕ; _^_)
+open import Linear.NatDiv using (_%′_)
 open import Data.Bool.Properties using (xor-∧-commutativeRing)
 
 open import Syntax.Ty using (Scalar; i1; i32; i64; index; f32; f64)
@@ -47,10 +47,8 @@ Mod-rawSemiring b = record
   ; 1#      = red 1
   }
   where
-    instance _ : NonZero (2 ^ b)
-             _ = >-nonZero (m^n>0 2 b)
     red : ℕ → ℕ
-    red x = x ℕ.% (2 ^ b)
+    red x = x %′ (2 ^ b)
 
 oracle : Scalar → RawSemiring 0ℓ 0ℓ
 oracle i1    = GF2-rawSemiring

@@ -77,15 +77,15 @@ open PointFree public using (softmaxPF)
 ------------------------------------------------------------------------
 -- In the surface syntax
 
-open import Signature.Real using (IsFloat; isFloat-true)
 import Surface.Linalg as Su
-open Su using (fun₁; let′; map₂; sum[_]; max[_]; id′; exp; _-_; _/_)
+open Su using (fun₁; let′; map₂; sum[_]; max[_]; id′)
 
-module _ {s : Scalar} ⦃ fl : IsFloat s ⦄ where
+module _ (s : Scalar) .(fl : True (isFloat s)) where
+  open Su.Float s fl using (exp; _-_; _/_)
 
   softmax : ∀ {Z T} (g : Z ⇒ⁱ T) → .(True (distinct (results g))) → Tsr Z s ⇒ Tsr Z s
   softmax g d = fun₁ λ x →
-    let′ m ≔ max[ g ] {both (isFloat-true fl) d} x ⨾
+    let′ m ≔ max[ g ] {both fl d} x ⨾
     let′ e ≔ map₂ id′ g (λ a b → exp (a - b)) x m ⨾
     map₂ id′ g (λ a t → a / t) e (sum[ g ] {d} e)
 
@@ -102,6 +102,6 @@ open import Data.Unit.Base using (tt)
 module _ {c ℓ} (R : Scalar → RawSemiring c ℓ) (ops : RealOps R) where
   open Reference R ops using (⟦_⟧)
 
-  softmax≡softmaxPF : ∀ {s} ⦃ fl : IsFloat s ⦄ {Z T} (g : Z ⇒ⁱ T) .(d : True (distinct (results g))) x →
-                      ⟦ softmax g d ⟧ x ≡ ⟦ softmaxPF s (isFloat-true fl) g d ⟧ (x , lift tt)
-  softmax≡softmaxPF g d x = refl
+  softmax≡softmaxPF : ∀ s .(fl : True (isFloat s)) {Z T} (g : Z ⇒ⁱ T) .(d : True (distinct (results g))) x →
+                      ⟦ softmax s fl g d ⟧ x ≡ ⟦ softmaxPF s fl g d ⟧ (x , lift tt)
+  softmax≡softmaxPF s fl g d x = refl

@@ -21,10 +21,12 @@
 
 module Testing.Random where
 
+open import Linear.NatDiv using (_/′_; _%′_)
+
 open import Data.Bool.Base using (Bool; true; false; if_then_else_)
 open import Data.Float.Base as Float using ()
 open import Data.List.Base as List using (List; []; _∷_)
-open import Data.Nat.Base using (ℕ; zero; suc; _+_; _*_; _/_; _%_; _<ᵇ_; _^_; _∸_)
+open import Data.Nat.Base using (ℕ; zero; suc; _+_; _*_; _<ᵇ_; _^_; _∸_)
 open import Data.Nat.Show using (show)
 open import Data.Product.Base using (_,_) renaming (_×_ to _∧_)
 open import Data.String.Base using (String; _++_; intersperse; unlines)
@@ -48,12 +50,12 @@ Seed : Set
 Seed = ℕ
 
 next : Seed → Seed
-next x = (x * 1103515245 + 12345) % 2147483648
+next x = (x * 1103515245 + 12345) %′ 2147483648
 
 -- A number in [0, k).
 roll : (k : ℕ) → Seed → ℕ ∧ Seed
 roll zero    x = 0 , x
-roll (suc k) x = case next x of λ x′ → (x′ / 65536) % suc k , x′
+roll (suc k) x = case next x of λ x′ → (x′ /′ 65536) %′ suc k , x′
 
 ------------------------------------------------------------------------
 -- Programs with n+1 scalar arguments.

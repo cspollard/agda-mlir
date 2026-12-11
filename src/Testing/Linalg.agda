@@ -21,12 +21,14 @@
 
 module Testing.Linalg where
 
+open import Linear.NatDiv using (_%′_)
+
 open import Data.Bool.Base using (true; false; if_then_else_)
 open import Data.Fin.Base using (Fin; toℕ)
 open import Data.Float.Base as Float using ()
 open import Data.List.Base as List using (List; []; _∷_; upTo; concatMap)
 open import Data.Nat.ListAction using (product)
-open import Data.Nat.Base using (ℕ; zero; suc; _+_; _*_; _%_; _<ᵇ_; _^_; _∸_)
+open import Data.Nat.Base using (ℕ; zero; suc; _+_; _*_; _<ᵇ_; _^_; _∸_)
 open import Data.Nat.Show using (show)
 open import Data.Product.Base using (_,_) renaming (_×_ to _∧_)
 open import Data.String.Base using (String; _++_; intersperse; unlines)
@@ -41,10 +43,9 @@ open import Linear.Shape.Flat using (toFin)
 open import Signature.Linalg
 open import Signature.Linalg.Fuse using (fuse)
 open import Signature.Arith as Ar using (Arith; literal)
-open import Signature.Real using (Body; sub; div; exp)
+open import Signature.Real using (Body)
 import Syntax.Free Body as A
 open import NN.Softmax using (softmax; softmaxPF)
-open import Signature.Real using (IsFloat; f32ᶠ; f64ᶠ; isFloat-true)
 import Surface.Linalg as Su
 open import Data.Bool.Base using () renaming (T to True)
 open import Data.Sum.Base using (inj₁; inj₂)
@@ -146,29 +147,29 @@ forScalar s =
 
 -- Float-only programs.  softmax is written in the surface syntax
 -- (m and e shared: 4 generics), softmaxPF point-free (6 generics).
-forFloat : (s : Scalar) → ⦃ IsFloat s ⦄ → List Case
-forFloat s ⦃ f ⦄ =
-    mkCase s (ι 3 ⊗ ι 5 ∷ []) (ι 3 ⊗ ι 5) (softmax {Z = ι 3 ⊗ ι 5} (ax y0) _ ∘ L.π₁)     -- rows
-  ∷ mkCase s (ι 3 ⊗ ι 5 ∷ []) (ι 3 ⊗ ι 5) (softmax {Z = ι 3 ⊗ ι 5} (ax y1) _ ∘ L.π₁)     -- columns
+forFloat : (s : Scalar) → .(fl : True (Ar.isFloat s)) → List Case
+forFloat s fl =
+    mkCase s (ι 3 ⊗ ι 5 ∷ []) (ι 3 ⊗ ι 5) (softmax s fl {ι 3 ⊗ ι 5} (ax y0) _ ∘ L.π₁)     -- rows
+  ∷ mkCase s (ι 3 ⊗ ι 5 ∷ []) (ι 3 ⊗ ι 5) (softmax s fl {ι 3 ⊗ ι 5} (ax y1) _ ∘ L.π₁)     -- columns
   ∷ mkCase s (ι 3 ⊗ ι 5 ∷ []) (ι 3 ⊗ ι 5) (softmaxPF s fl {ι 3 ⊗ ι 5} (ax y0) _)
   ∷ mkCase s (ι 3 ⊗ ι 5 ∷ []) (ι 3 ⊗ ι 5) (fuse (softmaxPF s fl {ι 3 ⊗ ι 5} (ax y0) _))
   ∷ mkCase s (ι 3 ⊗ ι 4 ∷ []) (ι 4)                                                   -- column max
       (gen (reduce s maxᶜ {ι 3 ⊗ ι 4} (ax y1) {both fl _}) ∘ L.π₁)
   ∷ mkCase s (ι 2 ⊗ ι 3 ∷ ι 2 ⊗ ι 3 ∷ []) (ι 2 ⊗ ι 3)                              -- (x - y) / exp y
-      (Su.fun₂ (λ x y → Su.map₂ Su.id′ Su.id′ (λ a b → (a Su.- b) Su./ Su.exp b) x y)
+      (Su.fun₂ (λ x y → Su.map₂ Su.id′ Su.id′ (λ a b → (a - b) / exp b) x y)
         ∘ L.⟨ L.π₁ , L.π₁ ∘ L.π₂ ⟩)
   ∷ []
-  where fl = isFloat-true f
+  where open Su.Float s fl
 
 cases : List Case
 cases = concatMap forScalar (f32 ∷ f64 ∷ i32 ∷ i64 ∷ [])
-        List.++ forFloat f32 List.++ forFloat f64
+        List.++ forFloat f32 _ List.++ forFloat f64 _
 
 ------------------------------------------------------------------------
 -- Inputs: element k (row-major) of operand j is (k·(2j+3) + j) mod 11.
 
 value : ℕ → ℕ → ℕ
-value j k = (k * (2 * j + 3) + j) % 11
+value j k = (k * (2 * j + 3) + j) %′ 11
 
 -- Row-major enumeration of positions, as lists of coordinates.
 coords : List ℕ → List (List ℕ)

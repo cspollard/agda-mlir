@@ -45,3 +45,4 @@ import Linear.Reindex
 import Syntax.Term
 import Syntax.Term.Sound
 import Surface.Linalg
+import Linear.NatDiv
