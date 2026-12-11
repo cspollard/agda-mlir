@@ -1,0 +1,3 @@
+name: agda-mlir
+depend: standard-library-2.3 agda-categories
+include: src

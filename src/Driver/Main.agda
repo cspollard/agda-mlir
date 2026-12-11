@@ -1,0 +1,85 @@
+{-# OPTIONS --without-K --guardedness #-}
+
+------------------------------------------------------------------------
+-- Driver: prints the MLIR for the program named on the command line.
+-- The only non-safe module (IO primitives).
+--
+--   agda-mlir-gen hello | poly | raw
+------------------------------------------------------------------------
+
+module Driver.Main where
+
+open import Data.List.Base using (List; []; _∷_)
+open import Data.String.Base using (String; unlines)
+open import IO using (Main; run; putStr; _>>=_)
+open import System.Environment using (getArgs)
+
+open import Syntax.Ty
+open import Syntax.Sig using (_⊕_)
+open import Codegen.Emit using (_⊕ᴱ_; module Emit)
+open import Signature.Arith using (Arith; F32; addf; mulf; constf; emitArith)
+open import Signature.Raw using (Raw; raw; emitRaw)
+open import Examples.Poly using (poly)
+
+------------------------------------------------------------------------
+-- hello: raw top-level MLIR only.
+
+module A = Emit emitArith
+
+hello : String
+hello = A.render
+  ( A.rawTop "llvm.mlir.global internal constant @hello_str(\"hello\\0A\\00\") : !llvm.array<7 x i8>"
+  ∷ A.rawTop "func.func private @rt_puts(!llvm.ptr)"
+  ∷ A.rawTop (unlines
+      ( "func.func @main() -> i32 {"
+      ∷ "  %p = llvm.mlir.addressof @hello_str : !llvm.ptr"
+      ∷ "  func.call @rt_puts(%p) : (!llvm.ptr) -> ()"
+      ∷ "  %c0 = arith.constant 0 : i32"
+      ∷ "  func.return %c0 : i32"
+      ∷ "}" ∷ []))
+  ∷ [])
+
+------------------------------------------------------------------------
+-- Calls a generated function @name : f32 -> f32 on 3.0 and prints it.
+
+mainCalling : String → String
+mainCalling name = unlines
+  ( "func.func private @rt_print_f32(f32)"
+  ∷ "func.func @main() -> i32 {"
+  ∷ "  %x = arith.constant 3.0 : f32"
+  ∷ ("  %y = func.call @" Data.String.Base.++ name Data.String.Base.++ "(%x) : (f32) -> (f32)")
+  ∷ "  func.call @rt_print_f32(%y) : (f32) -> ()"
+  ∷ "  %c0 = arith.constant 0 : i32"
+  ∷ "  func.return %c0 : i32"
+  ∷ "}" ∷ [])
+
+-- poly: a free-category program (Examples.Poly), emitted.
+polyProg : String
+polyProg = A.render (A.func "poly" F32 F32 poly ∷ A.rawTop (mainCalling "poly") ∷ [])
+
+------------------------------------------------------------------------
+-- raw: mixing typed generators with a raw MLIR generator.
+
+module R = Emit (emitArith ⊕ᴱ emitRaw)
+open import Syntax.Free (Arith ⊕ Raw) as P using (_∘_; ⟨_,_⟩; gen; id; !)
+open import Data.Sum.Base using (inj₁; inj₂)
+
+-- x ↦ (x·x via raw MLIR) + 1
+rawPoly : F32 P.⇒ F32
+rawPoly = gen (inj₁ addf)
+        ∘ ⟨ gen (inj₂ (raw "{o0} = arith.mulf {i0}, {i0} : f32"))
+          , gen (inj₁ (constf 1)) ∘ ! ⟩
+
+rawProg : String
+rawProg = R.render (R.func "rawpoly" F32 F32 rawPoly ∷ R.rawTop (mainCalling "rawpoly") ∷ [])
+
+------------------------------------------------------------------------
+
+select : List String → String
+select ("hello" ∷ _) = hello
+select ("poly"  ∷ _) = polyProg
+select ("raw"   ∷ _) = rawProg
+select _             = "// usage: agda-mlir-gen (hello | poly | raw)\n"
+
+main : Main
+main = run (getArgs >>= λ args → putStr (select args))
