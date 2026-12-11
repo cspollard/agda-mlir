@@ -183,6 +183,12 @@ record RawOp (ins outs : List Ty) : Set where
   records, and explicit `trans`/`cong` proofs instead.
 - Type-checking must fit in 4GB of heap. The Makefile runs Agda with
   `+RTS -M4G`.
+- Use no instance arguments (`instance` blocks, `⦃ … ⦄`). Pass evidence
+  explicitly, or compute it (a decidable `True (…)` as an irrelevant
+  implicit, solved by unification on closed programs).  To remove:
+  the weakening `_⊆[_]_` used by `Syntax.Term`'s `Var`, and
+  `Signature.Real.IsFloat` as used by `Surface.Linalg`, `NN.Softmax`
+  and `Testing.Linalg`.
 - Every module must type-check in under one minute. Check with `make
   profile`, which prints per-module times from scratch.
 - Core modules are `--without-K --safe`. Only `Driver.Main` (IO) is
@@ -411,7 +417,10 @@ can't import it.
 | `Signature.Linalg` | (M3) `linalg.generic` in three forms, with n inputs and a `Body` printed inline in the region: `map s fs b` (gather plus pointwise), `reduce s c g`, and `mapReduce s c fs g b` (fused, body `acc ⊙ b(…)`). The combiner `c` is `sumᶜ` (`g_!`) or `maxᶜ` (floats, unit −∞). Decidable side conditions. Reference semantics via `Linear.Einsum.Base` and `foldᴾ` |
 | `Signature.Linalg.Laws` | (M3) Proven rewrites: fusion `reduce c g ∘ map fs b = mapReduce c fs g b` (refl, every model, either combiner); `reduce-id` and `reduce-∘` for sums (any lawful semiring per scalar) |
 | `Signature.Linalg.Fuse` | (M3) A rewrite pass with proof: `fuse` replaces every `reduce ∘ map` by `mapReduce` when the side condition allows; `fuse-sound : ⟦ fuse f ⟧ x ≡ ⟦ f ⟧ x` in every raw-semiring model. Matches through a view, so there are no stuck catch-alls |
-| `NN.Softmax` | (M3) Numerically stable softmax along the fibres of any index map `g` (max, exp-shift, sum, divide), written once for all shapes; its sum is `reduce ∘ map`, which `fuse` fuses |
+| `Syntax.Term` | (M3) Named-variable front end: intrinsically typed terms written with Agda lambdas (`fun₁`, `fun₂`, `fun₃`, `let′ x ≔ e ⨾ b`), weakening by instance search; `compile` into the free cartesian category, with `let′` compiled to `b ∘ ⟨ id , e ⟩`, so e is shared |
+| `Syntax.Term.Sound` | (M3) `compile-sound`: in every Sets model, `⟦ compile t ⟧ ρ ≡ eval t ρ` |
+| `Surface.Linalg` | (M3) Surface syntax for tensors: `map₁/₂/₃` with bodies as lambdas (`+ * - / exp max lit`), `sum[ g ]`, `max[ g ]`; float evidence via the `IsFloat` instance |
+| `NN.Softmax` | (M3) Numerically stable softmax along the fibres of any index map `g`, in the surface syntax (4 generics: m and e shared). `softmaxPF` is the old point-free form (6 generics); `softmax≡softmaxPF` holds by refl in every model |
 | `Testing.Linalg` | (M3) 70 programs: contractions, pointwise maps (1–3 inputs, broadcasting), reductions, unfused/fused matmul at f32/f64/i32/i64, plus softmax (rows, columns, fused), max reduction and a sub/div/exp map at f32/f64. The oracle tags each line with its type: integers must be exact, floats within relative 1e-5 (f32) or 1e-12 (f64). `make test-linalg` |
 | `Examples.MatMul` | (M3) `refl` tests: matmul's affine maps and a concrete product over ℕ |
 | `Linear.Reindex R` | (M3) `Idx` (position maps), `f*` and `f_!` as functors `Pull : Idx^op → Lin` and `Push : Idx → Lin`, `f_! ≈ (f*)ᵀ`, and `f*` is a gather |

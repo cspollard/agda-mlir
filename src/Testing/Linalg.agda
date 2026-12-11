@@ -43,7 +43,9 @@ open import Signature.Linalg.Fuse using (fuse)
 open import Signature.Arith as Ar using (Arith; literal)
 open import Signature.Real using (Body; sub; div; exp)
 import Syntax.Free Body as A
-open import NN.Softmax using (softmax)
+open import NN.Softmax using (softmax; softmaxPF)
+open import Signature.Real using (IsFloat; f32ᶠ; f64ᶠ; isFloat-true)
+import Surface.Linalg as Su
 open import Data.Bool.Base using () renaming (T to True)
 open import Data.Sum.Base using (inj₁; inj₂)
 import Syntax.Free Linalg as L
@@ -142,24 +144,25 @@ forScalar s =
   ∷ mkCase s (ι 2 ⊗ ι 3 ∷ ι 3 ⊗ ι 4 ∷ []) (ι 2 ⊗ ι 4) (fuse (matmulUnfused s))
   ∷ []
 
--- Float-only programs.
-forFloat : (s : Scalar) → .(fl : True (Ar.isFloat s)) → List Case
-forFloat s fl =
-    mkCase s (ι 3 ⊗ ι 5 ∷ []) (ι 3 ⊗ ι 5) (softmax s fl {ι 3 ⊗ ι 5} (ax y0) _)        -- rows
-  ∷ mkCase s (ι 3 ⊗ ι 5 ∷ []) (ι 3 ⊗ ι 5) (softmax s fl {ι 3 ⊗ ι 5} (ax y1) _)        -- columns
-  ∷ mkCase s (ι 3 ⊗ ι 5 ∷ []) (ι 3 ⊗ ι 5) (fuse (softmax s fl {ι 3 ⊗ ι 5} (ax y0) _))
+-- Float-only programs.  softmax is written in the surface syntax
+-- (m and e shared: 4 generics), softmaxPF point-free (6 generics).
+forFloat : (s : Scalar) → ⦃ IsFloat s ⦄ → List Case
+forFloat s ⦃ f ⦄ =
+    mkCase s (ι 3 ⊗ ι 5 ∷ []) (ι 3 ⊗ ι 5) (softmax {Z = ι 3 ⊗ ι 5} (ax y0) _ ∘ L.π₁)     -- rows
+  ∷ mkCase s (ι 3 ⊗ ι 5 ∷ []) (ι 3 ⊗ ι 5) (softmax {Z = ι 3 ⊗ ι 5} (ax y1) _ ∘ L.π₁)     -- columns
+  ∷ mkCase s (ι 3 ⊗ ι 5 ∷ []) (ι 3 ⊗ ι 5) (softmaxPF s fl {ι 3 ⊗ ι 5} (ax y0) _)
+  ∷ mkCase s (ι 3 ⊗ ι 5 ∷ []) (ι 3 ⊗ ι 5) (fuse (softmaxPF s fl {ι 3 ⊗ ι 5} (ax y0) _))
   ∷ mkCase s (ι 3 ⊗ ι 4 ∷ []) (ι 4)                                                   -- column max
       (gen (reduce s maxᶜ {ι 3 ⊗ ι 4} (ax y1) {both fl _}) ∘ L.π₁)
   ∷ mkCase s (ι 2 ⊗ ι 3 ∷ ι 2 ⊗ ι 3 ∷ []) (ι 2 ⊗ ι 3)                              -- (x - y) / exp y
-      (gen (map s {ι 2 ⊗ ι 3} ((ax y0 , ax y1) ∷ (ax y0 , ax y1) ∷ [])
-        (A.gen (inj₂ (div s {fl}))
-           A.∘ A.⟨ A.gen (inj₂ (sub s {fl})) A.∘ A.⟨ A.π₁ , A.π₁ A.∘ A.π₂ ⟩
-                 , A.gen (inj₂ (exp s {fl})) A.∘ A.π₁ A.∘ A.π₂ ⟩)))
+      (Su.fun₂ (λ x y → Su.map₂ Su.id′ Su.id′ (λ a b → (a Su.- b) Su./ Su.exp b) x y)
+        ∘ L.⟨ L.π₁ , L.π₁ ∘ L.π₂ ⟩)
   ∷ []
+  where fl = isFloat-true f
 
 cases : List Case
 cases = concatMap forScalar (f32 ∷ f64 ∷ i32 ∷ i64 ∷ [])
-        List.++ forFloat f32 _ List.++ forFloat f64 _
+        List.++ forFloat f32 List.++ forFloat f64
 
 ------------------------------------------------------------------------
 -- Inputs: element k (row-major) of operand j is (k·(2j+3) + j) mod 11.

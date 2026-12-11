@@ -2,7 +2,14 @@
 
 ------------------------------------------------------------------------
 -- Softmax along the fibres of an index map g : Z → T (e.g. the rows
--- of a matrix), written once for every shape:
+-- of a matrix), written once for every shape, in the surface syntax:
+--
+--   softmax g = fun₁ λ x →
+--     let′ m ≔ max[ g ] x ⨾
+--     let′ e ≔ map₂ id′ g (λ a b → exp (a - b)) x m ⨾
+--     map₂ id′ g (λ a t → a / t) e (sum[ g ] e)
+--
+-- that is:
 --
 --   m  = max over each fibre           reduce maxᶜ g
 --   e  = exp (x - m ∘ g)               map, broadcasting m along g
@@ -10,12 +17,13 @@
 --   y  = e / s ∘ g                     map, broadcasting s along g
 --
 -- Subtracting the maximum keeps exp from overflowing; in exact real
--- arithmetic it does not change the result.  The sum is written as
--- reduce ∘ map, which the proven fusion pass (Signature.Linalg.Fuse)
--- turns into a single generic.
+-- arithmetic it does not change the result.  m and e are let-bound, so
+-- each is computed once: four generics.
 --
--- e is computed twice (for s and for y): ⟨_,_⟩ does not share work
--- (no CSE yet; see PLAN.md).
+-- softmaxPF is the same program written point-free (as before the
+-- front end existed): there ⟨_,_⟩ cannot share, so m and e are each
+-- computed twice.  softmax≡softmaxPF: they mean the same, by refl, in
+-- every model.
 ------------------------------------------------------------------------
 
 module NN.Softmax where
@@ -25,39 +33,75 @@ open import Data.List.Base using (List; []; _∷_)
 open import Data.Sum.Base using (inj₁; inj₂)
 
 open import Syntax.Ty
-open import Linear.Index
+open import Linear.Index hiding (⟦_⟧)
 open import Signature.Arith using (S; isFloat)
-open import Signature.Real using (Body; sub; div; exp)
+open import Signature.Real using (Body)
+import Signature.Real as Re
 open import Signature.Linalg
 import Syntax.Free Body as B
-open import Syntax.Free Linalg
+import Syntax.Free Linalg as F
+open F using (_⇒_)
 
-module _ (s : Scalar) .(fl : True (isFloat s)) where
+module PointFree (s : Scalar) .(fl : True (isFloat s)) where
 
   -- exp (a₀ - a₁)
   expSub : S s × (S s × 𝟙) B.⇒ S s
-  expSub = B.gen (inj₂ (exp s {fl})) B.∘ B.gen (inj₂ (sub s {fl})) B.∘ B.⟨ B.π₁ , B.π₁ B.∘ B.π₂ ⟩
+  expSub = B.gen (inj₂ (Re.exp s {fl})) B.∘ B.gen (inj₂ (Re.sub s {fl})) B.∘ B.⟨ B.π₁ , B.π₁ B.∘ B.π₂ ⟩
 
   -- a₀ / a₁
   divide : S s × (S s × 𝟙) B.⇒ S s
-  divide = B.gen (inj₂ (div s {fl})) B.∘ B.⟨ B.π₁ , B.π₁ B.∘ B.π₂ ⟩
+  divide = B.gen (inj₂ (Re.div s {fl})) B.∘ B.⟨ B.π₁ , B.π₁ B.∘ B.π₂ ⟩
 
-  softmax : ∀ {Z T} (g : Z ⇒ⁱ T) → .(True (distinct (results g))) →
-            Ins (Z ∷ []) s ⇒ Tsr Z s
-  softmax {Z} {T} g d =
-    gen (map s (idⁱ Z ∷ g ∷ []) divide) ∘ ⟨ e , ⟨ total , ! ⟩ ⟩
+  softmaxPF : ∀ {Z T} (g : Z ⇒ⁱ T) → .(True (distinct (results g))) →
+              Ins (Z ∷ []) s ⇒ Tsr Z s
+  softmaxPF {Z} {T} g d =
+    F.gen (map s (idⁱ Z ∷ g ∷ []) divide) F.∘ F.⟨ e , F.⟨ total , F.! ⟩ ⟩
     where
       x : Ins (Z ∷ []) s ⇒ Tsr Z s
-      x = π₁
+      x = F.π₁
 
       m : Ins (Z ∷ []) s ⇒ Tsr T s
-      m = gen (reduce s maxᶜ g {both fl d}) ∘ x
+      m = F.gen (reduce s maxᶜ g {both fl d}) F.∘ x
 
       shifted : Ins (Z ∷ []) s ⇒ Ins (Z ∷ T ∷ []) s
-      shifted = ⟨ x , ⟨ m , ! ⟩ ⟩
+      shifted = F.⟨ x , F.⟨ m , F.! ⟩ ⟩
 
       e : Ins (Z ∷ []) s ⇒ Tsr Z s
-      e = gen (map s (idⁱ Z ∷ g ∷ []) expSub) ∘ shifted
+      e = F.gen (map s (idⁱ Z ∷ g ∷ []) expSub) F.∘ shifted
 
       total : Ins (Z ∷ []) s ⇒ Tsr T s
-      total = (gen (reduce s sumᶜ g {d}) ∘ gen (map s (idⁱ Z ∷ g ∷ []) expSub)) ∘ shifted
+      total = (F.gen (reduce s sumᶜ g {d}) F.∘ F.gen (map s (idⁱ Z ∷ g ∷ []) expSub)) F.∘ shifted
+
+open PointFree public using (softmaxPF)
+
+------------------------------------------------------------------------
+-- In the surface syntax
+
+open import Signature.Real using (IsFloat; isFloat-true)
+import Surface.Linalg as Su
+open Su using (fun₁; let′; map₂; sum[_]; max[_]; id′; exp; _-_; _/_)
+
+module _ {s : Scalar} ⦃ fl : IsFloat s ⦄ where
+
+  softmax : ∀ {Z T} (g : Z ⇒ⁱ T) → .(True (distinct (results g))) → Tsr Z s ⇒ Tsr Z s
+  softmax g d = fun₁ λ x →
+    let′ m ≔ max[ g ] {both (isFloat-true fl) d} x ⨾
+    let′ e ≔ map₂ id′ g (λ a b → exp (a - b)) x m ⨾
+    map₂ id′ g (λ a t → a / t) e (sum[ g ] {d} e)
+
+------------------------------------------------------------------------
+-- The two agree in every model, by computation.
+
+open import Algebra.Bundles.Raw using (RawSemiring)
+open import Signature.Real using (RealOps)
+open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl)
+open import Level using (lift)
+open import Data.Product.Base using (_,_)
+open import Data.Unit.Base using (tt)
+
+module _ {c ℓ} (R : Scalar → RawSemiring c ℓ) (ops : RealOps R) where
+  open Reference R ops using (⟦_⟧)
+
+  softmax≡softmaxPF : ∀ {s} ⦃ fl : IsFloat s ⦄ {Z T} (g : Z ⇒ⁱ T) .(d : True (distinct (results g))) x →
+                      ⟦ softmax g d ⟧ x ≡ ⟦ softmaxPF s (isFloat-true fl) g d ⟧ (x , lift tt)
+  softmax≡softmaxPF g d x = refl

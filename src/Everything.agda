@@ -42,3 +42,6 @@ import Linear.Shape.Flat
 import Linear.Sum
 import Linear.Lin
 import Linear.Reindex
+import Syntax.Term
+import Syntax.Term.Sound
+import Surface.Linalg
