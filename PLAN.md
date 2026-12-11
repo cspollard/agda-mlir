@@ -367,7 +367,7 @@ applied. Matmul is benchmarked against NumPy/BLAS.
 
 ## 5. Status
 
-**2026-12-11: M0 done, M1 skeleton done, M2 nearly done (exit tests pass).** `make profile`: the whole project checks in about 6s, and every module in under 1s. Pinned toolchain: Homebrew LLVM 23.1.7
+**2026-12-11: M0, M1 (skeleton) and M2 done.** `make profile`: the whole project checks in about 6s, and every module in under 1s. Pinned toolchain: Homebrew LLVM 23.1.7
 (MLIR) and Agda 2.7.0.1 with GHC 9.4.8. `make hello poly raw` prints `hello`, `10`, `10`. Everything except
 `Driver.Main` is `--without-K --safe`. `make check` type-checks it all.
 
@@ -387,14 +387,15 @@ can't import it.
 | `Semantics.Reference R` | Target `Sets`, with one raw semiring `R s` per scalar type. Tensors are Naperian functors. Literals are read in binary (O(log n)) |
 | `Semantics.Float` | `oracle`: lawless Float for `f32`/`f64`, ℤ/2^b for `i32`/`i64`/`index` (the machine's wrap-around), and GF(2) for `i1`. Test oracle only |
 | `Signature.Arith` | `add`, `mul` and `const` at every scalar type (`addf`/`addi`, …), with reference semantics, MLIR printing, and codegen correctness at every family of raw semirings |
-| `Signature.Raw` | Raw MLIR generator with `{iN}`/`{oN}` placeholders |
+| `Signature.Raw` | Raw MLIR generator with `{iN}`/`{oN}` placeholders (unchecked, no semantics) |
+| `Signature.Defined Σ` | Generators with a specification body over Σ. `call name body` prints as `func.call` (bodies are emitted via `calls`/`dedup`), and `raw mlir body` is raw MLIR whose spec is `body`. The meaning of both is `inline`, the substitution functor into `Free Σ` |
 | `Codegen.Block Σ` | SSA blocks with de Bruijn variables: `ret`, and `op` that binds one variable per result leaf. Also `seq`, `pair`, `idC`, `π₁C`, `π₂C`, `!C`, `genC` |
 | `Codegen.Unfold Σ` | Dataflow semantics: `unfold`/`run` from a block to op-trees `Tm` (the free monad over Σ), with lemmas for `run` on each structure and for substitution (`run-generic`) |
 | `Codegen.Category Σ` | `Code` category: equality is equal dataflow on the generic input, so α-renaming, op order, dead code and sharing are invisible. `Cartesian`, `CodeCC` |
 | `Codegen.Functor Σ` | `emit` from the universal property, so it is a strict cartesian functor. `emit-resp-≈`, plus `emit-id`, `emit-∘`, … on the nose |
 | `Codegen.Correct Σ V` | Evaluation of code in any Sets-model, `Sem`, which respects `≈`. Theorem `correct`: `toS (Sem (emit f) w) ≡ ⟦ f ⟧ (toS w)` |
 | `Codegen.Emit` | Prints blocks. `PrintGen` gives one generator's lines from operand and result names. `TopDecl`, `render` |
-| `Testing.Random` | Seeded generator of random well-typed programs at every scalar type, their MLIR, and the oracle's expected outputs |
+| `Testing.Random` | Seeded generator of random well-typed programs over `Arith ⊕ Defined Arith` at every scalar type (including calls and raw ops with specs), their MLIR, and the oracle's expected outputs (of the inlined program) |
 | `Examples.Poly` | `poly′ ≈ poly`, so their meanings are equal in every raw semiring and `emit poly′ ≈ emit poly`. Float tests: `⟦ poly ⟧ 3.0 ≡ 10.0`, and the generated block evaluated in Agda gives `10.0` |
 | `Driver.Main` | `agda-mlir-gen hello\|poly\|raw\|random N SEED\|expected N SEED`. Built with a baked-in 4GB heap cap |
 
@@ -416,8 +417,8 @@ M2 design notes:
   dataflow, but is not yet implemented.
 
 M2 exit test: `make test-random N=500 SEED=…` (`test/random.sh`).
-- Random programs of 0–76 ops at all six scalar types must pass
-  `mlir-opt`, lower and run.
+- Random programs of 0–76 ops at all six scalar types, with function
+  calls and raw ops with specs, must pass `mlir-opt`, lower and run.
 - Their outputs must agree with the oracle: exactly for integers
   (including overflow) and to a relative tolerance for floats.
 - Seeds 1, 2, 3, 42 and 1234 all pass (2,500 programs).
@@ -426,11 +427,13 @@ Lesson (performance): Agda's `let` is *substitution*. `let x = e in x + x`,
 and `let (a , b) = e`, evaluate `e` once per use when compiled, which can be
 exponential. Bind with `case e of λ x → …` or a helper function instead.
 
-Open items (rest of M2):
+Deferred from M2 (they need richer models, so they come with their milestones):
 
-- `Signature.Raw` has no reference semantics yet. The plan is an
-  optional `ref` field, which must be parametric in the model.
-- More generators: `func.call` (non-inlined functions), comparisons and
-  `select`, and `math.*`. Division needs the field structure.
-- Non-integer constants: rationals interpreted by the model, or weights
-  passed as inputs (decide by M5).
+- Comparisons, `select` and `scf.if` (M4): these need an order on
+  carriers and a coproduct/boolean structure.
+- `math.*` (M3/M5): these need extra model operations such as `exp`.
+  Division needs the field structure.
+- Non-integer constants (by M5): rationals interpreted by the model, or
+  weights passed as inputs.
+- A reference semantics for plain `Signature.Raw`. Use `Defined.raw`
+  with a spec instead.

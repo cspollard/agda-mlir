@@ -3,9 +3,11 @@
 ------------------------------------------------------------------------
 -- Random well-typed programs, for the M2 exit tests.
 --
--- A pure, seeded generator of Arith programs  Args s n ⇒ S s  at every
--- scalar type, exercising every constructor of the free cartesian
--- category.  For each test we produce
+-- A pure, seeded generator of programs  Args s n ⇒ S s  at every
+-- scalar type, over Arith ⊕ Defined Arith: every constructor of the
+-- free cartesian category, function calls (emitted as func.call, with
+-- the bodies as func.func) and raw MLIR with specifications.  The
+-- oracle evaluates the inlined program.  For each test we produce
 --
 --   * the MLIR (a function per program, and a main that calls each on
 --     fixed inputs and prints the result), and
@@ -28,11 +30,16 @@ open import Data.Product.Base using (_×_; _,_)
 open import Data.String.Base using (String; _++_; intersperse; unlines)
 open import Function.Base using (case_of_)
 
+open import Data.Sum.Base using (inj₁; inj₂)
+
 open import Syntax.Ty
+open import Syntax.Sig using (_⊕_)
 open import Signature.Arith
-open import Syntax.Free Arith
+open import Signature.Defined Arith using (Defined; call; raw; inline; printDefined; calls; dedup; module Def)
+open import Syntax.Free (Arith ⊕ Defined)
 open import Semantics.Float using (oracle)
-open import Codegen.Emit using (showScalar; module Emit)
+open import Codegen.Emit using (showScalar; _⊕ᴱ_; module Emit)
+import Syntax.Free Arith as A
 
 ------------------------------------------------------------------------
 -- A linear congruential generator.
@@ -61,7 +68,16 @@ arg s (suc n) zero    = π₁
 arg s (suc n) (suc i) = arg s n i ∘ π₂
 
 lit : ∀ {A} s → ℕ → A ⇒ S s
-lit s k = gen (const s k) ∘ !
+lit s k = gen (inj₁ (const s k)) ∘ !
+
+ar : ∀ {A B} → Arith A B → A ⇒ B
+ar s = gen (inj₁ s)
+
+-- A raw MLIR template for a binary op, with the generator as its spec.
+rawBin : String → (∀ s → Arith (S s ⊗ S s) (S s)) → ∀ s → (S s ⊗ S s) ⇒ S s
+rawBin o g s = gen (inj₂ (raw ("{o0} = arith." ++ o ++ (if isFloat s then "f" else "i")
+                              ++ " {i0}, {i1} : " ++ showScalar s)
+                             (A.gen (g s))))
 
 -- Literals: integer types also get large ones, so that multiplication
 -- overflows and the wrap-around semantics is exercised.  Floats keep
@@ -77,7 +93,7 @@ literals _   k = k
 mutual
   term : ℕ → ∀ s n → Seed → (Args s n ⇒ S s) × Seed
   term zero    s n x = leaf s n x
-  term (suc d) s n x = case roll 7 x of λ (r , x′) → pick r d s n x′
+  term (suc d) s n x = case roll 9 x of λ (r , x′) → pick r d s n x′
 
   leaf : ∀ s n → Seed → (Args s n ⇒ S s) × Seed
   leaf s n x =
@@ -95,8 +111,8 @@ mutual
 
   pick : ℕ → ℕ → ∀ s n → Seed → (Args s n ⇒ S s) × Seed
   -- add / mul of two subterms
-  pick 0 d s n x = case two d s n x of λ (f , g , x′) → gen (add s) ∘ ⟨ f , g ⟩ , x′
-  pick 1 d s n x = case two d s n x of λ (f , g , x′) → gen (mul s) ∘ ⟨ f , g ⟩ , x′
+  pick 0 d s n x = case two d s n x of λ (f , g , x′) → ar (add s) ∘ ⟨ f , g ⟩ , x′
+  pick 1 d s n x = case two d s n x of λ (f , g , x′) → ar (mul s) ∘ ⟨ f , g ⟩ , x′
   -- composition through an intermediate two-argument program
   pick 2 d s n x =
     case two d s n x  of λ (f , g , x₁) →
@@ -105,9 +121,17 @@ mutual
   -- the staged form  (mul ⁂ id) ∘ ⟨ Δ , ... ⟩ , as in Examples.Poly
   pick 3 d s n x =
     case two d s n x of λ (f , g , x′) →
-    gen (add s) ∘ (gen (mul s) ⁂ id) ∘ ⟨ ⟨ f , f ⟩ , g ⟩ , x′
+    ar (add s) ∘ (ar (mul s) ⁂ id) ∘ ⟨ ⟨ f , f ⟩ , g ⟩ , x′
   -- adding a literal zero, through !
-  pick 4 d s n x = case term d s n x of λ (f , x′) → gen (add s) ∘ ⟨ f , lit s 0 ⟩ , x′
+  pick 4 d s n x = case term d s n x of λ (f , x′) → ar (add s) ∘ ⟨ f , lit s 0 ⟩ , x′
+  -- a call to a function whose body is a random program; the name is
+  -- determined by (seed, depth, arity, type), hence so is the body
+  pick 5 d s n x =
+    case term d s n x of λ (b , x′) →
+    gen (inj₂ (call ("c" ++ show x ++ "_" ++ show d ++ "_" ++ show n ++ "_" ++ showScalar s)
+                    (inline b))) , x′
+  -- raw MLIR with a specification
+  pick 6 d s n x = case two d s n x of λ (f , g , x′) → rawBin "mul" mul s ∘ ⟨ f , g ⟩ , x′
   pick _ d s n x = leaf s n x
 
   leafOf : ℕ → ∀ s n → ℕ → ℕ → Args s n ⇒ S s
@@ -150,7 +174,8 @@ input i = i + 2
 -- MLIR
 
 private
-  module E = Emit printArith
+  module E  = Emit (printArith ⊕ᴱ printDefined)
+  module E₀ = Emit printArith
 
   name : ℕ → String
   name k = "t" ++ show k
@@ -193,8 +218,10 @@ private
 mlir : ℕ → Seed → String
 mlir count seed =
   case numbered 0 (cases count seed) of λ cs →
-  E.render (List.map (λ { (k , mkCase s n f) → E.func (name k) (Args s n) (S s) f }) cs
-            List.++ E.rawTop (main cs) ∷ [])
+  E₀.render (List.map (λ d → E₀.func (Def.name d) (Def.dom d) (Def.cod d) (Def.prog d))
+                      (dedup (List.concatMap (λ { (_ , mkCase _ _ f) → calls f }) cs)))
+  ++ E.render (List.map (λ { (k , mkCase s n f) → E.func (name k) (Args s n) (S s) f }) cs
+               List.++ E.rawTop (main cs) ∷ [])
   where
     main : List (ℕ × Case) → String
     main cs = unlines
@@ -232,5 +259,5 @@ private
 
 expected : ℕ → Seed → String
 expected count seed =
-  unlines (List.map (λ { (mkCase s n f) → showScalar s ++ " " ++ showCar s (⟦ f ⟧ (inputs s n 0)) })
+  unlines (List.map (λ { (mkCase s n f) → showScalar s ++ " " ++ showCar s (⟦ inline f ⟧ (inputs s n 0)) })
                     (cases count seed))

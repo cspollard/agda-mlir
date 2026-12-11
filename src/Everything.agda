@@ -21,5 +21,6 @@ import Codegen.Correct
 import Codegen.Emit
 import Signature.Arith
 import Signature.Raw
+import Signature.Defined
 import Examples.Poly
 import Testing.Random
