@@ -19,6 +19,7 @@ open import Signature.Arith
 open import Syntax.Free Arith
 open import Syntax.Free.Category Arith using (Free; Free-cartesian)
 open import Semantics.Float using (Float-rawSemiring)
+open import Codegen.Functor Arith using (emit; emit-resp-≈)
 
 one : 𝟙 ⇒ F32
 one = gen (constf 1)
@@ -56,6 +57,13 @@ module _ {c ℓ} (R : RawSemiring c ℓ) where
   poly′-meaning : ∀ x → ⟦ poly′ ⟧ x ≡ ⟦ poly ⟧ x
   poly′-meaning = ⟦⟧-resp-≈ poly′≈poly
 
+-- ... and generate code with the same dataflow (op order, names and
+-- sharing may differ).
+open import Codegen.Category Arith using () renaming (_≈_ to _≈ᶜ_)
+
+poly′-code : emit poly′ ≈ᶜ emit poly
+poly′-code = emit-resp-≈ poly′≈poly
+
 -- Float oracle (no laws assumed; this is a computation, not a proof
 -- about reals).
 private
@@ -63,3 +71,7 @@ private
 
   test : ⟦ poly ⟧ 3.0 ≡ 10.0
   test = refl
+
+  -- The generated SSA block, evaluated in Agda, computes the same.
+  test-code : toS (Sem (emit poly) (‵ 3.0)) ≡ 10.0
+  test-code = refl

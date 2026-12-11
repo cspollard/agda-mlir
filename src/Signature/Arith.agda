@@ -12,6 +12,7 @@ open import Data.Nat.Base using (ℕ)
 open import Data.Nat.Show using (show)
 open import Data.Product.Base using (_,_)
 open import Data.String.Base using (_++_)
+open import Data.List.Base using (_∷_; [])
 
 open import Syntax.Ty
 open import Syntax.Sig using (Sig)
@@ -27,6 +28,7 @@ data Arith : Sig where
 -- Reference semantics of the generators, over a raw semiring.
 
 module Reference {c ℓ} (R : RawSemiring c ℓ) where
+  import Codegen.Correct
   open RawSemiring R
   open import Semantics.Reference R using (RefCC; ⟦_⟧ᵀ; fromℕ)
   open import Syntax.Free.Universal Arith RefCC ⟦_⟧ᵀ public
@@ -40,15 +42,17 @@ module Reference {c ℓ} (R : RawSemiring c ℓ) where
   -- ⟦_⟧, ⟦⟧-resp-≈, ⟦_⟧F (the functor), ⟦⟧-isCartesian, ⟦⟧-unique, …
   open Interpret ⟦_⟧ᴳ public
 
+  -- Code generation is correct for this semantics: for every program
+  -- f and input x,  toS (Sem (emit f) (fromS A x)) ≡ ⟦ f ⟧ x.
+  open import Codegen.Correct Arith ⟦_⟧ᵀ public using (toS; fromS)
+  open Codegen.Correct.Correct Arith ⟦_⟧ᵀ ⟦_⟧ᴳ public using (Sem; correct; correct′)
+
 ------------------------------------------------------------------------
 -- MLIR emission of the generators.
 
-open import Codegen.Emit using (EmitGen; fresh; line; return; _>>=_)
+open import Codegen.Emit using (PrintGen)
 
-emitArith : EmitGen Arith
-emitArith addf (x , y) =
-  fresh >>= λ r → line (r ++ " = arith.addf " ++ x ++ ", " ++ y ++ " : f32") >>= λ _ → return r
-emitArith mulf (x , y) =
-  fresh >>= λ r → line (r ++ " = arith.mulf " ++ x ++ ", " ++ y ++ " : f32") >>= λ _ → return r
-emitArith (constf n) _ =
-  fresh >>= λ r → line (r ++ " = arith.constant " ++ show n ++ ".0 : f32") >>= λ _ → return r
+printArith : PrintGen Arith
+printArith addf (‵ x , ‵ y) (‵ r) = (r ++ " = arith.addf " ++ x ++ ", " ++ y ++ " : f32") ∷ []
+printArith mulf (‵ x , ‵ y) (‵ r) = (r ++ " = arith.mulf " ++ x ++ ", " ++ y ++ " : f32") ∷ []
+printArith (constf n) _   (‵ r) = (r ++ " = arith.constant " ++ show n ++ ".0 : f32") ∷ []

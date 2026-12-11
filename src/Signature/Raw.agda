@@ -19,14 +19,14 @@ open import Data.Bool.Base using (true; false; if_then_else_)
 open import Data.Char.Base as Char using (Char)
 open import Agda.Builtin.Char using (primCharEquality)
 open import Data.List.Base as List using (List; []; _∷_)
-open import Data.Maybe.Base using (Maybe; just; nothing)
+open import Data.Maybe.Base using (Maybe; just; nothing; maybe′)
 open import Data.Nat.Base using (ℕ; zero; suc; _*_; _+_; _∸_)
 open import Data.Product.Base using (_×_; _,_)
 open import Data.String.Base as String using (String)
 
 open import Syntax.Ty
 open import Syntax.Sig using (Sig)
-open import Codegen.Emit using (EmitGen; flatten; freshVal; line; return; _>>=_)
+open import Codegen.Emit using (PrintGen; names)
 
 record Raw (A B : Obj) : Set where
   constructor raw
@@ -50,33 +50,33 @@ private
   -- Read digits terminated by '}'; return the number and the rest.
   number : ℕ → List Char → Maybe (ℕ × List Char)
   number acc []       = nothing
-  number acc (c ∷ cs) with c ==ᶜ '}' | digit? c
-  ... | true  | _       = just (acc , cs)
-  ... | false | just d  = number (acc * 10 + d) cs
-  ... | false | nothing = nothing
+  number acc (c ∷ cs) =
+    if c ==ᶜ '}' then just (acc , cs)
+    else maybe′ (λ d → number (acc * 10 + d) cs) nothing (digit? c)
 
   -- Fuel = length of input, so this is structurally terminating.
-  subst : ℕ → List String → List String → List Char → List Char
-  subst zero    _   _    cs = cs
-  subst (suc _) _   _    [] = []
-  subst (suc k) ins outs ('{' ∷ t ∷ cs) with t ==ᶜ 'i' | t ==ᶜ 'o' | number 0 cs
-  ... | true  | _     | just (n , rest) = splice (nth n ins)  rest
-    where splice : Maybe String → List Char → List Char
-          splice (just s) r = String.toList s List.++ subst k ins outs r
-          splice nothing  r = '{' ∷ t ∷ subst k ins outs cs
-  ... | false | true  | just (n , rest) = splice (nth n outs) rest
-    where splice : Maybe String → List Char → List Char
-          splice (just s) r = String.toList s List.++ subst k ins outs r
-          splice nothing  r = '{' ∷ t ∷ subst k ins outs cs
-  ... | _     | _     | _               = '{' ∷ subst k ins outs (t ∷ cs)
-  subst (suc k) ins outs (c ∷ cs) = c ∷ subst k ins outs cs
+  mutual
+    subst : ℕ → List String → List String → List Char → List Char
+    subst zero    _   _    cs              = cs
+    subst (suc _) _   _    []              = []
+    subst (suc k) ins outs ('{' ∷ t ∷ cs) = brace k ins outs t cs (number 0 cs)
+    subst (suc k) ins outs (c ∷ cs)        = c ∷ subst k ins outs cs
+
+    -- After "{t": t names inputs (i) or outputs (o), then "N}".
+    brace : ℕ → List String → List String → Char → List Char → Maybe (ℕ × List Char) → List Char
+    brace k ins outs t cs nothing           = '{' ∷ subst k ins outs (t ∷ cs)
+    brace k ins outs t cs (just (n , rest)) =
+      if      t ==ᶜ 'i' then splice (nth n ins)
+      else if t ==ᶜ 'o' then splice (nth n outs)
+      else '{' ∷ subst k ins outs (t ∷ cs)
+      where
+        splice : Maybe String → List Char
+        splice (just s) = String.toList s List.++ subst k ins outs rest
+        splice nothing  = '{' ∷ t ∷ subst k ins outs cs
 
 instantiate : List String → List String → String → String
 instantiate ins outs s =
   let cs = String.toList s in String.fromList (subst (List.length cs) ins outs cs)
 
-emitRaw : EmitGen Raw
-emitRaw {A} {B} (raw s) v =
-  freshVal B >>= λ out →
-  line (instantiate (flatten A v) (flatten B out) s) >>= λ _ →
-  return out
+printRaw : PrintGen Raw
+printRaw (raw s) ins outs = instantiate (names ins) (names outs) s ∷ []

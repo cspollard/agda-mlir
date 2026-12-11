@@ -177,6 +177,20 @@ record RawOp (ins outs : List Ty) : Set where
 - The driver is an Agda `main` built with the GHC backend. Only the driver and
   FFI modules are non-`--safe`.
 
+### 1.7 Engineering constraints
+
+- Use no `with` or `rewrite` clauses. Use helper functions, `let` on
+  records, and explicit `trans`/`cong` proofs instead.
+- Type-checking must fit in 4GB of heap. The Makefile runs Agda with
+  `+RTS -M4G`.
+- Every module must type-check in under one minute. Check with `make
+  profile`, which prints per-module times from scratch.
+- Core modules are `--without-K --safe`. Only `Driver.Main` (IO) is
+  exempt.
+- There is no agda-float-real. Proofs are over abstract (semi)rings and
+  fields, and Float is a lawless oracle. Emitted code is correct only up to
+  floating-point effects.
+
 ## 2. Milestones
 
 The categorical core now comes *first* and everything else is built on it.
@@ -206,20 +220,88 @@ The categorical core now comes *first* and everything else is built on it.
   MLIR that `mlir-opt` accepts 100% of the time, and `emit` agrees with `⟦_⟧ᴿ`
   at `Float` on random inputs.
 
-### M3 — Tensors as Naperian containers  *(4–5 weeks, the main milestone)*
-- Representable containers `T ns`. Reindexing (transpose, broadcast, slice,
-  reshape) as container morphisms, with naturality via `Data.Container.Morphism`.
-- Reductions as monoid folds. The einsum front end elaborates to a reindexing
-  morphism, a pointwise op and a reduction, which lands as the
-  `linalg.generic` generator. Typed wrappers for the named ops (`matmul`,
-  `conv_2d_nhwc_hwcf`, pooling, `fill`) come with reference semantics that are
-  **proven equal** to their einsum definitions.
-- Proven rewrites: map fusion, transpose∘transpose, broadcast-reduce
-  interchange, all sound w.r.t. `⟦_⟧ᴿ`.
-- A lowering pipeline: one-shot bufferize → loops (later vectorize) → LLVM.
-- **Exit:** matmul, softmax (needs the Heyting field plus `exp` as a raw
-  scalar generator), and conv agree with `⟦_⟧ᴿ` at `Float`. Naturality lemmas
-  are type-checked, and matmul is benchmarked against NumPy/BLAS.
+### M3 — Linear algebra as categorical semantics  *(4–5 weeks, the main milestone)*
+
+The aim is a high-level language of linear algebra in which complex
+manipulations are short to write. Its equations are proven rewrites, so
+code can be profiled, rewritten into cheaper forms, and still compile down
+to efficient `linalg`.
+
+**Shapes.** MLIR sees `tensor : List ℕ → Scalar → Ty`, and that type does not
+change. Internally, shapes are finite-set expressions:
+
+```agda
+data Shape : Set where
+  𝟘 𝟏 : Shape
+  ι   : ℕ → Shape                 -- one axis
+  _⊠_ : Shape → Shape → Shape     -- Pos = ×  :  R^(S×T) ≅ R^S ⊗ R^T
+  _⊞_ : Shape → Shape → Shape     -- Pos = ⊎  :  R^(S⊎T) ≅ R^S ⊕ R^T
+```
+
+- `Pos` computes, so the two isomorphisms above hold by computation.
+- `flat : Shape → List ℕ` is defined on `⊞`-free shapes and is used only at
+  the MLIR boundary.
+- A `⊞` at the outer level lowers to several SSA values: in Code, the
+  cartesian `⊗` of `Obj` is the biproduct.
+- A `⊞` nested inside a `⊠` needs concatenation or padding.
+- Note the naming clash: the `Obj`-level `⊗` corresponds to `⊞`, not to the
+  module tensor product `⊠`. One of them must be renamed before M3 code is
+  written.
+- Shapes concatenate by a constructor, so associativity and unit are
+  coherence isomorphisms of positions. They are never equations to cast along,
+  which avoids `subst` hell on variable shapes.
+
+**Free modules.** A tensor on shape `S` is an element of the free module
+`R^S = Pos S → R`. The category Lin R has shapes as objects and linear maps
+(equivalently matrices, i.e. R-weighted spans) as morphisms. It is
+symmetric monoidal under `⊠` and has biproducts `⊞`.
+
+The algebra each layer needs:
+- A semiring is enough for semimodules, pointwise ops, gathers and
+  reductions.
+- A commutative semiring is needed for bilinearity and for reordering
+  factors in einsum.
+- A (Heyting) field is needed only for division (normalisation, softmax).
+
+Raw instances are lawless, and theorems assume the lawful bundles.
+
+**Reindexing.** A map of positions `f : Pos S → Pos T` gives two linear maps:
+- `f* : R^T → R^S`, namely `v ↦ v ∘ f`. This is a gather or broadcast, and is
+  natural in R, needing no algebra.
+- `f_! : R^S → R^T`, which sums over the fibres of `f`. This is a reduction.
+
+`f_!` is the transpose of `f*`, so the reverse-mode derivative of each one is
+the other (feeds M6). A general **einsum** is `f_! ∘ (pointwise ·) ∘ g*` along
+a span `S ← Z → T`, which is exactly a `linalg.generic`: its indexing maps are
+the span legs, and its iterator types say which axes `f_!` sums. Fusion and
+interchange laws come from Beck–Chevalley and functoriality of `(·)*` and
+`(·)_!`, and are proven over a commutative semiring.
+
+**Index maps.** We cannot emit arbitrary functions between position types.
+Index maps are therefore the morphisms of a free cartesian category over
+axes: projections, diagonals, permutations and units. This is what an
+`affine_map` expresses without arithmetic. Strided and offset maps (e.g.
+convolution's `i + j`) come as extra generators with affine arithmetic.
+
+**Rewrites.** Every law above is a `≈` in the syntax, so `⟦_⟧`, `emit` and the
+`Code` category all respect it. A rewrite pass is a function together with a
+proof that its output is `≈` to its input. Cost models and profiling choose
+which rewrites to apply, and correctness never depends on that choice.
+
+**Deliverables:**
+- `Shape`, `Pos` and `flat`.
+- Lin R with `(·)*` and `(·)_!` as functors, and Beck–Chevalley.
+- Einsum elaborating to spans.
+- Codegen of `f*`, `f_!` and pointwise ops to `linalg.generic`, proven correct
+  by the M2 argument.
+- Named ops (`matmul`, `conv_2d_nhwc_hwcf`, pooling, `fill`), each proven
+  equal to its einsum definition.
+- A lowering pipeline: one-shot bufferize, then loops (later vectorize), then
+  LLVM.
+
+**Exit:** matmul, softmax (with `exp` as a raw scalar generator) and conv
+agree with `⟦_⟧ᴿ` at `Float`. Fusion and interchange rewrites are proven and
+applied. Matmul is benchmarked against NumPy/BLAS.
 
 ### M4 — Effects and control flow  *(3 weeks)*
 - An I/O signature as an indexed container, the indexed free monad, and the
@@ -285,7 +367,7 @@ The categorical core now comes *first* and everything else is built on it.
 
 ## 5. Status
 
-**2026-12-11: M0 done, M1 skeleton done.** Pinned toolchain: Homebrew LLVM 23.1.7
+**2026-12-11: M0 done, M1 skeleton done, M2 core done.** `make profile`: the whole project checks in about 6s, and every module in under 1s. Pinned toolchain: Homebrew LLVM 23.1.7
 (MLIR) and Agda 2.7.0.1 with GHC 9.4.8. `make hello poly raw` prints `hello`, `10`, `10`. Everything except
 `Driver.Main` is `--without-K --safe`. `make check` type-checks it all.
 
@@ -295,17 +377,22 @@ can't import it.
 
 | Module | Contents |
 |---|---|
-| `Syntax.Ty` | `Scalar`, `Ty`, and objects `Obj` (`𝟙`, `‵_`, `_⊗_`) |
+| `Syntax.Ty` | `Scalar`, `Ty`, objects `Obj` (`𝟙`, `‵_`, `_⊗_`), and the leaf-indexed family `All P A` with `Leaf`, `tabulate` and `lookup` |
 | `Syntax.Sig` | `Sig`, `∅`, `_⊕_` |
 | `Syntax.Free Σ` | Free cartesian syntax `_⇒_` and congruence `_≈_` |
 | `Syntax.Free.Category Σ` | agda-categories `Category`, `Cartesian`, `CartesianCategory` instances |
 | `Syntax.Free.Universal Σ 𝒟 ⟦_⟧ᵀ` | `Interpret ⟦_⟧ᴳ` gives `⟦_⟧`, `⟦⟧-resp-≈`, the functor `⟦_⟧F`, `IsCartesianF`/`CartesianF`, and uniqueness `⟦⟧-unique` |
 | `Semantics.Reference R` | Target `Sets`, base types over a `RawSemiring`, tensors as Naperian functors |
 | `Semantics.Float` | Raw (lawless) Float semiring, used only as a test oracle |
-| `Signature.Arith` | Toy f32 signature, with reference semantics and MLIR emission |
+| `Signature.Arith` | Toy f32 signature, with reference semantics, MLIR printing, and codegen correctness at every raw semiring |
 | `Signature.Raw` | Raw MLIR generator with `{iN}`/`{oN}` placeholders |
-| `Codegen.Emit` | `Emit emitGen`: `emit`, `TopDecl` (`rawTop`/`func`), `render` |
-| `Examples.Poly` | `poly′ ≈ poly` in the free category. Equality of their meanings in every raw semiring follows by functoriality. Float test `⟦ poly ⟧ 3.0 ≡ 10.0` |
+| `Codegen.Block Σ` | SSA blocks with de Bruijn variables: `ret`, and `op` that binds one variable per result leaf. Also `seq`, `pair`, `idC`, `π₁C`, `π₂C`, `!C`, `genC` |
+| `Codegen.Unfold Σ` | Dataflow semantics: `unfold`/`run` from a block to op-trees `Tm` (the free monad over Σ), with lemmas for `run` on each structure and for substitution (`run-generic`) |
+| `Codegen.Category Σ` | `Code` category: equality is equal dataflow on the generic input, so α-renaming, op order, dead code and sharing are invisible. `Cartesian`, `CodeCC` |
+| `Codegen.Functor Σ` | `emit` from the universal property, so it is a strict cartesian functor. `emit-resp-≈`, plus `emit-id`, `emit-∘`, … on the nose |
+| `Codegen.Correct Σ V` | Evaluation of code in any Sets-model, `Sem`, which respects `≈`. Theorem `correct`: `toS (Sem (emit f) w) ≡ ⟦ f ⟧ (toS w)` |
+| `Codegen.Emit` | Prints blocks. `PrintGen` gives one generator's lines from operand and result names. `TopDecl`, `render` |
+| `Examples.Poly` | `poly′ ≈ poly`, so their meanings are equal in every raw semiring and `emit poly′ ≈ emit poly`. Float tests: `⟦ poly ⟧ 3.0 ≡ 10.0`, and the generated block evaluated in Agda gives `10.0` |
 | `Driver.Main` | `agda-mlir-gen hello\|poly\|raw` prints MLIR |
 
 Uniqueness in `⟦⟧-unique` is stated as follows: any structure-preserving
@@ -313,13 +400,27 @@ assignment of morphisms, on the same object map, is `≈` to `⟦_⟧`.
 Uniqueness up to natural isomorphism, which allows differing object maps,
 is still to do.
 
-Open items:
+M2 design notes:
 
-- `emit` is structural recursion, not yet a functor. M2 adds the `Code`
-  category, where equality is up to α-renaming.
-- `⟦_⟧ᵀ` uses one carrier for every scalar type. M2 adds a per-scalar
-  family of structures.
+- Code equality is defined through `unfold`, which is used only in
+  proofs. The printer walks the block, so sharing is kept: the emitted
+  program is linear in the block, not the tree.
+- `⟦ A ⟧ₒ` is only propositionally `A` (`⟦⟧ₒ-id`), so `emit` casts along
+  it. The casts reduce to `refl` on closed objects, and the `emit-*`
+  lemmas commute them away.
+- `pair f g` runs f's ops and then g's, so ⟨f, g⟩ duplicates any work
+  the two share. CSE is sound in this category, since equality is
+  dataflow, but is not yet implemented.
+
+Open items (rest of M2):
+
+- `⟦_⟧ᵀ` uses one carrier for every scalar type. A per-scalar family of
+  structures is needed (ints vs floats).
 - `Signature.Raw` has no reference semantics yet. The plan is an
   optional `ref` field.
 - A signature-renaming functor (`Free Σ₁ → Free Σ₂`) is needed so that
   programs written over `Arith` can be reused inside `Arith ⊕ Raw`.
+- More generators: `func.call`, `math.*`, integer `arith`, and tensors.
+- Exit tests: random well-typed terms must verify in `mlir-opt`, and the
+  compiled code must agree with the Float oracle. This needs a
+  term generator and a harness script.

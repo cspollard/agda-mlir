@@ -11,6 +11,11 @@ import Syntax.Free.Universal
 import Semantics.Tensor
 import Semantics.Reference
 import Semantics.Float
+import Codegen.Block
+import Codegen.Unfold
+import Codegen.Category
+import Codegen.Functor
+import Codegen.Correct
 import Codegen.Emit
 import Signature.Arith
 import Signature.Raw

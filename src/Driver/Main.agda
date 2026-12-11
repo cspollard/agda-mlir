@@ -17,14 +17,14 @@ open import System.Environment using (getArgs)
 open import Syntax.Ty
 open import Syntax.Sig using (_⊕_)
 open import Codegen.Emit using (_⊕ᴱ_; module Emit)
-open import Signature.Arith using (Arith; F32; addf; mulf; constf; emitArith)
-open import Signature.Raw using (Raw; raw; emitRaw)
+open import Signature.Arith using (Arith; F32; addf; mulf; constf; printArith)
+open import Signature.Raw using (Raw; raw; printRaw)
 open import Examples.Poly using (poly)
 
 ------------------------------------------------------------------------
 -- hello: raw top-level MLIR only.
 
-module A = Emit emitArith
+module A = Emit printArith
 
 hello : String
 hello = A.render
@@ -60,7 +60,7 @@ polyProg = A.render (A.func "poly" F32 F32 poly ∷ A.rawTop (mainCalling "poly"
 ------------------------------------------------------------------------
 -- raw: mixing typed generators with a raw MLIR generator.
 
-module R = Emit (emitArith ⊕ᴱ emitRaw)
+module R = Emit (printArith ⊕ᴱ printRaw)
 open import Syntax.Free (Arith ⊕ Raw) as P using (_∘_; ⟨_,_⟩; gen; id; !)
 open import Data.Sum.Base using (inj₁; inj₂)
 
