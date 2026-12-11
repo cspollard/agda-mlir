@@ -9,11 +9,14 @@
 --   pointwise maps (sum, bias broadcast, x·x + 1, three-input x·y + z);
 --   reductions (row sums, total);
 --   unfused pipelines reduce ∘ map, and the same after the proven
---     `fuse` pass (Signature.Linalg.Fuse).
+--     `fuse` pass (Signature.Linalg.Fuse);
+-- and at f32/f64 only: softmax along rows and columns (NN.Softmax),
+-- also after `fuse`, a max reduction, and a map using sub/div/exp.
 -- Each is emitted as a func; main builds the inputs as dense
 -- constants, calls it, and prints every output element in row-major
 -- order.  `expected` prints the oracle's values (Semantics.Float).
--- Inputs are small integers, so float results are exact.
+-- Inputs are small integers.  Expected lines are tagged with the
+-- scalar type: integers must match exactly, floats to a tolerance.
 ------------------------------------------------------------------------
 
 module Testing.Linalg where
@@ -38,9 +41,13 @@ open import Linear.Shape.Flat using (toFin)
 open import Signature.Linalg
 open import Signature.Linalg.Fuse using (fuse)
 open import Signature.Arith as Ar using (Arith; literal)
-import Syntax.Free Arith as A
+open import Signature.Real using (Body; sub; div; exp)
+import Syntax.Free Body as A
+open import NN.Softmax using (softmax)
+open import Data.Bool.Base using () renaming (T to True)
+open import Data.Sum.Base using (inj₁; inj₂)
 import Syntax.Free Linalg as L
-open import Semantics.Float using (oracle)
+open import Semantics.Float using (oracle; oracleOps)
 open import Codegen.Emit using (showScalar; showTy; module Emit)
 
 ------------------------------------------------------------------------
@@ -80,30 +87,30 @@ module Bodies (s : Scalar) where
   a₂ = π₁ ∘ π₂ ∘ π₂
 
   mul′ add′ : ∀ {X} → S s × (S s × X) ⇒ S s
-  mul′ = gen (Ar.mul s) ∘ ⟨ a₀ , a₁ ⟩
-  add′ = gen (Ar.add s) ∘ ⟨ a₀ , a₁ ⟩
+  mul′ = gen (inj₁ (Ar.mul s)) ∘ ⟨ a₀ , a₁ ⟩
+  add′ = gen (inj₁ (Ar.add s)) ∘ ⟨ a₀ , a₁ ⟩
 
   sq1 : S s × 𝟙 ⇒ S s     -- x·x + 1
-  sq1 = gen (Ar.add s) ∘ ⟨ gen (Ar.mul s) ∘ ⟨ a₀ , a₀ ⟩ , gen (Ar.const s 1) ∘ ! ⟩
+  sq1 = gen (inj₁ (Ar.add s)) ∘ ⟨ gen (inj₁ (Ar.mul s)) ∘ ⟨ a₀ , a₀ ⟩ , gen (inj₁ (Ar.const s 1)) ∘ ! ⟩
 
   fma : S s × (S s × (S s × 𝟙)) ⇒ S s   -- x·y + z
-  fma = gen (Ar.add s) ∘ ⟨ mul′ , a₂ ⟩
+  fma = gen (inj₁ (Ar.add s)) ∘ ⟨ mul′ , a₂ ⟩
 
 open L using (_⇒_; gen; _∘_)
 
 contr : ∀ s {Z S₁ S₂ T} (f₁ : Z ⇒ⁱ S₁) (f₂ : Z ⇒ⁱ S₂) (g : Z ⇒ⁱ T) → .{_ : _} → Case
 contr s {S₁ = S₁} {S₂} {T} f₁ f₂ g {v} =
-  mkCase s (S₁ ∷ S₂ ∷ []) T (gen (mapReduce s (f₁ ∷ f₂ ∷ []) g (Bodies.mul′ s) {v}))
+  mkCase s (S₁ ∷ S₂ ∷ []) T (gen (mapReduce s sumᶜ (f₁ ∷ f₂ ∷ []) g (Bodies.mul′ s) {v}))
 
 -- Unfused matmul pipeline: a pointwise product on Z, then a reduction.
 matmulUnfused : ∀ s → Ins (ι 2 ⊗ ι 3 ∷ ι 3 ⊗ ι 4 ∷ []) s ⇒ Tsr (ι 2 ⊗ ι 4) s
 matmulUnfused s =
-  gen (reduce s {ι 2 ⊗ ι 3 ⊗ ι 4} (ax x0 , ax x2))
+  gen (reduce s sumᶜ {ι 2 ⊗ ι 3 ⊗ ι 4} (ax x0 , ax x2))
   ∘ gen (map s ((ax x0 , ax x1) ∷ (ax x1 , ax x2) ∷ []) (Bodies.mul′ s))
 
 -- The pass fuses it into one generic.
 _ : fuse (matmulUnfused f32)
-  ≡ gen (mapReduce f32 ((ax x0 , ax x1) ∷ (ax x1 , ax x2) ∷ []) (ax x0 , ax x2) (Bodies.mul′ f32))
+  ≡ gen (mapReduce f32 sumᶜ ((ax x0 , ax x1) ∷ (ax x1 , ax x2) ∷ []) (ax x0 , ax x2) (Bodies.mul′ f32))
 _ = refl
 
 forScalar : Scalar → List Case
@@ -127,16 +134,32 @@ forScalar s =
       (gen (map s {ι 2 ⊗ ι 3} ((ax y0 , ax y1) ∷ ax y1 ∷ ax y0 ∷ []) (Bodies.fma s)))
   -- reductions
   ∷ mkCase s (ι 3 ⊗ ι 4 ∷ []) (ι 3)
-      (gen (reduce s {ι 3 ⊗ ι 4} (ax y0)) ∘ L.π₁)
+      (gen (reduce s sumᶜ {ι 3 ⊗ ι 4} (ax y0)) ∘ L.π₁)
   ∷ mkCase s (ι 3 ⊗ ι 4 ∷ []) 𝟏
-      (gen (reduce s {ι 3 ⊗ ι 4} unit) ∘ L.π₁)
+      (gen (reduce s sumᶜ {ι 3 ⊗ ι 4} unit) ∘ L.π₁)
   -- unfused, and fused by the pass
   ∷ mkCase s (ι 2 ⊗ ι 3 ∷ ι 3 ⊗ ι 4 ∷ []) (ι 2 ⊗ ι 4) (matmulUnfused s)
   ∷ mkCase s (ι 2 ⊗ ι 3 ∷ ι 3 ⊗ ι 4 ∷ []) (ι 2 ⊗ ι 4) (fuse (matmulUnfused s))
   ∷ []
 
+-- Float-only programs.
+forFloat : (s : Scalar) → .(fl : True (Ar.isFloat s)) → List Case
+forFloat s fl =
+    mkCase s (ι 3 ⊗ ι 5 ∷ []) (ι 3 ⊗ ι 5) (softmax s fl {ι 3 ⊗ ι 5} (ax y0) _)        -- rows
+  ∷ mkCase s (ι 3 ⊗ ι 5 ∷ []) (ι 3 ⊗ ι 5) (softmax s fl {ι 3 ⊗ ι 5} (ax y1) _)        -- columns
+  ∷ mkCase s (ι 3 ⊗ ι 5 ∷ []) (ι 3 ⊗ ι 5) (fuse (softmax s fl {ι 3 ⊗ ι 5} (ax y0) _))
+  ∷ mkCase s (ι 3 ⊗ ι 4 ∷ []) (ι 4)                                                   -- column max
+      (gen (reduce s maxᶜ {ι 3 ⊗ ι 4} (ax y1) {both fl _}) ∘ L.π₁)
+  ∷ mkCase s (ι 2 ⊗ ι 3 ∷ ι 2 ⊗ ι 3 ∷ []) (ι 2 ⊗ ι 3)                              -- (x - y) / exp y
+      (gen (map s {ι 2 ⊗ ι 3} ((ax y0 , ax y1) ∷ (ax y0 , ax y1) ∷ [])
+        (A.gen (inj₂ (div s {fl}))
+           A.∘ A.⟨ A.gen (inj₂ (sub s {fl})) A.∘ A.⟨ A.π₁ , A.π₁ A.∘ A.π₂ ⟩
+                 , A.gen (inj₂ (exp s {fl})) A.∘ A.π₁ A.∘ A.π₂ ⟩)))
+  ∷ []
+
 cases : List Case
 cases = concatMap forScalar (f32 ∷ f64 ∷ i32 ∷ i64 ∷ [])
+        List.++ forFloat f32 _ List.++ forFloat f64 _
 
 ------------------------------------------------------------------------
 -- Inputs: element k (row-major) of operand j is (k·(2j+3) + j) mod 11.
@@ -233,7 +256,7 @@ mlir =
 ------------------------------------------------------------------------
 -- The oracle
 
-open Reference oracle using (⟦_⟧; ⟦_⟧ₒ)
+open Reference oracle oracleOps using (⟦_⟧; ⟦_⟧ₒ)
 open import Semantics.Reference oracle using (Car; fromℕ)
 
 private
@@ -259,7 +282,7 @@ private
   outputs : Case → List String
   outputs (mkCase s Ss T f) =
     case ⟦ f ⟧ (inputs s Ss 0) of λ r →
-    List.map (λ p → showCar s (r p)) (positions T)
+    List.map (λ p → showScalar s ++ " " ++ showCar s (r p)) (positions T)
 
 expected : String
 expected = unlines (concatMap outputs cases)

@@ -24,7 +24,7 @@ PIPELINE := --convert-arith-to-llvm --convert-func-to-llvm --reconcile-unrealize
 # Tensor programs (M3): bufferize, linalg to loops, then to LLVM.
 LINALG_PIPELINE := --one-shot-bufferize=bufferize-function-boundaries \
   --convert-linalg-to-loops --convert-scf-to-cf --expand-strided-metadata \
-  --lower-affine --finalize-memref-to-llvm --convert-arith-to-llvm \
+  --lower-affine --finalize-memref-to-llvm --convert-math-to-llvm --convert-arith-to-llvm \
   --convert-index-to-llvm --convert-func-to-llvm --convert-cf-to-llvm \
   --reconcile-unrealized-casts
 

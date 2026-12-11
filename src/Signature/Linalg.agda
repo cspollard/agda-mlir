@@ -3,15 +3,19 @@
 ------------------------------------------------------------------------
 -- linalg.generic, in three well-behaved forms.  For inputs on shapes
 -- Ss, index maps fs : Z → Ss (one per input) and a scalar body
--- b : Args Ss s ⇒ S s over Arith:
+-- b : Args Ss s ⇒ S s over Body = Arith ⊕ Real:
 --
---   map s fs b         : Ins Ss s → tensor Z      z ↦ b (x₁ (f₁ z), …)
---   reduce s g         : tensor Z → tensor T      g_!  (sum over fibres)
---   mapReduce s fs g b : Ins Ss s → tensor T      g_! ∘ map s fs b
+--   map s fs b           : Ins Ss s → tensor Z    z ↦ b (x₁ (f₁ z), …)
+--   reduce s c g         : tensor Z → tensor T    combine over fibres of g
+--   mapReduce s c fs g b : Ins Ss s → tensor T    reduce s c g ∘ map s fs b
+--
+-- The combiner c is sumᶜ (g_!, in any semiring) or maxᶜ (floats only,
+-- unit -∞).
 --
 -- A tensor on S is a function out of P S; MLIR sees dimsᴾ S.  `map`
 -- prints with an identity output map and only parallel iterators;
--- the other two print a zero-filled output, body acc + b(…), and the
+-- the other two print an output filled with the combiner's unit, body
+-- acc ⊙ b(…), and the
 -- axes of Z that g drops as reductions.  `mapReduce` is the fused
 -- form: ⟦ reduce g ∘ map fs b ⟧ = ⟦ mapReduce fs g b ⟧ holds by refl
 -- (fusion), see Linalg.Laws for this and the other laws.
@@ -35,12 +39,15 @@ open import Data.String.Base using (String; intersperse) renaming (_++_ to _<>_)
 open import Data.Unit.Base using (tt)
 open import Level using (lift)
 open import Function.Base using (_∘_; case_of_)
+open import Data.Maybe.Base using (Maybe; just; nothing)
+open import Data.Sum.Base using (inj₁; inj₂)
 
 open import Syntax.Ty
 open import Syntax.Sig using (Sig)
 open import Linear.Index
-open import Signature.Arith as Arith using (Arith; S)
-import Syntax.Free Arith as A
+open import Signature.Arith as Arith using (Arith; S; isFloat)
+open import Signature.Real using (Body; RealOps; printBody; negInf)
+import Syntax.Free Body as A
 import Linear.Einsum.Base
 
 ------------------------------------------------------------------------
@@ -75,9 +82,13 @@ private
   _∈ᵇ_ : ℕ → List ℕ → Bool
   i ∈ᵇ xs = any (i ≡ᵇ_) xs
 
-  distinct : List ℕ → Bool
-  distinct []       = true
-  distinct (x ∷ xs) = not (x ∈ᵇ xs) ∧ distinct xs
+distinct : List ℕ → Bool
+distinct []       = true
+distinct (x ∷ xs) = not (x ∈ᵇ xs) ∧ distinct xs
+
+-- Conjunction of side conditions.
+both : ∀ {a b} → True a → True b → True (a ∧ b)
+both {true} {true} _ _ = tt
 
 resultsAll : ∀ {Z Ss} → Maps Z Ss → List ℕ
 resultsAll []       = []
@@ -86,11 +97,20 @@ resultsAll (f ∷ fs) = results f ++ resultsAll fs
 covers : ∀ {Z} → List ℕ → Bool
 covers {Z} used = all (_∈ᵇ used) (upTo (rank Z))
 
-validReduce : ∀ {Z T} → Z ⇒ⁱ T → Bool
-validReduce g = distinct (results g)
+-- How a reduction combines values.
+data Comb : Set where
+  sumᶜ maxᶜ : Comb
 
-validMapReduce : ∀ {Z Ss T} → Maps Z Ss → Z ⇒ⁱ T → Bool
-validMapReduce {Z} fs g = covers {Z} (resultsAll fs ++ results g) ∧ distinct (results g)
+combOk : Scalar → Comb → Bool
+combOk s sumᶜ = true
+combOk s maxᶜ = isFloat s
+
+validReduce : ∀ {Z T} → Scalar → Comb → Z ⇒ⁱ T → Bool
+validReduce s c g = combOk s c ∧ distinct (results g)
+
+validMapReduce : ∀ {Z Ss T} → Scalar → Comb → Maps Z Ss → Z ⇒ⁱ T → Bool
+validMapReduce {Z} s c fs g =
+  combOk s c ∧ covers {Z} (resultsAll fs ++ results g) ∧ distinct (results g)
 
 ------------------------------------------------------------------------
 -- Generators
@@ -98,23 +118,31 @@ validMapReduce {Z} fs g = covers {Z} (resultsAll fs ++ results g) ∧ distinct (
 data Linalg : Sig where
   map       : ∀ s {Z Ss} (fs : Maps Z Ss) (b : Args Ss s A.⇒ Arith.S s) →
               Linalg (Ins Ss s) (Tsr Z s)
-  reduce    : ∀ s {Z T} (g : Z ⇒ⁱ T) → .{True (validReduce g)} →
+  reduce    : ∀ s (c : Comb) {Z T} (g : Z ⇒ⁱ T) → .{True (validReduce s c g)} →
               Linalg (Tsr Z s) (Tsr T s)
-  mapReduce : ∀ s {Z Ss T} (fs : Maps Z Ss) (g : Z ⇒ⁱ T) (b : Args Ss s A.⇒ Arith.S s) →
-              .{True (validMapReduce fs g)} → Linalg (Ins Ss s) (Tsr T s)
+  mapReduce : ∀ s (c : Comb) {Z Ss T} (fs : Maps Z Ss) (g : Z ⇒ⁱ T)
+              (b : Args Ss s A.⇒ Arith.S s) →
+              .{True (validMapReduce s c fs g)} → Linalg (Ins Ss s) (Tsr T s)
 
 -- The product body, and binary contraction as a special case.
 mulBody : ∀ s → Args (𝟏 ∷ 𝟏 ∷ []) s A.⇒ Arith.S s
-mulBody s = A.gen (Arith.mul s) A.∘ A.⟨ A.π₁ , A.π₁ A.∘ A.π₂ ⟩
+mulBody s = A.gen (inj₁ (Arith.mul s)) A.∘ A.⟨ A.π₁ , A.π₁ A.∘ A.π₂ ⟩
 
 ------------------------------------------------------------------------
 -- Reference semantics
 
-module Reference {c ℓ} (R : Scalar → RawSemiring c ℓ) where
+module Reference {c ℓ} (R : Scalar → RawSemiring c ℓ) (ops : RealOps R) where
   open import Semantics.Reference R using (RefCC; ⟦_⟧ᵀ; Car)
   open import Syntax.Free.Universal Linalg RefCC ⟦_⟧ᵀ public
     using (Gens; ⟦_⟧ₒ; module Interpret)
-  module Ar = Arith.Reference R
+  module Ar = Signature.Real.Reference R ops
+
+  -- Combine v over the fibres of g.
+  combine : ∀ s → Comb → ∀ {Z T} → Z ⇒ⁱ T → (P Z → Car s) → P T → Car s
+  combine s sumᶜ g v = Linear.Einsum.Base.scatter (R s) g v
+  combine s maxᶜ {Z} {T} g v t =
+    foldᴾ (RealOps.-∞ ops s) (RealOps._⊔_ ops s) Z
+          (λ z → if eqᴾ T t (⟦ g ⟧ z) then v z else RealOps.-∞ ops s)
 
   -- Gather every input at the iteration point z.
   gatherAll : ∀ {s Z Ss} → Maps Z Ss → ⟦ Ins Ss s ⟧ₒ → P Z → ⟦ Args Ss s ⟧ₒ
@@ -123,9 +151,8 @@ module Reference {c ℓ} (R : Scalar → RawSemiring c ℓ) where
 
   ⟦_⟧ᴳ : Gens
   ⟦ map s fs b           ⟧ᴳ xs z = Ar.⟦ b ⟧ (gatherAll fs xs z)
-  ⟦ reduce s g           ⟧ᴳ v    = Linear.Einsum.Base.scatter (R s) g v
-  ⟦ mapReduce s fs g b   ⟧ᴳ xs   =
-    Linear.Einsum.Base.scatter (R s) g (λ z → Ar.⟦ b ⟧ (gatherAll fs xs z))
+  ⟦ reduce s c g         ⟧ᴳ v    = combine s c g v
+  ⟦ mapReduce s c fs g b ⟧ᴳ xs   = combine s c g (λ z → Ar.⟦ b ⟧ (gatherAll fs xs z))
 
   open Interpret ⟦_⟧ᴳ public
 
@@ -133,12 +160,13 @@ module Reference {c ℓ} (R : Scalar → RawSemiring c ℓ) where
 -- MLIR printing
 
 open import Codegen.Emit using (PrintGen; Names; names; showScalar; showTy; module Emit)
-open import Codegen.Block Arith using (ext; ε)
-open import Codegen.Functor Arith using (emit)
+open import Codegen.Block Body using (ext; ε)
+open import Codegen.Functor Body using (emit)
+import Signature.Real
 open import Syntax.Ty using (All; ⟨⟩; ‵_; _,_)
 
 private
-  module AE = Emit Arith.printArith
+  module AE = Emit printBody
 
   iterators : ∀ {Z T} → Z ⇒ⁱ T → List String
   iterators {Z} g =
@@ -170,17 +198,25 @@ private
        <> ") outs(" <> out <> " : " <> tO <> ") {")
     ∷ region List.++ ("} -> " <> tO) ∷ []
 
-  zeroFill : (r sc tO : String) → Scalar → List String
-  zeroFill r sc tO s =
+  unitLit : Comb → Scalar → String
+  unitLit sumᶜ s = Arith.literal s 0
+  unitLit maxᶜ s = negInf s
+
+  combOp : Comb → Scalar → String
+  combOp sumᶜ s = if Arith.isFloat s then "addf" else "addi"
+  combOp maxᶜ s = "maximumf"
+
+  zeroFill : (r sc tO : String) → Scalar → Comb → List String
+  zeroFill r sc tO s c =
       (r <> "_init = tensor.empty() : " <> tO)
-    ∷ (r <> "_zero = arith.constant " <> Arith.literal s 0 <> " : " <> sc)
+    ∷ (r <> "_zero = arith.constant " <> unitLit c s <> " : " <> sc)
     ∷ (r <> "_fill = linalg.fill ins(" <> r <> "_zero : " <> sc <> ") outs("
          <> r <> "_init : " <> tO <> ") -> " <> tO)
     ∷ []
 
   -- The body region: block arguments, the body, and the yield.  With
-  -- accumulate, the yielded value is acc + body.
-  region : ∀ (Ss : List Prod) s → (accumulate : Bool) → String → (b : Args Ss s A.⇒ Arith.S s) → List String
+  -- a combiner, the yielded value is acc ⊙ body.
+  region : ∀ (Ss : List Prod) s → Maybe Comb → String → (b : Args Ss s A.⇒ Arith.S s) → List String
   region Ss s acc r b =
     case showScalar s of λ sc →
     case argNames Ss {s} (r <> "_a") 0 of λ as →
@@ -188,12 +224,13 @@ private
     case intersperse "" (names res) of λ y →
     ("^bb0(" <> intersperse ", " (List.map (λ a → a <> ": " <> sc) (names as List.++ (r <> "_c") ∷ [])) <> "):")
     ∷ List.map ("  " <>_)
-        (body List.++
-         (if acc
-          then (r <> "_q = arith.add" <> (if Arith.isFloat s then "f" else "i") <> " "
-                  <> r <> "_c, " <> y <> " : " <> sc)
-             ∷ ("linalg.yield " <> r <> "_q : " <> sc) ∷ []
-          else ("linalg.yield " <> y <> " : " <> sc) ∷ []))
+        (body List.++ yield acc sc y)
+    where
+      yield : Maybe Comb → String → String → List String
+      yield nothing  sc y = ("linalg.yield " <> y <> " : " <> sc) ∷ []
+      yield (just c) sc y =
+          (r <> "_q = arith." <> combOp c s <> " " <> r <> "_c, " <> y <> " : " <> sc)
+        ∷ ("linalg.yield " <> r <> "_q : " <> sc) ∷ []
 
 printLinalg : PrintGen Linalg
 printLinalg (map s {Z} {Ss} fs b) xs (‵ r) =
@@ -201,17 +238,17 @@ printLinalg (map s {Z} {Ss} fs b) xs (‵ r) =
   case showTy (TTy Z s) of λ tO →
   (r <> "_init = tensor.empty() : " <> tO)
   ∷ generic r (r <> "_init") sc tO (mapsAll fs List.++ affineMap (idⁱ Z) ∷ [])
-            (parallel (rank Z)) (names xs) (tys Ss s) (region Ss s false r b)
-printLinalg (reduce s {Z} {T} g) (‵ x) (‵ r) =
+            (parallel (rank Z)) (names xs) (tys Ss s) (region Ss s nothing r b)
+printLinalg (reduce s c {Z} {T} g) (‵ x) (‵ r) =
   case showScalar s of λ sc →
   case showTy (TTy T s) of λ tO →
-  zeroFill r sc tO s
+  zeroFill r sc tO s c
   List.++ generic r (r <> "_fill") sc tO (affineMap (idⁱ Z) ∷ affineMap g ∷ [])
             (iterators g) (x ∷ []) (showTy (TTy Z s) ∷ [])
-            (region (Z ∷ []) s true r (A.π₁))
-printLinalg (mapReduce s {Z} {Ss} {T} fs g b) xs (‵ r) =
+            (region (Z ∷ []) s (just c) r (A.π₁))
+printLinalg (mapReduce s c {Z} {Ss} {T} fs g b) xs (‵ r) =
   case showScalar s of λ sc →
   case showTy (TTy T s) of λ tO →
-  zeroFill r sc tO s
+  zeroFill r sc tO s c
   List.++ generic r (r <> "_fill") sc tO (mapsAll fs List.++ affineMap g ∷ [])
-            (iterators g) (names xs) (tys Ss s) (region Ss s true r b)
+            (iterators g) (names xs) (tys Ss s) (region Ss s (just c) r b)

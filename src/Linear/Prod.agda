@@ -8,9 +8,10 @@
 
 module Linear.Prod where
 
-open import Data.Fin.Base using (Fin)
+open import Data.Bool.Base using (Bool; true; _∧_)
+open import Data.Fin.Base using (Fin; zero; suc; toℕ)
 open import Data.List.Base using (List; []; _∷_; _++_; concatMap; map; allFin)
-open import Data.Nat.Base using (ℕ)
+open import Data.Nat.Base using (ℕ; zero; suc; _≡ᵇ_)
 open import Data.Product.Base using (_,_)
 open import Data.Unit.Base using (tt)
 
@@ -42,3 +43,21 @@ positions : ∀ S → List (P S)
 positions 𝟏       = tt ∷ []
 positions (ι n)   = allFin n
 positions (S ⊗ T) = concatMap (λ p → map (p ,_) (positions T)) (positions S)
+
+-- Decidable equality of positions.
+eqᴾ : ∀ S → P S → P S → Bool
+eqᴾ 𝟏       _       _       = true
+eqᴾ (ι n)   i       j       = toℕ i ≡ᵇ toℕ j
+eqᴾ (S ⊗ T) (a , b) (c , d) = eqᴾ S a c ∧ eqᴾ T b d
+
+-- Fold over all positions in row-major order, with unit e (used by
+-- reductions that are not sums, e.g. max).
+module _ {a} {C : Set a} (e : C) (_⊙_ : C → C → C) where
+  foldFin : ∀ n → (Fin n → C) → C
+  foldFin zero    f = e
+  foldFin (suc n) f = f zero ⊙ foldFin n (λ i → f (suc i))
+
+  foldᴾ : ∀ S → (P S → C) → C
+  foldᴾ 𝟏       f = f tt
+  foldᴾ (ι n)   f = foldFin n f
+  foldᴾ (S ⊗ T) f = foldᴾ S (λ s → foldᴾ T (λ t → f (s , t)))

@@ -59,3 +59,39 @@ oracle i64   = Mod-rawSemiring 64
 oracle index = Mod-rawSemiring 64
 oracle f32   = Float-rawSemiring
 oracle f64   = Float-rawSemiring
+
+------------------------------------------------------------------------
+-- The real-number operations at float types (IEEE, via Float).  At the
+-- integer types no generator uses them; they are filled with
+-- placeholders.
+
+open import Data.Bool.Base using (if_then_else_)
+open import Signature.Real using (RealOps)
+
+private
+  Car : Scalar → Set
+  Car s = RawSemiring.Carrier (oracle s)
+
+  lift₂ : (Float → Float → Float) → ∀ s → Car s → Car s → Car s
+  lift₂ f f32 = f
+  lift₂ f f64 = f
+  lift₂ f _   = λ x _ → x
+
+  lift₁ : (Float → Float) → ∀ s → Car s → Car s
+  lift₁ f f32 = f
+  lift₁ f f64 = f
+  lift₁ f _   = λ x → x
+
+  negInf : ∀ s → Car s
+  negInf f32 = F.- (1.0 F.÷ 0.0)
+  negInf f64 = F.- (1.0 F.÷ 0.0)
+  negInf s   = RawSemiring.0# (oracle s)
+
+oracleOps : RealOps oracle
+oracleOps = record
+  { _−_ = lift₂ F._-_
+  ; _÷_ = lift₂ F._÷_
+  ; _⊔_ = lift₂ (λ x y → if x F.<ᵇ y then y else x)
+  ; e^  = lift₁ F.e^_
+  ; -∞  = negInf
+  }

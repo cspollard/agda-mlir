@@ -31,10 +31,12 @@ import Linear.Sum.Base
 import Linear.Einsum.Base
 import Linear.Einsum
 import Linear.Prod
+import Signature.Real
 import Signature.Linalg
 import Signature.Linalg.Laws
 import Signature.Linalg.Fuse
 import Examples.MatMul
+import NN.Softmax
 import Testing.Linalg
 import Linear.Shape.Flat
 import Linear.Sum
