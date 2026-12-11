@@ -28,9 +28,9 @@ data _⇒_ : Obj → Obj → Set where
   _∘_   : B ⇒ C → A ⇒ B → A ⇒ C
   gen   : Σ A B → A ⇒ B
   !     : A ⇒ 𝟙
-  π₁    : A ⊗ B ⇒ A
-  π₂    : A ⊗ B ⇒ B
-  ⟨_,_⟩ : C ⇒ A → C ⇒ B → C ⇒ A ⊗ B
+  π₁    : A × B ⇒ A
+  π₂    : A × B ⇒ B
+  ⟨_,_⟩ : C ⇒ A → C ⇒ B → C ⇒ A × B
 
 private
   variable
@@ -51,17 +51,17 @@ data _≈_ : (f g : A ⇒ B) → Set where
   -- binary products
   project₁  : {f : C ⇒ A} {g : C ⇒ B} → π₁ ∘ ⟨ f , g ⟩ ≈ f
   project₂  : {f : C ⇒ A} {g : C ⇒ B} → π₂ ∘ ⟨ f , g ⟩ ≈ g
-  unique    : {h : C ⇒ A ⊗ B} {f : C ⇒ A} {g : C ⇒ B} →
+  unique    : {h : C ⇒ A × B} {f : C ⇒ A} {g : C ⇒ B} →
               π₁ ∘ h ≈ f → π₂ ∘ h ≈ g → ⟨ f , g ⟩ ≈ h
 
 -- Derived combinators -------------------------------------------------
 
 infixr 8 _⁂_
-_⁂_ : A ⇒ B → C ⇒ D → A ⊗ C ⇒ B ⊗ D
+_⁂_ : A ⇒ B → C ⇒ D → A × C ⇒ B × D
 f ⁂ g = ⟨ f ∘ π₁ , g ∘ π₂ ⟩
 
-Δ : A ⇒ A ⊗ A
+Δ : A ⇒ A × A
 Δ = ⟨ id , id ⟩
 
-swap : A ⊗ B ⇒ B ⊗ A
+swap : A × B ⇒ B × A
 swap = ⟨ π₂ , π₁ ⟩

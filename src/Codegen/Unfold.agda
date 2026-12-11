@@ -72,7 +72,7 @@ module _ {p q} {P : Ty → Set p} {Q : Ty → Set q} where
                     mapAll f {A} (tabulate g) ≡ tabulate (λ l → f (g l))
   mapAll-tabulate f 𝟙       g = refl
   mapAll-tabulate f (‵ t)   g = refl
-  mapAll-tabulate f (A ⊗ B) g =
+  mapAll-tabulate f (A × B) g =
     cong₂ _,_ (mapAll-tabulate f A (λ l → g (left l))) (mapAll-tabulate f B (λ l → g (right l)))
 
 module _ {p} {P : Ty → Set p} where
@@ -159,11 +159,11 @@ run-pair : (f : Code C A) (g : Code C B) (t : All (Tm X) C) →
            run (pair f g) t ≡ (run f t , run g t)
 run-pair {C = C} f g t = unfold-pair f g (inp {A = C} t)
 
-run-π₁ : ∀ A B (t : All (Tm X) (A ⊗ B)) → run (π₁C {A} {B}) t ≡ fst t
-run-π₁ A B t = cong fst (ext-top (A ⊗ B) ε t)
+run-π₁ : ∀ A B (t : All (Tm X) (A × B)) → run (π₁C {A} {B}) t ≡ fst t
+run-π₁ A B t = cong fst (ext-top (A × B) ε t)
 
-run-π₂ : ∀ A B (t : All (Tm X) (A ⊗ B)) → run (π₂C {A} {B}) t ≡ snd t
-run-π₂ A B t = cong snd (ext-top (A ⊗ B) ε t)
+run-π₂ : ∀ A B (t : All (Tm X) (A × B)) → run (π₂C {A} {B}) t ≡ snd t
+run-π₂ A B t = cong snd (ext-top (A × B) ε t)
 
 run-gen : ∀ A B (s : Σ A B) (t : All (Tm X) A) → run (genC s) t ≡ results B s t
 run-gen A B s t =
@@ -193,8 +193,8 @@ module _ {X Y : Ty → Set} (σ : ∀ {t} → X t → Tm Y t) where
 lookup-tabulate : ∀ {p} {P : Ty → Set p} A (f : ∀ {t} → Leaf A t → P t) {t} (l : Leaf A t) →
                   lookup (tabulate {A = A} f) l ≡ f l
 lookup-tabulate (‵ _)   f here      = refl
-lookup-tabulate (A ⊗ B) f (left l)  = lookup-tabulate A (λ l → f (left l)) l
-lookup-tabulate (A ⊗ B) f (right l) = lookup-tabulate B (λ l → f (right l)) l
+lookup-tabulate (A × B) f (left l)  = lookup-tabulate A (λ l → f (left l)) l
+lookup-tabulate (A × B) f (right l) = lookup-tabulate B (λ l → f (right l)) l
 
 unfold-bind : ∀ {Y} (b : Block Γ C) (ρ : Γ ⇛ Tm X) (σ : ∀ {t} → X t → Tm Y t) →
               unfold b (λ x → bind σ (ρ x)) ≡ mapAll (bind σ) {C} (unfold b ρ)

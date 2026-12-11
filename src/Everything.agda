@@ -24,3 +24,8 @@ import Signature.Raw
 import Signature.Defined
 import Examples.Poly
 import Testing.Random
+import Linear.Shape
+import Linear.Shape.Flat
+import Linear.Sum
+import Linear.Lin
+import Linear.Reindex

@@ -41,7 +41,7 @@ Free-cartesian = record
     }
   ; products = record
     { product = λ {A} {B} → record
-      { A×B      = A ⊗ B
+      { A×B      = A × B
       ; π₁       = π₁
       ; π₂       = π₂
       ; ⟨_,_⟩    = ⟨_,_⟩

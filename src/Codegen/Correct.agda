@@ -61,12 +61,12 @@ toS (a , b) = toS a , toS b
 fromS : ∀ A → ⟦ A ⟧ₒ → All V A
 fromS 𝟙       _       = ⟨⟩
 fromS (‵ t)   x       = ‵ x
-fromS (A ⊗ B) (a , b) = fromS A a , fromS B b
+fromS (A × B) (a , b) = fromS A a , fromS B b
 
 toS-fromS : ∀ A (x : ⟦ A ⟧ₒ) → toS (fromS A x) ≡ x
 toS-fromS 𝟙       _       = refl
 toS-fromS (‵ t)   x       = refl
-toS-fromS (A ⊗ B) (a , b) = cong₂ _,_ (toS-fromS A a) (toS-fromS B b)
+toS-fromS (A × B) (a , b) = cong₂ _,_ (toS-fromS A a) (toS-fromS B b)
 
 fromS-toS : ∀ A (v : All V A) → fromS A (toS v) ≡ v
 fromS-toS _ ⟨⟩      = refl
@@ -151,17 +151,17 @@ module Correct (⟦_⟧ᴳ : Gens) where
     where evw = ev (lookup w)
 
   Sem-pair : (f : Code C A) (g : Code C B) (w : All V C) → Sem (pair f g) w ≡ (Sem f w , Sem g w)
-  Sem-pair {C} {A} {B} f g w = cong (mapAll (ev (lookup w)) {A ⊗ B}) (run-pair f g (generic C))
+  Sem-pair {C} {A} {B} f g w = cong (mapAll (ev (lookup w)) {A × B}) (run-pair f g (generic C))
 
-  Sem-π₁ : (w : All V (A ⊗ B)) → Sem (π₁C {A} {B}) w ≡ fst w
+  Sem-π₁ : (w : All V (A × B)) → Sem (π₁C {A} {B}) w ≡ fst w
   Sem-π₁ {A} {B} (a , b) =
-    trans (cong (mapAll (ev (lookup (a , b))) {A}) (run-π₁ A B (generic (A ⊗ B))))
+    trans (cong (mapAll (ev (lookup (a , b))) {A}) (run-π₁ A B (generic (A × B))))
    (trans (mapAll-tabulate (ev (lookup (a , b))) A (λ l → var (left l)))
           (tabulate-lookup A a))
 
-  Sem-π₂ : (w : All V (A ⊗ B)) → Sem (π₂C {A} {B}) w ≡ snd w
+  Sem-π₂ : (w : All V (A × B)) → Sem (π₂C {A} {B}) w ≡ snd w
   Sem-π₂ {A} {B} (a , b) =
-    trans (cong (mapAll (ev (lookup (a , b))) {B}) (run-π₂ A B (generic (A ⊗ B))))
+    trans (cong (mapAll (ev (lookup (a , b))) {B}) (run-π₂ A B (generic (A × B))))
    (trans (mapAll-tabulate (ev (lookup (a , b))) B (λ l → var (right l)))
           (tabulate-lookup B b))
 
@@ -188,11 +188,11 @@ module Correct (⟦_⟧ᴳ : Gens) where
   correct F.! w = refl
   correct F.π₁ w =
     trans (cong toS (trans (cong (λ c → Sem c w) emit-π₁) (Sem-π₁ w))) (lemma w)
-    where lemma : ∀ {A B} (w : All V (A ⊗ B)) → toS (fst w) ≡ ×.proj₁ (toS w)
+    where lemma : ∀ {A B} (w : All V (A × B)) → toS (fst w) ≡ ×.proj₁ (toS w)
           lemma (a , b) = refl
   correct F.π₂ w =
     trans (cong toS (trans (cong (λ c → Sem c w) emit-π₂) (Sem-π₂ w))) (lemma w)
-    where lemma : ∀ {A B} (w : All V (A ⊗ B)) → toS (snd w) ≡ ×.proj₂ (toS w)
+    where lemma : ∀ {A B} (w : All V (A × B)) → toS (snd w) ≡ ×.proj₂ (toS w)
           lemma (a , b) = refl
   correct F.⟨ f , g ⟩ w =
     trans (cong toS (trans (cong (λ c → Sem c w) (emit-⟨⟩ f g)) (Sem-pair (emit f) (emit g) w)))

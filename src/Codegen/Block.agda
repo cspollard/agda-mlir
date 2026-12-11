@@ -93,20 +93,20 @@ seq {Γ = Γ} (ret v) g = ren (ext (ε {P = Var Γ}) v) g
 seq (op s x k)               g = op s x (seq k g)
 
 -- Append a return of a (weakened through g's bindings) to g.
-after : Vals Γ A → Block Γ B → Block Γ (A ⊗ B)
+after : Vals Γ A → Block Γ B → Block Γ (A × B)
 after a (ret b)            = ret (a , b)
 after {A = A} a (op s x k) = op s x (after (mapAll there {A} a) k)
 
 -- Run f then g (independently), return both.
-pair : Block Γ A → Block Γ B → Block Γ (A ⊗ B)
+pair : Block Γ A → Block Γ B → Block Γ (A × B)
 pair (ret a)            g = after a g
 pair (op s x f) g = op s x (pair f (ren there g))
 
-π₁C : Code (A ⊗ B) A
-π₁C {A} {B} = ret (fst (top (A ⊗ B)))
+π₁C : Code (A × B) A
+π₁C {A} {B} = ret (fst (top (A × B)))
 
-π₂C : Code (A ⊗ B) B
-π₂C {A} {B} = ret (snd (top (A ⊗ B)))
+π₂C : Code (A × B) B
+π₂C {A} {B} = ret (snd (top (A × B)))
 
 !C : Code A 𝟙
 !C = ret ⟨⟩

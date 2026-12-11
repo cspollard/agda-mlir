@@ -9,7 +9,7 @@
 ------------------------------------------------------------------------
 
 open import Categories.Category.Cartesian.Bundle using (CartesianCategory)
-open import Syntax.Ty using (Ty; Obj; 𝟙; ‵_; _⊗_)
+open import Syntax.Ty using (Ty; Obj; 𝟙; ‵_; _×_)
 
 module Syntax.Free.Objects
   {o ℓ e} (𝒟 : CartesianCategory o ℓ e) (⟦_⟧ᵀ : Ty → CartesianCategory.Obj 𝒟)
@@ -25,4 +25,4 @@ private
 ⟦_⟧ₒ : Obj → 𝒟.Obj
 ⟦ 𝟙 ⟧ₒ     = T.⊤
 ⟦ ‵ t ⟧ₒ   = ⟦ t ⟧ᵀ
-⟦ A ⊗ B ⟧ₒ = ⟦ A ⟧ₒ P.× ⟦ B ⟧ₒ
+⟦ A × B ⟧ₒ = ⟦ A ⟧ₒ P.× ⟦ B ⟧ₒ

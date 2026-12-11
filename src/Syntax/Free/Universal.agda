@@ -8,7 +8,7 @@
 --
 --   ⟦_⟧F : Functor Free 𝒟
 --
--- that is strictly cartesian (it sends 𝟙, _⊗_, !, π₁, π₂, ⟨_,_⟩ to
+-- that is strictly cartesian (it sends 𝟙, _×_, !, π₁, π₂, ⟨_,_⟩ to
 -- 𝒟's chosen structure on the nose), and it is cartesian in the sense
 -- of agda-categories (IsCartesianF).  Any other assignment of
 -- morphisms that preserves the structure up to ≈ and agrees on
@@ -20,7 +20,7 @@
 
 open import Syntax.Sig using (Sig)
 open import Categories.Category.Cartesian.Bundle using (CartesianCategory)
-open import Syntax.Ty using (Ty; Obj; 𝟙; ‵_; _⊗_)
+open import Syntax.Ty using (Ty; Obj; 𝟙; ‵_; _×_)
 
 module Syntax.Free.Universal
   {o ℓ e} (Σ : Sig) (𝒟 : CartesianCategory o ℓ e) (⟦_⟧ᵀ : Ty → CartesianCategory.Obj 𝒟)

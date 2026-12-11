@@ -31,11 +31,11 @@ open import Syntax.Free.Universal Σ CodeCC ‵_ public
   using (⟦_⟧ₒ; Gens; module Interpret)
 
 -- The interpretation of objects is (propositionally) the identity:
--- Code has the same 𝟙 and _⊗_ as the free category.
+-- Code has the same 𝟙 and _×_ as the free category.
 ⟦⟧ₒ-id : ∀ A → ⟦ A ⟧ₒ ≡ A
 ⟦⟧ₒ-id 𝟙       = refl
 ⟦⟧ₒ-id (‵ t)   = refl
-⟦⟧ₒ-id (A ⊗ B) = cong₂ _⊗_ (⟦⟧ₒ-id A) (⟦⟧ₒ-id B)
+⟦⟧ₒ-id (A × B) = cong₂ _×_ (⟦⟧ₒ-id A) (⟦⟧ₒ-id B)
 
 private
   cast : ∀ {A A′ B B′} → A ≡ A′ → B ≡ B′ → Code A B → Code A′ B′
@@ -80,15 +80,15 @@ private
   cast-! : ∀ {A A′} (p : A ≡ A′) → cast p refl !C ≡ !C
   cast-! refl = refl
 
-  cast-π₁ : ∀ {A A′ B B′} (p : A ≡ A′) (q : B ≡ B′) → cast (cong₂ _⊗_ p q) p π₁C ≡ π₁C
+  cast-π₁ : ∀ {A A′ B B′} (p : A ≡ A′) (q : B ≡ B′) → cast (cong₂ _×_ p q) p π₁C ≡ π₁C
   cast-π₁ refl refl = refl
 
-  cast-π₂ : ∀ {A A′ B B′} (p : A ≡ A′) (q : B ≡ B′) → cast (cong₂ _⊗_ p q) q π₂C ≡ π₂C
+  cast-π₂ : ∀ {A A′ B B′} (p : A ≡ A′) (q : B ≡ B′) → cast (cong₂ _×_ p q) q π₂C ≡ π₂C
   cast-π₂ refl refl = refl
 
   cast-pair : ∀ {A A′ B B′ C C′} (p : C ≡ C′) (q : A ≡ A′) (r : B ≡ B′)
               (f : Code C A) (g : Code C B) →
-              cast p (cong₂ _⊗_ q r) (pair f g) ≡ pair (cast p q f) (cast p r g)
+              cast p (cong₂ _×_ q r) (pair f g) ≡ pair (cast p q f) (cast p r g)
   cast-pair refl refl refl f g = refl
 
 emit-id : ∀ {A} → emit (F.id {A}) ≡ idC

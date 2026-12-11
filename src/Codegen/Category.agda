@@ -9,7 +9,7 @@
 --              α-equivalence, dead code, op order and sharing are
 --              all invisible.
 --
--- It is cartesian, with the same objects for 𝟙 and _⊗_ as the free
+-- It is cartesian, with the same objects for 𝟙 and _×_ as the free
 -- category, so the universal property gives a strictly cartesian
 -- functor  emit : Free Σ → Code Σ  (Codegen.Functor).
 ------------------------------------------------------------------------
@@ -58,7 +58,7 @@ g ∘C f = seq f g
 all-𝟙 : ∀ {p} {P : Ty → Set p} (v : All P 𝟙) → v ≡ ⟨⟩
 all-𝟙 ⟨⟩ = refl
 
-all-η : ∀ {p} {P : Ty → Set p} (v : All P (A ⊗ B)) → v ≡ (fst v , snd v)
+all-η : ∀ {p} {P : Ty → Set p} (v : All P (A × B)) → v ≡ (fst v , snd v)
 all-η (a , b) = refl
 
 Code-cat : Category 0ℓ 0ℓ 0ℓ
@@ -105,7 +105,7 @@ Code-cartesian = record
     }
   ; products = record
     { product = λ {A} {B} → record
-      { A×B      = A ⊗ B
+      { A×B      = A × B
       ; π₁       = π₁C
       ; π₂       = π₂C
       ; ⟨_,_⟩    = pair

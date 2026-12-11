@@ -21,7 +21,7 @@ open import Agda.Builtin.Char using (primCharEquality)
 open import Data.List.Base as List using (List; []; _∷_)
 open import Data.Maybe.Base using (Maybe; just; nothing; maybe′)
 open import Data.Nat.Base using (ℕ; zero; suc; _*_; _+_; _∸_)
-open import Data.Product.Base using (_×_; _,_)
+open import Data.Product.Base using (_,_) renaming (_×_ to _∧_)
 open import Data.String.Base as String using (String)
 open import Function.Base using (case_of_)
 
@@ -49,7 +49,7 @@ private
   digit? c = if Char.isDigit c then just (Char.toℕ c ∸ 48) else nothing
 
   -- Read digits terminated by '}'; return the number and the rest.
-  number : ℕ → List Char → Maybe (ℕ × List Char)
+  number : ℕ → List Char → Maybe (ℕ ∧ List Char)
   number acc []       = nothing
   number acc (c ∷ cs) =
     if c ==ᶜ '}' then just (acc , cs)
@@ -64,7 +64,7 @@ private
     subst (suc k) ins outs (c ∷ cs)        = c ∷ subst k ins outs cs
 
     -- After "{t": t names inputs (i) or outputs (o), then "N}".
-    brace : ℕ → List String → List String → Char → List Char → Maybe (ℕ × List Char) → List Char
+    brace : ℕ → List String → List String → Char → List Char → Maybe (ℕ ∧ List Char) → List Char
     brace k ins outs t cs nothing           = '{' ∷ subst k ins outs (t ∷ cs)
     brace k ins outs t cs (just (n , rest)) =
       if      t ==ᶜ 'i' then splice (nth n ins)

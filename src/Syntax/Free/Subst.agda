@@ -70,7 +70,7 @@ module _ (σ : Subst) where
     ; F-resp-≈     = ⟪⟫-resp-≈
     }
 
-  -- Strictly cartesian: 𝟙 and _⊗_ are sent to themselves.
+  -- Strictly cartesian: 𝟙 and _×_ are sent to themselves.
   ⟪⟫-isCartesian : IsCartesianF FreeCC₁ FreeCC₂ ⟪_⟫F
   ⟪⟫-isCartesian = record
     { F-resp-⊤ = Terminal.⊤-is-terminal (Cartesian.terminal Free₂-cartesian)

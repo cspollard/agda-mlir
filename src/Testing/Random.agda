@@ -26,7 +26,7 @@ open import Data.Float.Base as Float using ()
 open import Data.List.Base as List using (List; []; _∷_)
 open import Data.Nat.Base using (ℕ; zero; suc; _+_; _*_; _/_; _%_; _<ᵇ_; _^_; _∸_)
 open import Data.Nat.Show using (show)
-open import Data.Product.Base using (_×_; _,_)
+open import Data.Product.Base using (_,_) renaming (_×_ to _∧_)
 open import Data.String.Base using (String; _++_; intersperse; unlines)
 open import Function.Base using (case_of_)
 
@@ -51,7 +51,7 @@ next : Seed → Seed
 next x = (x * 1103515245 + 12345) % 2147483648
 
 -- A number in [0, k).
-roll : (k : ℕ) → Seed → ℕ × Seed
+roll : (k : ℕ) → Seed → ℕ ∧ Seed
 roll zero    x = 0 , x
 roll (suc k) x = case next x of λ x′ → (x′ / 65536) % suc k , x′
 
@@ -60,7 +60,7 @@ roll (suc k) x = case next x of λ x′ → (x′ / 65536) % suc k , x′
 
 Args : Scalar → ℕ → Obj
 Args s zero    = S s
-Args s (suc n) = S s ⊗ Args s n
+Args s (suc n) = S s × Args s n
 
 arg : ∀ s n → ℕ → Args s n ⇒ S s
 arg s zero    _       = id
@@ -74,7 +74,7 @@ ar : ∀ {A B} → Arith A B → A ⇒ B
 ar s = gen (inj₁ s)
 
 -- A raw MLIR template for a binary op, with the generator as its spec.
-rawBin : String → (∀ s → Arith (S s ⊗ S s) (S s)) → ∀ s → (S s ⊗ S s) ⇒ S s
+rawBin : String → (∀ s → Arith (S s × S s) (S s)) → ∀ s → (S s × S s) ⇒ S s
 rawBin o g s = gen (inj₂ (raw ("{o0} = arith." ++ o ++ (if isFloat s then "f" else "i")
                               ++ " {i0}, {i1} : " ++ showScalar s)
                              (A.gen (g s))))
@@ -91,11 +91,11 @@ literals _   4 = 2147483647
 literals _   k = k
 
 mutual
-  term : ℕ → ∀ s n → Seed → (Args s n ⇒ S s) × Seed
+  term : ℕ → ∀ s n → Seed → (Args s n ⇒ S s) ∧ Seed
   term zero    s n x = leaf s n x
   term (suc d) s n x = case roll 9 x of λ (r , x′) → pick r d s n x′
 
-  leaf : ∀ s n → Seed → (Args s n ⇒ S s) × Seed
+  leaf : ∀ s n → Seed → (Args s n ⇒ S s) ∧ Seed
   leaf s n x =
     case roll 3 x        of λ (r , x₁) →
     case roll (suc n) x₁ of λ (i , x₂) →
@@ -103,13 +103,13 @@ mutual
     leafOf r s n i k , x₃
 
   -- Two subterms.
-  two : ℕ → ∀ s n → Seed → (Args s n ⇒ S s) × (Args s n ⇒ S s) × Seed
+  two : ℕ → ∀ s n → Seed → (Args s n ⇒ S s) ∧ (Args s n ⇒ S s) ∧ Seed
   two d s n x =
     case term d s n x  of λ (f , x₁) →
     case term d s n x₁ of λ (g , x₂) →
     f , g , x₂
 
-  pick : ℕ → ℕ → ∀ s n → Seed → (Args s n ⇒ S s) × Seed
+  pick : ℕ → ℕ → ∀ s n → Seed → (Args s n ⇒ S s) ∧ Seed
   -- add / mul of two subterms
   pick 0 d s n x = case two d s n x of λ (f , g , x′) → ar (add s) ∘ ⟨ f , g ⟩ , x′
   pick 1 d s n x = case two d s n x of λ (f , g , x′) → ar (mul s) ∘ ⟨ f , g ⟩ , x′
@@ -208,7 +208,7 @@ private
          ++ intersperse ", " (List.map (λ _ → ty) as) ++ ") -> " ++ ty)
     ∷ printer s r ("%e" ++ show k)
 
-  numbered : ∀ {A : Set} → ℕ → List A → List (ℕ × A)
+  numbered : ∀ {A : Set} → ℕ → List A → List (ℕ ∧ A)
   numbered k []       = []
   numbered k (a ∷ as) = (k , a) ∷ numbered (suc k) as
 
@@ -223,7 +223,7 @@ mlir count seed =
   ++ E.render (List.map (λ { (k , mkCase s n f) → E.func (name k) (Args s n) (S s) f }) cs
                List.++ E.rawTop (main cs) ∷ [])
   where
-    main : List (ℕ × Case) → String
+    main : List (ℕ ∧ Case) → String
     main cs = unlines
       ( "func.func private @rt_print_f32(f32)"
       ∷ "func.func private @rt_print_f64(f64)"

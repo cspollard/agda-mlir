@@ -14,7 +14,7 @@ module Codegen.Emit where
 open import Data.List.Base as List using (List; []; _∷_)
 open import Data.Nat.Base using (ℕ; zero; suc)
 open import Data.Nat.Show using (show)
-open import Data.Product.Base using (_×_; _,_)
+open import Data.Product.Base using (_,_) renaming (_×_ to _∧_)
 open import Function.Base using (case_of_)
 open import Data.String.Base as String using (String; _++_; intersperse; unlines)
 open import Data.Sum.Base using (inj₁; inj₂)
@@ -63,10 +63,10 @@ names (‵ x)   = x ∷ []
 names (a , b) = names a List.++ names b
 
 -- Fresh names with a given prefix, numbered from n.
-freshNames : String → (A : Obj) → ℕ → Names A × ℕ
+freshNames : String → (A : Obj) → ℕ → Names A ∧ ℕ
 freshNames p 𝟙       n = ⟨⟩ , n
 freshNames p (‵ _)   n = ‵ (p ++ show n) , suc n
-freshNames p (A ⊗ B) n =
+freshNames p (A × B) n =
   case freshNames p A n of λ (a , n′) →
   case freshNames p B n′ of λ (b , n″) →
   (a , b) , n″
@@ -91,7 +91,7 @@ module Emit {Σ : Sig} (printGen : PrintGen Σ) where
 
   -- Print a block whose variables are named by ρ; fresh result names
   -- are numbered from n.  Returns the body lines and the results.
-  printBlock : ∀ {Γ C} → Block Γ C → Γ ⇛ (λ _ → String) → ℕ → List String × Names C
+  printBlock : ∀ {Γ C} → Block Γ C → Γ ⇛ (λ _ → String) → ℕ → List String ∧ Names C
   printBlock (ret v)            ρ n = [] , mapAll ρ v
   printBlock (op {A} {B} s x k) ρ n =
     case freshNames "%v" B n of λ (out , n′) →

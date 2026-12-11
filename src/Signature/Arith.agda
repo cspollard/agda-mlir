@@ -28,7 +28,7 @@ F32 : Obj
 F32 = S f32
 
 data Arith : Sig where
-  add mul : (s : Scalar) → Arith (S s ⊗ S s) (S s)
+  add mul : (s : Scalar) → Arith (S s × S s) (S s)
   const   : (s : Scalar) → ℕ → Arith 𝟙 (S s)
 
 pattern addf     = add f32
