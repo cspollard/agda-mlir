@@ -21,7 +21,14 @@ SRCS  := $(shell find src -name '*.agda')
 # Lowering pipeline (M0/M1: scalars + func + llvm only).
 PIPELINE := --convert-arith-to-llvm --convert-func-to-llvm --reconcile-unrealized-casts
 
-.PHONY: check profile gen hello poly raw test-random clean
+# Tensor programs (M3): bufferize, linalg to loops, then to LLVM.
+LINALG_PIPELINE := --one-shot-bufferize=bufferize-function-boundaries \
+  --convert-linalg-to-loops --convert-scf-to-cf --expand-strided-metadata \
+  --lower-affine --finalize-memref-to-llvm --convert-arith-to-llvm \
+  --convert-index-to-llvm --convert-func-to-llvm --convert-cf-to-llvm \
+  --reconcile-unrealized-casts
+
+.PHONY: check profile gen hello poly raw test-random test-linalg clean
 .PRECIOUS: $(BUILD)/%.mlir $(BUILD)/%.ll
 
 check:
@@ -57,6 +64,11 @@ SEED ?= 1
 test-random: $(GEN)
 	MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) \
 	PIPELINE="$(PIPELINE)" test/random.sh $(N) $(SEED)
+
+# M3: tensor contractions as linalg.generic agree with the oracle.
+test-linalg: $(GEN)
+	MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) \
+	LINALG_PIPELINE="$(LINALG_PIPELINE)" test/linalg.sh
 
 clean:
 	rm -rf $(BUILD) _build

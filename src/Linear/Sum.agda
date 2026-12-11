@@ -23,23 +23,10 @@ open import Function.Base using (_∘_)
 open import Linear.Shape
 
 open Semiring R hiding (zero)
+open import Linear.Sum.Base rawSemiring public
 open import Algebra.Properties.CommutativeSemigroup +-commutativeSemigroup
   using (interchange)
 open import Relation.Binary.Reasoning.Setoid setoid
-
-------------------------------------------------------------------------
--- Sums
-
-∑ᶠ : ∀ n → (Fin n → Carrier) → Carrier
-∑ᶠ zero    f = 0#
-∑ᶠ (suc n) f = f zero + ∑ᶠ n (f ∘ suc)
-
-∑ : ∀ S → (Pos S → Carrier) → Carrier
-∑ 𝟘       f = 0#
-∑ 𝟏       f = f tt
-∑ (ι n)   f = ∑ᶠ n f
-∑ (S ⊗ T) f = ∑ S (λ s → ∑ T (λ t → f (s , t)))
-∑ (S ⊕ T) f = ∑ S (f ∘ inj₁) + ∑ T (f ∘ inj₂)
 
 ------------------------------------------------------------------------
 -- Congruence
@@ -145,24 +132,6 @@ open import Relation.Binary.Reasoning.Setoid setoid
 ∑-comm (S₁ ⊕ S₂) T f =
   trans (+-cong (∑-comm S₁ T (f ∘ inj₁)) (∑-comm S₂ T (f ∘ inj₂)))
         (sym (∑-+ T _ _))
-
-------------------------------------------------------------------------
--- Kronecker delta
-
-δᶠ : ∀ {n} → Fin n → Fin n → Carrier
-δᶠ zero    zero    = 1#
-δᶠ zero    (suc j) = 0#
-δᶠ (suc i) zero    = 0#
-δᶠ (suc i) (suc j) = δᶠ i j
-
-δ : ∀ S → Pos S → Pos S → Carrier
-δ 𝟏       _        _        = 1#
-δ (ι n)   i        j        = δᶠ i j
-δ (S ⊗ T) (a , b)  (c , d)  = δ S a c * δ T b d
-δ (S ⊕ T) (inj₁ a) (inj₁ c) = δ S a c
-δ (S ⊕ T) (inj₁ a) (inj₂ d) = 0#
-δ (S ⊕ T) (inj₂ b) (inj₁ c) = 0#
-δ (S ⊕ T) (inj₂ b) (inj₂ d) = δ T b d
 
 -- Sifting, delta on the left of the summand.
 

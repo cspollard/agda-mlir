@@ -403,6 +403,12 @@ can't import it.
 | `Linear.Shape.Flat` | (M3) `dims : Shape → List ℕ`, row-major `toFin`/`fromFin`, and `encode`/`decode` with both round trips: `Pos S ≅ Tensor.Pos (dims S)` |
 | `Linear.Sum R` | (M3) `∑` over shapes and Kronecker `δ` in any semiring: congruence, zero, additivity, both distributivities, Fubini (`∑-comm`), sifting (`∑-δˡ`, `∑-δʳ`) |
 | `Linear.Lin R` | (M3) The category Lin R of matrices over a semiring, cartesian with `⊕` and `𝟘` (`LinCC`) |
+| `Linear.Idx` | (M3) `Idx`: shapes and arbitrary position maps |
+| `Linear.Index` | (M3) Index maps as syntax over product shapes `Prod`: each output axis picks an input axis of equal extent. `IndexCC`, the free cartesian category on axes, with a faithful functor `⟦_⟧F : Index → Idx`, and `affineMap` printing |
+| `Linear.Einsum R` | (M3) Binary contraction along a span, `g_! (f₁* x · f₂* y)` (definitions in `Linear.Einsum.Base` over raw semirings). Theorem `MatMul.matmul-∘`: matmul as a contraction is composition in Lin |
+| `Signature.Linalg` | (M3) Generator `contract s f₁ f₂ g` on tensors of product shapes, with a decidable side condition (every axis is used, and the output map is a projected permutation). Reference semantics via `Linear.Einsum.Base` and `encode`/`decode`; prints as `linalg.fill` and `linalg.generic` |
+| `Testing.Linalg` | (M3) 28 contractions (matmul, transposed variants, outer, dot, diagonal, matvec) at f32/f64/i32/i64, with an oracle. `make test-linalg` |
+| `Examples.MatMul` | (M3) `refl` tests: matmul's affine maps and a concrete product over ℕ |
 | `Linear.Reindex R` | (M3) `Idx` (position maps), `f*` and `f_!` as functors `Pull : Idx^op → Lin` and `Push : Idx → Lin`, `f_! ≈ (f*)ᵀ`, and `f*` is a gather |
 
 Uniqueness in `⟦⟧-unique` is stated as follows: any structure-preserving

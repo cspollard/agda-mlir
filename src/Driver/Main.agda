@@ -82,9 +82,10 @@ open import Data.Maybe.Base using (Maybe; just; nothing)
 open import Data.Nat.Base using (ℕ)
 open import Data.Nat.Show using (readMaybe)
 import Testing.Random as Random
+import Testing.Linalg as Linalg
 
 usage : String
-usage = "// usage: agda-mlir-gen (hello | poly | raw | random N SEED | expected N SEED)\n"
+usage = "// usage: agda-mlir-gen (hello | poly | raw | random N SEED | expected N SEED | linalg | linalg-expected)\n"
 
 withNums : (ℕ → ℕ → String) → Maybe ℕ → Maybe ℕ → String
 withNums k (just n) (just s) = k n s
@@ -94,6 +95,8 @@ select : List String → String
 select ("hello" ∷ _) = hello
 select ("poly"  ∷ _) = polyProg
 select ("raw"   ∷ _) = rawProg
+select ("linalg" ∷ _) = Linalg.mlir
+select ("linalg-expected" ∷ _) = Linalg.expected
 select ("random"   ∷ n ∷ s ∷ _) = withNums Random.mlir     (readMaybe 10 n) (readMaybe 10 s)
 select ("expected" ∷ n ∷ s ∷ _) = withNums Random.expected (readMaybe 10 n) (readMaybe 10 s)
 select _             = usage

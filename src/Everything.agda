@@ -25,6 +25,14 @@ import Signature.Defined
 import Examples.Poly
 import Testing.Random
 import Linear.Shape
+import Linear.Idx
+import Linear.Index
+import Linear.Sum.Base
+import Linear.Einsum.Base
+import Linear.Einsum
+import Signature.Linalg
+import Examples.MatMul
+import Testing.Linalg
 import Linear.Shape.Flat
 import Linear.Sum
 import Linear.Lin

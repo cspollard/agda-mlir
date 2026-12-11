@@ -28,6 +28,7 @@ open import Categories.Functor.Core using (Functor)
 open import Linear.Shape
 open import Linear.Sum R
 open import Linear.Lin R
+open import Linear.Idx
 
 open Semiring R hiding (zero; _≈_)
   renaming (refl to reflᴿ; sym to symᴿ; trans to transᴿ)
@@ -36,30 +37,6 @@ open Semiring R using () renaming (_≈_ to _≈ᴿ_)
 private
   variable
     S T U : Shape
-
-------------------------------------------------------------------------
--- The category of position maps
-
-_⇒ᴵ_ : Shape → Shape → Set
-S ⇒ᴵ T = Pos S → Pos T
-
-Idx : Category 0ℓ 0ℓ 0ℓ
-Idx = categoryHelper record
-  { Obj       = Shape
-  ; _⇒_       = _⇒ᴵ_
-  ; _≈_       = λ f g → ∀ x → f x ≡ g x
-  ; id        = id
-  ; _∘_       = λ g f → g ∘ f
-  ; assoc     = λ x → ≡.refl
-  ; identityˡ = λ x → ≡.refl
-  ; identityʳ = λ x → ≡.refl
-  ; equiv     = record
-    { refl  = λ x → ≡.refl
-    ; sym   = λ e x → ≡.sym (e x)
-    ; trans = λ e₁ e₂ x → ≡.trans (e₁ x) (e₂ x)
-    }
-  ; ∘-resp-≈  = λ {_ _ _ f h g i} e₁ e₂ x → ≡.trans (≡.cong f (e₂ x)) (e₁ (i x))
-  }
 
 ------------------------------------------------------------------------
 -- Pullback and pushforward
