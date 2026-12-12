@@ -15,3 +15,11 @@ void *rt_stderr(void) { return stderr; }
 void *rt_open(const char *path, const char *mode) { return fopen(path, mode); }
 void rt_fputs(void *h, const char *s) { fputs(s, (FILE *)h); }
 int32_t rt_close(void *h) { return fclose((FILE *)h); }
+
+#include <time.h>
+// Monotonic wall-clock seconds (benchmarks).
+double rt_clock(void) {
+  struct timespec t;
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  return (double)t.tv_sec + 1e-9 * (double)t.tv_nsec;
+}

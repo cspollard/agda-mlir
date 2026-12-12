@@ -38,6 +38,7 @@ import Signature.Linalg.Fuse
 import Examples.MatMul
 import NN.Softmax
 import Testing.Linalg
+import Testing.Bench
 import Linear.Shape.Flat
 import Linear.Sum
 import Linear.Lin

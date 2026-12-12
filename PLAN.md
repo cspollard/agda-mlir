@@ -364,13 +364,43 @@ applied. Matmul is benchmarked against NumPy/BLAS.
 
 ## 4. Immediate next steps
 
-1. Pin LLVM. Create `agda-mlir.agda-lib` depending on `standard-library-2.3`
-   and `agda-categories`.
-2. Lay out the modules: `Syntax/{Ty,Sig,Free}`, `Syntax/Free/{Category,Universal,NormalForm}`,
-   `Semantics/{Reference,Code}`, `Tensor/{Naperian,Einsum}`, `Effect/{IO,Handler}`,
-   `Runtime/rt.c`, `Driver/Main`, `Proofs/…`.
-3. M0 end to end, then the M1 universal property on a toy scalar signature,
-   before any tensor work.
+1. **M4: effects and control flow.** The I/O signature as an indexed
+   container and its free monad, handlers as monad morphisms (naturality
+   proven), `scf.for`/`scf.if`/`scf.while`. Needed by M5 (weight loading)
+   and M6 (training loops).
+2. Smaller items, interleaved: surface syntax for convolution and pooling;
+   the fusion follow-ups below.
+3. Matmul performance, if needed: a transform schedule per op kind
+   (the current one targets `@matmul` only), packing B into
+   contiguous panels, and threads (`scf.forall`).
+
+### Matmul benchmark (M3 exit)
+
+`make bench` (`test/bench.sh`): the emitted f32 matmul at n × n against
+NumPy 1.26 (OpenBLAS), Apple M2 Pro, clang -O3. Every run's checked
+entries equal NumPy's exactly (small-integer inputs). *loops* is the
+test pipeline (linalg to scalar loops). *vector* applies the
+transform-dialect schedule `bench/matmul.transform.mlir` before
+bufferizing: 64×256×256 cache tiles, 4×16 register tiles,
+`vector.contract` lowered to FMAs, accumulators hoisted out of the k
+loop. A schedule changes how linalg runs, not what it computes, so it
+needs no proof. Peak memory at n = 1024: 18 MB.
+
+| n | loops GF/s | vector GF/s | NumPy 1 thread GF/s | NumPy (3 threads) GF/s |
+|---|---|---|---|---|
+| 64 | 3.9 | 41.3 | 31.7 | 27.9 |
+| 128 | 3.0 | 43.2 | 64.6 | 75.7 |
+| 256 | 2.4 | 45.1 | 79.8 | 188.1 |
+| 512 | 2.4 | 67.7 | 85.4 | 249.6 |
+| 1024 | 2.1 | 72.3 | 100.6 | 196.7 |
+
+Single-threaded, the vectorised code reaches 70–85% of OpenBLAS at
+n ≥ 512 and about 55–70% at n = 128–256; it beats NumPy at n = 64 (call
+overhead). The scalar loops are 10–35× slower. Notes:
+`--convert-vector-to-scf=full-unroll=true` is required (without it
+the two-level schedule's n = 512 build faults on a stack address inside
+`@matmul`; probably per-iteration allocas from the transfer lowering); 4×16 register tiles beat 8×16 (58 GF/s) and 8×8
+(64 GF/s) at n ≥ 512; NumPy's multi-threaded column is noisy.
 
 ### Lawful scalars (agda-reals)
 
@@ -399,7 +429,7 @@ used); they are separate because an ordered field has no least element.
 
 ## 5. Status
 
-**2026-12-11: M0, M1 (skeleton) and M2 done; M3 started.** `make profile`: the whole project checks in about 6s, and every module in under 1s. Pinned toolchain: Homebrew LLVM 23.1.7
+**2026-12-12: M0, M1 (skeleton) and M2 done; M3 done.** M3 has: Lin R and index maps as categories; einsum (sized, generic in the sizes) and named ops proven equal to their einsum forms; affine index maps, convolution and pooling with entry theorems; the linalg passes `fuse`, `mfuse` and CSE, each proven; lawful scalars (local agda-reals stand-ins) with stable softmax and max pooling proven. `make test-linalg`: 1088 output elements of 220 `linalg.generic` ops agree with the oracle. `make bench`: the vectorised matmul reaches 70–85% of single-threaded OpenBLAS at n ≥ 512 (§4). `make profile`: the whole project checks in about 14s, every module in under 1s. Pinned toolchain: Homebrew LLVM 23.1.7
 (MLIR) and Agda 2.7.0.1 with GHC 9.4.8. `make hello poly raw` prints `hello`, `10`, `10`. Everything except
 `Driver.Main` is `--without-K --safe`. `make check` type-checks it all.
 
