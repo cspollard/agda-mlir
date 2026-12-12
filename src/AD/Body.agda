@@ -1,0 +1,59 @@
+{-# OPTIONS --without-K --safe #-}
+
+------------------------------------------------------------------------
+-- Reverse derivatives of scalar bodies (Body = Arith ⊕ Real), as Body
+-- morphisms, so the linalg rules (AD.Full) can put them in generics.
+--
+-- For output cotangent b at a point (x, y):
+--   add  (b, b)            mul  (b·y, b·x)        const  —
+--   sub  (b, −b)           div  (b/y, −(b·(x/y))/y)
+--   max  (b·[x≥y], b − b·[x≥y])   (ties: the gradient goes to x)
+--   exp  b · exp x         ge   (0, 0)            (an indicator)
+------------------------------------------------------------------------
+
+module AD.Body where
+
+open import Data.Maybe.Base using (Maybe; just; nothing)
+open import Data.Sum.Base using (inj₁; inj₂)
+
+open import Syntax.Ty
+open import Signature.Arith using (S; add; mul; const)
+open import Signature.Real using (Body; sub; div; max; ge; exp)
+open import Syntax.Free Body hiding (Δ)
+
+private
+  x y b : ∀ {s} → (S s × S s) × S s ⇒ S s
+  x = π₁ ∘ π₁
+  y = π₂ ∘ π₁
+  b = π₂
+
+  addᴮ mulᴮ : ∀ s {A} → A ⇒ S s → A ⇒ S s → A ⇒ S s
+  addᴮ s f g = gen (inj₁ (add s)) ∘ ⟨ f , g ⟩
+  mulᴮ s f g = gen (inj₁ (mul s)) ∘ ⟨ f , g ⟩
+
+  zeroᴮ : ∀ s {A} → A ⇒ S s
+  zeroᴮ s = gen (inj₁ (const s 0)) ∘ !
+
+zeroᵗ : ∀ t → Maybe (𝟙 ⇒ ‵ t)
+zeroᵗ (scalar s)   = just (gen (inj₁ (const s 0)))
+zeroᵗ (tensor _ _) = nothing
+
+plusᵗ : ∀ t → Maybe (‵ t × ‵ t ⇒ ‵ t)
+plusᵗ (scalar s)   = just (gen (inj₁ (add s)))
+plusᵗ (tensor _ _) = nothing
+
+Rᴳ : ∀ {A B} → Body A B → Maybe (A × B ⇒ A)
+Rᴳ (inj₁ (add s))     = just ⟨ b , b ⟩
+Rᴳ (inj₁ (mul s))     = just ⟨ mulᴮ s b y , mulᴮ s b x ⟩
+Rᴳ (inj₁ (const s n)) = just !
+Rᴳ (inj₂ (sub s {fl})) = just ⟨ b , neg ⟩
+  where neg = gen (inj₂ (sub s {fl})) ∘ ⟨ zeroᴮ s , b ⟩
+Rᴳ (inj₂ (div s {fl})) = just ⟨ divᴮ b y , gen (inj₂ (sub s {fl})) ∘ ⟨ zeroᴮ s , divᴮ (mulᴮ s b (divᴮ x y)) y ⟩ ⟩
+  where divᴮ : ∀ {A} → A ⇒ S s → A ⇒ S s → A ⇒ S s
+        divᴮ f g = gen (inj₂ (div s {fl})) ∘ ⟨ f , g ⟩
+Rᴳ (inj₂ (max s {fl})) = just ⟨ bg , gen (inj₂ (sub s {fl})) ∘ ⟨ b , bg ⟩ ⟩
+  where bg = mulᴮ s b (gen (inj₂ (ge s {fl})) ∘ ⟨ x , y ⟩)
+Rᴳ (inj₂ (ge s))      = just ⟨ zeroᴮ s , zeroᴮ s ⟩
+Rᴳ (inj₂ (exp s {fl})) = just (mulᴮ s π₂ (gen (inj₂ (exp s {fl})) ∘ π₁))
+
+open import AD.Reverse zeroᵗ plusᵗ Rᴳ public

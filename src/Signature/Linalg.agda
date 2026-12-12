@@ -220,6 +220,20 @@ private
          <> r <> "_init : " <> tO <> ") -> " <> tO)
     ∷ []
 
+  -- The output of a combining op, and its combiner.  With no reduction
+  -- axis (g's results cover the iteration space; they are distinct, so
+  -- every output entry has exactly one preimage) the op is pointwise:
+  -- unit ⊙ b = b, so it is emitted as a map, writing an empty tensor
+  -- without reading it.  (A parallel-only generic that reads its
+  -- filled output is miscompiled by --linalg-fuse-elementwise-ops: the
+  -- fused op accumulates into that output once per fused iteration.)
+  accumulate : ∀ {Z T} → Z ⇒ⁱ T → (r sc tO : String) → Scalar → Comb →
+               (String → Maybe Comb → List String) → List String
+  accumulate {Z} g r sc tO s c k =
+    if covers {Z} (results g)
+    then (r <> "_init = tensor.empty() : " <> tO) ∷ k (r <> "_init") nothing
+    else zeroFill r sc tO s c List.++ k (r <> "_fill") (just c)
+
   -- The body region: block arguments, the body, and the yield.  With
   -- a combiner, the yielded value is acc ⊙ body.
   region : ∀ (Ss : List Prod) s → Maybe Comb → String → (b : Args Ss s A.⇒ Arith.S s) → List String
@@ -248,13 +262,13 @@ printLinalg (map s {Z} {Ss} fs b) xs (‵ r) =
 printLinalg (reduce s c {Z} {T} g) (‵ x) (‵ r) =
   case showScalar s of λ sc →
   case showTy (TTy T s) of λ tO →
-  zeroFill r sc tO s c
-  List.++ generic r (r <> "_fill") sc tO (affineMap (idⁱ Z) ∷ affineMap g ∷ [])
-            (iterators g) (x ∷ []) (showTy (TTy Z s) ∷ [])
-            (region (Z ∷ []) s (just c) r (A.π₁))
+  accumulate {Z} g r sc tO s c λ out acc →
+  generic r out sc tO (affineMap (idⁱ Z) ∷ affineMap g ∷ [])
+          (iterators g) (x ∷ []) (showTy (TTy Z s) ∷ [])
+          (region (Z ∷ []) s acc r (A.π₁))
 printLinalg (mapReduce s c {Z} {Ss} {T} fs g b) xs (‵ r) =
   case showScalar s of λ sc →
   case showTy (TTy T s) of λ tO →
-  zeroFill r sc tO s c
-  List.++ generic r (r <> "_fill") sc tO (mapsAll fs List.++ affineMap g ∷ [])
-            (iterators g) (names xs) (tys Ss s) (region Ss s (just c) r b)
+  accumulate {Z} g r sc tO s c λ out acc →
+  generic r out sc tO (mapsAll fs List.++ affineMap g ∷ [])
+          (iterators g) (names xs) (tys Ss s) (region Ss s acc r b)

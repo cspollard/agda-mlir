@@ -13,7 +13,7 @@ open import Data.List.Base using (List; []; _∷_)
 open import Data.String.Base using (String; unlines)
 open import IO using (Main; IO; run; putStr; _>>=_; pure; readFiniteFile)
 open import Data.Unit.Polymorphic.Base using (⊤)
-open import Data.Product.Base using (_,_) renaming (_×_ to _∧_)
+open import Data.Product.Base using (_,_; proj₁) renaming (_×_ to _∧_)
 open import System.Environment using (getArgs)
 
 open import Syntax.Ty
@@ -91,9 +91,10 @@ import Testing.TensorIO as TIOTest
 import Testing.MLP as MLP
 import Testing.CNN as CNN
 import Testing.Argmax as AM
+import Testing.Grad as Grad
 
 usage : String
-usage = "// usage: agda-mlir-gen (hello | poly | raw | random N SEED | expected N SEED | linalg | linalg-expected | io | io-expected | tio | tio-expected | mlp | mlp-expected | mnist | cnn | cnn-expected | cnn-mnist | am | am-expected | bench-matmul N REPS)\n"
+usage = "// usage: agda-mlir-gen (hello | poly | raw | random N SEED | expected N SEED | linalg | linalg-expected | io | io-expected | tio | tio-expected | mlp | mlp-expected | mnist | cnn | cnn-expected | cnn-mnist | am | am-expected | grad-check | grad | grad-expected | bench-matmul N REPS)\n"
 
 withNums : (ℕ → ℕ → String) → Maybe ℕ → Maybe ℕ → String
 withNums k (just n) (just s) = k n s
@@ -113,6 +114,9 @@ select ("mlp" ∷ _) = MLP.mlir MLP.small
 select ("mnist" ∷ _) = MLP.mlir MLP.mnist
 select ("cnn" ∷ _) = CNN.mlir CNN.small
 select ("am" ∷ _) = AM.mlir
+select ("grad-check" ∷ _) = proj₁ Grad.gradCheck Data.String.Base.++ "\n"
+select ("grad" ∷ _) = Grad.mlir
+select ("grad-expected" ∷ _) = Grad.expected
 select ("cnn-mnist" ∷ _) = CNN.mlir CNN.mnist
 select ("bench-matmul" ∷ n ∷ r ∷ _) = withNums Bench.matmul (readMaybe 10 n) (readMaybe 10 r)
 select ("random"   ∷ n ∷ s ∷ _) = withNums Random.mlir     (readMaybe 10 n) (readMaybe 10 s)

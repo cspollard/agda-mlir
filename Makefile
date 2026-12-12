@@ -42,7 +42,7 @@ LINALG_PIPELINE := --linalg-fuse-elementwise-ops --one-shot-bufferize=bufferize-
   --convert-index-to-llvm --convert-func-to-llvm --convert-cf-to-llvm \
   --reconcile-unrealized-casts
 
-.PHONY: check profile gen hello poly raw test-random test-linalg test-io mnist bench clean
+.PHONY: check profile gen hello poly raw test-random test-linalg test-io test-grad mnist bench clean
 .PRECIOUS: $(BUILD)/%.mlir $(BUILD)/%.ll
 
 check: $(LIBS)
@@ -83,6 +83,14 @@ test-random: $(GEN)
 test-linalg: $(GEN)
 	MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) \
 	LINALG_PIPELINE="$(LINALG_PIPELINE)" test/linalg.sh
+
+# M6: reverse-mode gradients agree with finite differences (oracle, f64).
+# The gradient programs, emitted to MLIR, agree with the oracle.
+test-grad: $(GEN)
+	@$(GEN) grad-check | tee $(BUILD)/grad.out
+	@! grep -q -e FAIL -e 'no reverse' $(BUILD)/grad.out
+	MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) \
+	LINALG_PIPELINE="$(LINALG_PIPELINE)" test/grad.sh
 
 # M4: an effectful program's stdout, stderr, files and exit code agree
 # with the reference handler's world.
