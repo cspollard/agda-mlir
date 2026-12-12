@@ -13,7 +13,15 @@
 //     reduction) and cut into register tiles of about 4 x 16 (m x n) and 1
 //     (k); each tile is vectorized and its accumulator is kept in
 //     registers across the k loop;
-//   * everything else (pointwise maps, reductions, convolutions,
+//   * every generic with loops (p, p, p, p, r, r, r) (a 2-d convolution in
+//     NHWC / HWCF layout) is specialized to linalg.conv_2d_nhwc_hwcf and
+//     cut into 1 x 1 x tw x toc output tiles (about 8 x 16) with kh and kw
+//     as sequential loops, then decomposed to a 1-d convolution and
+//     vectorized (outer-product FMAs, accumulators in registers);
+//   * every generic with loops (p, p, r, r, r) (a dense layer reading a
+//     4-d tensor) gets (4 x 16) x 1 x 1 x 1 register tiles, the
+//     reduction loops sequential in their original order;
+//   * everything else (pointwise maps, other reductions such as pooling,
 //     fills) is left to LLVM's loop vectorizer.
 //
 // Tile extents come from `multitile_sizes`, which cuts a dimension into
@@ -78,6 +86,120 @@ module attributes {transform.with_named_sequence} {
     transform.yield
   }
 
+  // Convolutions (named conv_2d_nhwc_hwcf, loops n, oh, ow, oc, kh, kw, ic):
+  // one tile = a 1 x 1 x tw x toc block of the output, with kh and kw
+  // as sequential loops (so the accumulator stays in registers across
+  // them) and ic inside the vectorized op.  The reduction order is
+  // that of the original loops (kh, kw, ic).
+  transform.named_sequence @conv_leaf(%x: !transform.any_op {transform.consumed},
+                                      %tw: !transform.param<i64> {transform.readonly},
+                                      %toc: !transform.param<i64> {transform.readonly}) {
+    %t, %l:6 = transform.structured.tile_using_for %x tile_sizes [1, 1, %tw, %toc, 1, 1]
+      : (!transform.any_op, !transform.param<i64>, !transform.param<i64>)
+      -> (!transform.any_op, !transform.any_op, !transform.any_op, !transform.any_op, !transform.any_op, !transform.any_op, !transform.any_op)
+    %d = transform.structured.decompose %t : (!transform.any_op) -> !transform.any_op
+    transform.structured.vectorize %d : !transform.any_op
+    transform.yield
+  }
+
+  transform.named_sequence @conv_part(%p: !transform.any_op {transform.consumed},
+                                      %tw: !transform.param<i64> {transform.readonly},
+                                      %nl: !transform.param<i64> {transform.readonly},
+                                      %nh: !transform.param<i64> {transform.readonly},
+                                      %ns: !transform.param<i64> {transform.readonly}) {
+    %s = transform.structured.split %p after %ns { dimension = 3 } : !transform.any_op, !transform.param<i64>
+    %a, %b = transform.split_handle %s { fail_on_payload_too_small = false }
+      : (!transform.any_op) -> (!transform.any_op, !transform.any_op)
+    transform.foreach %a : !transform.any_op {
+    ^bb0(%x: !transform.any_op):
+      transform.include @conv_leaf failures(propagate) (%x, %tw, %nl)
+        : (!transform.any_op, !transform.param<i64>, !transform.param<i64>) -> ()
+    }
+    transform.foreach %b : !transform.any_op {
+    ^bb0(%x: !transform.any_op):
+      transform.include @conv_leaf failures(propagate) (%x, %tw, %nh)
+        : (!transform.any_op, !transform.param<i64>, !transform.param<i64>) -> ()
+    }
+    transform.yield
+  }
+
+  transform.named_sequence @tile_conv(%o: !transform.any_op {transform.consumed}) {
+    %ml, %mh, %ms = transform.structured.multitile_sizes %o { target_size = 8, divisor = 1, dimension = 2 }
+      : (!transform.any_op) -> !transform.param<i64>
+    %nl, %nh, %ns = transform.structured.multitile_sizes %o { target_size = 16, divisor = 1, dimension = 3 }
+      : (!transform.any_op) -> !transform.param<i64>
+    %sm = transform.structured.split %o after %ms { dimension = 2 } : !transform.any_op, !transform.param<i64>
+    %ma, %mb = transform.split_handle %sm { fail_on_payload_too_small = false }
+      : (!transform.any_op) -> (!transform.any_op, !transform.any_op)
+    transform.foreach %ma : !transform.any_op {
+    ^bb0(%x: !transform.any_op):
+      transform.include @conv_part failures(propagate) (%x, %ml, %nl, %nh, %ns)
+        : (!transform.any_op, !transform.param<i64>, !transform.param<i64>, !transform.param<i64>, !transform.param<i64>) -> ()
+    }
+    transform.foreach %mb : !transform.any_op {
+    ^bb0(%x: !transform.any_op):
+      transform.include @conv_part failures(propagate) (%x, %mh, %nl, %nh, %ns)
+        : (!transform.any_op, !transform.param<i64>, !transform.param<i64>, !transform.param<i64>, !transform.param<i64>) -> ()
+    }
+    transform.yield
+  }
+
+  // Contractions with two parallel loops (m, n) and three reductions
+  // (the dense layer after a convolution, reading a 4-d tensor): (tm, tn)
+  // register tiles, the three reduction loops sequential in their own
+  // order, so each tile accumulates in registers over all of them.
+  transform.named_sequence @dense_leaf(%x: !transform.any_op {transform.consumed},
+                                       %tm: !transform.param<i64> {transform.readonly},
+                                       %tn: !transform.param<i64> {transform.readonly}) {
+    %t, %l:5 = transform.structured.tile_using_for %x tile_sizes [%tm, %tn, 1, 1, 1]
+      : (!transform.any_op, !transform.param<i64>, !transform.param<i64>)
+      -> (!transform.any_op, !transform.any_op, !transform.any_op, !transform.any_op, !transform.any_op, !transform.any_op)
+    transform.structured.vectorize %t : !transform.any_op
+    transform.yield
+  }
+
+  transform.named_sequence @dense_part(%p: !transform.any_op {transform.consumed},
+                                       %tm: !transform.param<i64> {transform.readonly},
+                                       %nl: !transform.param<i64> {transform.readonly},
+                                       %nh: !transform.param<i64> {transform.readonly},
+                                       %ns: !transform.param<i64> {transform.readonly}) {
+    %s = transform.structured.split %p after %ns { dimension = 1 } : !transform.any_op, !transform.param<i64>
+    %a, %b = transform.split_handle %s { fail_on_payload_too_small = false }
+      : (!transform.any_op) -> (!transform.any_op, !transform.any_op)
+    transform.foreach %a : !transform.any_op {
+    ^bb0(%x: !transform.any_op):
+      transform.include @dense_leaf failures(propagate) (%x, %tm, %nl)
+        : (!transform.any_op, !transform.param<i64>, !transform.param<i64>) -> ()
+    }
+    transform.foreach %b : !transform.any_op {
+    ^bb0(%x: !transform.any_op):
+      transform.include @dense_leaf failures(propagate) (%x, %tm, %nh)
+        : (!transform.any_op, !transform.param<i64>, !transform.param<i64>) -> ()
+    }
+    transform.yield
+  }
+
+  transform.named_sequence @tile_dense(%o: !transform.any_op {transform.consumed}) {
+    %ml, %mh, %ms = transform.structured.multitile_sizes %o { target_size = 4, divisor = 1, dimension = 0 }
+      : (!transform.any_op) -> !transform.param<i64>
+    %nl, %nh, %ns = transform.structured.multitile_sizes %o { target_size = 16, divisor = 1, dimension = 1 }
+      : (!transform.any_op) -> !transform.param<i64>
+    %sm = transform.structured.split %o after %ms { dimension = 0 } : !transform.any_op, !transform.param<i64>
+    %ma, %mb = transform.split_handle %sm { fail_on_payload_too_small = false }
+      : (!transform.any_op) -> (!transform.any_op, !transform.any_op)
+    transform.foreach %ma : !transform.any_op {
+    ^bb0(%x: !transform.any_op):
+      transform.include @dense_part failures(propagate) (%x, %ml, %nl, %nh, %ns)
+        : (!transform.any_op, !transform.param<i64>, !transform.param<i64>, !transform.param<i64>, !transform.param<i64>) -> ()
+    }
+    transform.foreach %mb : !transform.any_op {
+    ^bb0(%x: !transform.any_op):
+      transform.include @dense_part failures(propagate) (%x, %mh, %nl, %nh, %ns)
+        : (!transform.any_op, !transform.param<i64>, !transform.param<i64>, !transform.param<i64>, !transform.param<i64>) -> ()
+    }
+    transform.yield
+  }
+
   transform.named_sequence @__transform_main(%root: !transform.any_op {transform.readonly}) {
     // The three places the one reduction loop can take: (m, n, k) as is,
     // (k, m, n) -> interchange to (m, n, k), and (m, k, n) likewise.
@@ -96,6 +218,28 @@ module attributes {transform.with_named_sequence} {
     transform.foreach %all : !transform.any_op {
     ^bb0(%op: !transform.any_op):
       transform.include @tile_mm failures(suppress) (%op) : (!transform.any_op) -> ()
+    }
+    // Convolutions: specialize to the named op, then tile as above.
+    %cg = transform.structured.match ops{["linalg.generic"]}
+      attributes {iterator_types = [#linalg.iterator_type<parallel>, #linalg.iterator_type<parallel>, #linalg.iterator_type<parallel>, #linalg.iterator_type<parallel>,
+                                    #linalg.iterator_type<reduction>, #linalg.iterator_type<reduction>, #linalg.iterator_type<reduction>]} in %root
+      : (!transform.any_op) -> !transform.any_op
+    transform.foreach %cg : !transform.any_op {
+    ^bb0(%op: !transform.any_op):
+      transform.sequence %op : !transform.any_op failures(suppress) {
+      ^bb1(%o: !transform.any_op):
+        %n = transform.structured.specialize %o : (!transform.any_op) -> !transform.any_op
+        transform.include @tile_conv failures(propagate) (%n) : (!transform.any_op) -> ()
+      }
+    }
+    // Two parallel loops, three reductions.
+    %dg = transform.structured.match ops{["linalg.generic"]}
+      attributes {iterator_types = [#linalg.iterator_type<parallel>, #linalg.iterator_type<parallel>,
+                                    #linalg.iterator_type<reduction>, #linalg.iterator_type<reduction>, #linalg.iterator_type<reduction>]} in %root
+      : (!transform.any_op) -> !transform.any_op
+    transform.foreach %dg : !transform.any_op {
+    ^bb0(%op: !transform.any_op):
+      transform.include @tile_dense failures(suppress) (%op) : (!transform.any_op) -> ()
     }
     // Contractions to FMAs (outer products); keep each accumulator tile in
     // registers across the k loop.
