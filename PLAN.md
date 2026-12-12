@@ -489,8 +489,14 @@ obligation for scalar bodies in every `LawfulReal` model at a float type
 s₀ (other scalar types: zero inner product): `div` needs `y # 0`, `log`
 needs `0 < x`; these are exactly where `÷-def` is used (`a ÷ y ≈ a ·
 (1 ÷ y)` only given `y # 0`; for `log`, `0 < x` gives `x # 0`). The
-derivatives of `max`/`ge` are a choice at ties (`max` takes `[x ≥ y]`);
-they are not yet tied to the order laws. Ring identities use stdlib's
+derivatives of `max`/`ge` are a choice at ties (`max` takes `[x ≥ y]`).
+`LawfulReal` now also has (2026-12-12) `1 + x ≤ e^x` (without it the
+exp axioms admit aˣ for any a > 1, for which `d exp = exp·v` is false)
+and `⊔`/`[x ≥ y]` away from ties (`x < y → x ⊔ y ≈ y`, `[x ≥ y] ≈ 0`,
+and symmetrically); no proof uses them yet. Asked of agda-reals: the
+exp inequality upstream, and an abstract derivative (Bishop-style, with
+a modulus) with sum/product/quotient/chain rules, so that `T f` can be
+proven to be the derivative of `⟦ f ⟧` on `Def f`. Ring identities use stdlib's
 ℕ-coefficient solver (the reflective solver cannot normalise
 coefficients in an abstract ring). Not covered: what makes `Tᴳ` "the"
 derivative (no limits in the abstract field: it is the spec), and the
@@ -581,7 +587,7 @@ laws, division) are proven against `Semantics.Lawful`, whose structures are
 agda-reals' abstract ones (`Data.Real.Abstract`):
 
 - **Dependency.** agda-reals is the git submodule `lib/agda-reals`, cloned
-  from the local checkout and pinned (2b4c996, also on GitHub). It is not
+  from the local checkout and pinned (0717b78 since 2026-12-12, also on GitHub; it adds only models over 2b4c996: series exp, Bishop reals with exp). It is not
   registered in `~/.agda/libraries`: the Makefile generates
   `build/libraries` (stdlib and agda-categories copied from
   `~/.agda/libraries`, plus the submodule) and passes `--library-file`.
