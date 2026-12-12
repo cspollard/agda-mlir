@@ -46,3 +46,19 @@ open RawSemiring R
 δ (S ⊕ T) (inj₂ b) (inj₁ c) = 0#
 δ (S ⊕ T) (inj₂ b) (inj₂ d) = δ T b d
 
+
+------------------------------------------------------------------------
+-- Sums of pointwise-equal summands are equal (no laws needed).
+
+open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl; cong; cong₂)
+
+∑ᶠ-cong≡ : ∀ n {f g : Fin n → Carrier} → (∀ i → f i ≡ g i) → ∑ᶠ n f ≡ ∑ᶠ n g
+∑ᶠ-cong≡ zero    e = refl
+∑ᶠ-cong≡ (suc n) e = cong₂ _+_ (e zero) (∑ᶠ-cong≡ n (λ i → e (suc i)))
+
+∑-cong≡ : ∀ S {f g : Pos S → Carrier} → (∀ p → f p ≡ g p) → ∑ S f ≡ ∑ S g
+∑-cong≡ 𝟘       e = refl
+∑-cong≡ 𝟏       e = e tt
+∑-cong≡ (ι n)   e = ∑ᶠ-cong≡ n e
+∑-cong≡ (S ⊗ T) e = ∑-cong≡ S (λ s → ∑-cong≡ T (λ t → e (s , t)))
+∑-cong≡ (S ⊕ T) e = cong₂ _+_ (∑-cong≡ S (λ s → e (inj₁ s))) (∑-cong≡ T (λ t → e (inj₂ t)))

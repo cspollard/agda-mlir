@@ -49,3 +49,11 @@ import Linear.NatDiv
 import Linear.Einsum.Spec
 import Signature.Linalg.Einsum
 import Examples.Einsum
+import Syntax.DecEq
+import Syntax.Free.DecEq
+import Linear.Index.DecEq
+import Signature.DecEq
+import Signature.Linalg.DecEq
+import Codegen.CSE
+import Signature.Linalg.Pointwise
+import Signature.Linalg.MapFuse

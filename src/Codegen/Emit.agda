@@ -107,6 +107,7 @@ module Emit {Σ : Sig} (printGen : PrintGen Σ) where
   data TopDecl : Set where
     rawTop : String → TopDecl
     func   : String → (A B : Obj) → A ⇒ B → TopDecl
+    code   : String → (A B : Obj) → Code A B → TopDecl   -- already emitted (e.g. optimised)
 
   private
     typed : List String → List Ty → List String
@@ -135,6 +136,7 @@ module Emit {Σ : Sig} (printGen : PrintGen Σ) where
   renderTop : TopDecl → List String
   renderTop (rawTop s)     = s ∷ []
   renderTop (func n A B f) = renderCode n A B (emit f)
+  renderTop (code n A B c) = renderCode n A B c
 
   render : List TopDecl → String
   render ds = unlines (List.concatMap renderTop ds) ++ "\n"

@@ -42,6 +42,7 @@ open import Linear.Index hiding (⟦_⟧)
 open import Linear.Shape.Flat using (toFin)
 open import Signature.Linalg
 open import Signature.Linalg.Fuse using (fuse)
+open import Signature.Linalg.MapFuse using (mfuse)
 open import Signature.Arith as Ar using (Arith; literal)
 open import Signature.Real using (Body)
 import Syntax.Free Body as A
@@ -53,6 +54,9 @@ open import Data.Sum.Base using (inj₁; inj₂)
 import Syntax.Free Linalg as L
 open import Semantics.Float using (oracle; oracleOps)
 open import Codegen.Emit using (showScalar; showTy; module Emit)
+open import Codegen.Functor Linalg using (emit)
+open import Signature.Linalg.DecEq using (eqLinalg)
+open import Codegen.CSE Linalg eqLinalg using (cseC)
 
 ------------------------------------------------------------------------
 -- Cases
@@ -117,6 +121,11 @@ _ : fuse (matmulUnfused f32)
   ≡ gen (mapReduce f32 sumᶜ ((ax x0 , ax x1) ∷ (ax x1 , ax x2) ∷ []) (ax x0 , ax x2) (Bodies.mul′ f32))
 _ = refl
 
+-- A map reading another map's result transposed.
+sqT : ∀ s → Ins (ι 2 ⊗ ι 3 ∷ []) s L.⇒ Tsr (ι 3 ⊗ ι 2) s
+sqT s = Su.fun₁ (λ x → Su.map₁ (ax y1 , ax y0) (λ a → a Su.+ Su.lit 1)
+                                 (Su.map₁ Su.id′ (λ a → a Su.* a) x)) ∘ L.π₁
+
 forScalar : Scalar → List Case
 forScalar s =
   -- contractions
@@ -144,6 +153,9 @@ forScalar s =
   -- unfused, and fused by the pass
   ∷ mkCase s (ι 2 ⊗ ι 3 ∷ ι 3 ⊗ ι 4 ∷ []) (ι 2 ⊗ ι 4) (matmulUnfused s)
   ∷ mkCase s (ι 2 ⊗ ι 3 ∷ ι 3 ⊗ ι 4 ∷ []) (ι 2 ⊗ ι 4) (fuse (matmulUnfused s))
+  -- map into map: (x·x)ᵀ + 1, unfused and fused by mfuse
+  ∷ mkCase s (ι 2 ⊗ ι 3 ∷ []) (ι 3 ⊗ ι 2) (sqT s)
+  ∷ mkCase s (ι 2 ⊗ ι 3 ∷ []) (ι 3 ⊗ ι 2) (mfuse (sqT s))
   -- einsum by named axes
   ∷ mkCase s (ι 2 ⊗ ι 3 ∷ []) (ι 3 ⊗ ι 2) (gen (einsum s "ij->ji" _))       -- transpose
   ∷ mkCase s (ι 3 ⊗ ι 3 ∷ []) 𝟏 (gen (einsum s "ii->" _))                     -- trace
@@ -167,6 +179,7 @@ forFloat s fl =
   ∷ mkCase s (ι 3 ⊗ ι 5 ∷ []) (ι 3 ⊗ ι 5) (softmax s fl {ι 3 ⊗ ι 5} (ax y1) _ ∘ L.π₁)     -- columns
   ∷ mkCase s (ι 3 ⊗ ι 5 ∷ []) (ι 3 ⊗ ι 5) (softmaxPF s fl {ι 3 ⊗ ι 5} (ax y0) _)
   ∷ mkCase s (ι 3 ⊗ ι 5 ∷ []) (ι 3 ⊗ ι 5) (fuse (softmaxPF s fl {ι 3 ⊗ ι 5} (ax y0) _))
+  ∷ mkCase s (ι 3 ⊗ ι 5 ∷ []) (ι 3 ⊗ ι 5) (mfuse (fuse (softmaxPF s fl {ι 3 ⊗ ι 5} (ax y0) _)))
   ∷ mkCase s (ι 3 ⊗ ι 4 ∷ []) (ι 4)                                                   -- column max
       (gen (reduce s maxᶜ {ι 3 ⊗ ι 4} (ax y1) {both fl _}) ∘ L.π₁)
   ∷ mkCase s (ι 2 ⊗ ι 3 ∷ ι 2 ⊗ ι 3 ∷ []) (ι 2 ⊗ ι 3)                              -- (x - y) / exp y
@@ -258,7 +271,7 @@ private
 mlir : String
 mlir =
   case numbered 0 cases of λ cs →
-  E.render (List.map (λ (k , mkCase s Ss T f) → E.func (name k) (Ins Ss s) (Tsr T s) f) cs
+  E.render (List.map (λ (k , mkCase s Ss T f) → E.code (name k) (Ins Ss s) (Tsr T s) (cseC (emit f))) cs
             List.++ E.rawTop (main cs) ∷ [])
   where
     main : List (ℕ ∧ Case) → String

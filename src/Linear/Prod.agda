@@ -61,3 +61,16 @@ module _ {a} {C : Set a} (e : C) (_⊙_ : C → C → C) where
   foldᴾ 𝟏       f = f tt
   foldᴾ (ι n)   f = foldFin n f
   foldᴾ (S ⊗ T) f = foldᴾ S (λ s → foldᴾ T (λ t → f (s , t)))
+
+-- Folds of pointwise-equal functions are equal.
+module _ {a} {C : Set a} (e : C) (_⊙_ : C → C → C) where
+  open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl; cong₂)
+
+  foldFin-cong : ∀ n {f g : Fin n → C} → (∀ i → f i ≡ g i) → foldFin e _⊙_ n f ≡ foldFin e _⊙_ n g
+  foldFin-cong zero    q = refl
+  foldFin-cong (suc n) q = cong₂ _⊙_ (q zero) (foldFin-cong n (λ i → q (suc i)))
+
+  foldᴾ-cong : ∀ S {f g : P S → C} → (∀ p → f p ≡ g p) → foldᴾ e _⊙_ S f ≡ foldᴾ e _⊙_ S g
+  foldᴾ-cong 𝟏       q = q tt
+  foldᴾ-cong (ι n)   q = foldFin-cong n q
+  foldᴾ-cong (S ⊗ T) q = foldᴾ-cong S (λ s → foldᴾ-cong T (λ t → q (s , t)))

@@ -419,6 +419,14 @@ can't import it.
 | `Signature.Linalg.Fuse` | (M3) A rewrite pass with proof: `fuse` replaces every `reduce ∘ map` by `mapReduce` when the side condition allows; `fuse-sound : ⟦ fuse f ⟧ x ≡ ⟦ f ⟧ x` in every raw-semiring model. Matches through a view, so there are no stuck catch-alls |
 | `Syntax.Term` | (M3) Named-variable front end: intrinsically typed terms written with Agda lambdas (`fun₁`, `fun₂`, `fun₃`, `let′ x ≔ e ⨾ b`), variables found by position, with a decidable scope check; `compile` into the free cartesian category, with `let′` compiled to `b ∘ ⟨ id , e ⟩`, so e is shared |
 | `Syntax.Term.Sound` | (M3) `compile-sound`: in every Sets model, `⟦ compile t ⟧ ρ ≡ eval t ρ` |
+| `Syntax.DecEq` | Decidable equality of `Scalar`, `Prod`, `Ty`, `Obj` and UIP for them; packed equalities (`Het₂`, `Dec₂`) and `strip`, for comparing indexed families without K |
+| `Syntax.Free.DecEq` | Sound syntactic equality of free cartesian morphisms, given one for the generators |
+| `Linear.Index.DecEq` | Equality of axes and index maps |
+| `Signature.DecEq` | Equality of `Arith`, `Real`, `Body` generators and of signature sums |
+| `Signature.Linalg.DecEq` | Equality of linalg generators (`map`, `reduce`, `mapReduce`, with bodies) |
+| `Codegen.CSE` | (M3) Common-subexpression elimination on SSA blocks; `cseC-sound : cseC c ≈ c` (same dataflow), hence `cse-correct` in every model |
+| `Signature.Linalg.Pointwise` | (M3) Entrywise equality `≋` in the linalg reference model (no funext under `--safe`); every morphism respects it |
+| `Signature.Linalg.MapFuse` | (M3) Map-into-map fusion (first input), composing index maps; `mfuse-sound` up to `≋` |
 | `Linear.NatDiv` | `_/′_`, `_%′_` on ℕ without `NonZero` instances (builtin helpers) |
 | `Linear.Einsum.Spec` | (M3) Named-axis einsum specs (`"ij,jk->ik"`): parsing; iteration space (output letters first) as a flat product; index maps and output map computed from the operand shapes, with sizes and arities checked (`plan`, `outShape`) |
 | `Signature.Linalg.Einsum` | (M3) `einsum s spec Ss`: one sum-of-products `mapReduce`; the side condition `Ok s spec Ss` is one decidable check |
