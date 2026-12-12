@@ -2,7 +2,9 @@
 
 ------------------------------------------------------------------------
 -- Real-number operations beyond the semiring, at float types only:
--- subtraction, division, maximum and exp (what softmax needs).
+-- subtraction, division, maximum and exp (what softmax needs), and the
+-- comparison ge x y = 1 if x ≥ y, else 0 (what argmax needs; an
+-- indicator, so bodies stay in one scalar type).
 --
 -- A model supplies them as `RealOps R`, lawless like the raw
 -- semirings: the oracle uses IEEE Float.  Laws (an ordered field, exp a
@@ -26,7 +28,7 @@ open import Syntax.Sig using (Sig; _⊕_)
 open import Signature.Arith as Arith using (Arith; S; isFloat; printArith)
 
 data Real : Sig where
-  sub div max : (s : Scalar) → .{True (isFloat s)} → Real (S s × S s) (S s)
+  sub div max ge : (s : Scalar) → .{True (isFloat s)} → Real (S s × S s) (S s)
   exp         : (s : Scalar) → .{True (isFloat s)} → Real (S s) (S s)
 
 -- Scalar bodies.
@@ -42,6 +44,7 @@ record RealOps {c ℓ} (R : Scalar → RawSemiring c ℓ) : Set c where
     Car s = RawSemiring.Carrier (R s)
   field
     _−_ _÷_ _⊔_ : ∀ s → Car s → Car s → Car s
+    _≥ᶜ_        : ∀ s → Car s → Car s → Car s   -- 1 or 0
     e^          : ∀ s → Car s → Car s
     -∞          : ∀ s → Car s          -- the unit of max
 
@@ -57,6 +60,7 @@ module Reference {c ℓ} (R : Scalar → RawSemiring c ℓ) (ops : RealOps R) wh
   ⟦ inj₂ (sub s)  ⟧ᴳ (x , y) = _−_ s x y
   ⟦ inj₂ (div s)  ⟧ᴳ (x , y) = _÷_ s x y
   ⟦ inj₂ (max s)  ⟧ᴳ (x , y) = _⊔_ s x y
+  ⟦ inj₂ (ge s)   ⟧ᴳ (x , y) = _≥ᶜ_ s x y
   ⟦ inj₂ (exp s)  ⟧ᴳ x       = e^ s x
 
   open Interpret ⟦_⟧ᴳ public
@@ -74,6 +78,10 @@ printReal : PrintGen Real
 printReal (sub s) (‵ x , ‵ y) (‵ r) = bin "subf" s r x y ∷ []
 printReal (div s) (‵ x , ‵ y) (‵ r) = bin "divf" s r x y ∷ []
 printReal (max s) (‵ x , ‵ y) (‵ r) = bin "maximumf" s r x y ∷ []
+printReal (ge s)  (‵ x , ‵ y) (‵ r) =
+  -- uge: true when unordered too, as the oracle's  not (x < y).
+  (r ++ "_c = arith.cmpf uge, " ++ x ++ ", " ++ y ++ " : " ++ showScalar s)
+  ∷ (r ++ " = arith.uitofp " ++ r ++ "_c : i1 to " ++ showScalar s) ∷ []
 printReal (exp s) (‵ x)       (‵ r) = (r ++ " = math.exp " ++ x ++ " : " ++ showScalar s) ∷ []
 
 printBody : PrintGen Body

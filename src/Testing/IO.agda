@@ -146,7 +146,8 @@ main =
 ------------------------------------------------------------------------
 -- Emitted MLIR
 
-open import Codegen.Prog (printBody ⊕ᴱ printCmp) using (program)
+open import Signature.DecEq using (eq⊕; eqBody; eqCmp)
+open import Codegen.Prog (printBody ⊕ᴱ printCmp) (eq⊕ eqBody eqCmp) using (program)
 
 mlir : String
 mlir = program main

@@ -16,9 +16,12 @@
 ------------------------------------------------------------------------
 
 open import Syntax.Sig using (Sig)
+open import Syntax.DecEq using (Dec₂)
 open import Codegen.Emit using (PrintGen)
 
-module Codegen.Prog {Σ : Sig} (printGen : PrintGen Σ) where
+module Codegen.Prog {Σ : Sig} (printGen : PrintGen Σ) (eqᴳ : Dec₂ Σ) where
+
+open import Codegen.CSE Σ eqᴳ using (cseC)
 
 open import Data.Bool.Base using (Bool; true; false; if_then_else_; _∧_; not)
 open import Data.Char.Base as Char using (Char)
@@ -153,7 +156,7 @@ globalDecl (s , g) =
 pureG : Γ ⇒ X → Names Γ → G (Names X)
 pureG f ρ =
   fresh >>= λ k →
-  case printBlockWith ("%p" ⊕ k ⊕ "_") (emit f) (ext (ε {P = λ _ → String}) ρ) 0 of λ (ls , xs) →
+  case printBlockWith ("%p" ⊕ k ⊕ "_") (cseC (emit f)) (ext (ε {P = λ _ → String}) ρ) 0 of λ (ls , xs) →
   out ls >> return xs
 
 handleG : Vec String H → Out H → G String
@@ -356,6 +359,7 @@ progG (while {X = S} i c b k) η ρ =
     blockArgs : List String → String
     blockArgs [] = ""
     blockArgs as = "(" ⊕ commaSep as ⊕ ")"
+progG (share g k) η ρ = pureG g ρ >>= λ y → progG k η (ρ , y)
 progG (withFile p md b k) η ρ =
   strPtr p >>= λ pp → strPtr (modeStr md) >>= λ mp → fresh >>= λ m →
   line ("%h" ⊕ m ⊕ " = func.call @rt_open(" ⊕ pp ⊕ ", " ⊕ mp ⊕ ") : (!llvm.ptr, !llvm.ptr) -> !llvm.ptr") >>

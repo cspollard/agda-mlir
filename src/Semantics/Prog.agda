@@ -50,7 +50,7 @@ open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl)
 
 open import Semantics.Reference R using (RefCC; ⟦_⟧ᵀ; Car; fromℕ)
 open import Syntax.Free.Universal Σ RefCC ⟦_⟧ᵀ using (Gens; ⟦_⟧ₒ; module Interpret)
-open import Syntax.Free Σ using (_⇒_; _⁂_; id)
+open import Syntax.Free Σ using (_⇒_; _⁂_; id; ⟨_,_⟩)
 open import Syntax.Prog Σ
 open import Semantics.IO hiding (Cmd; stdout; stderr; file; Mode; write; append; read; step)
 import Semantics.IO as M
@@ -154,6 +154,7 @@ module Semantics (⟦_⟧ᴳ : Gens) (isTrue : Car i1 → Bool)
     ⟦ if c t e k       ⟧ᴾ ρ x = ifM c t e ρ x      >>= λ y → ⟦ k ⟧ᴾ ρ (x , y)
     ⟦ while i c b k    ⟧ᴾ ρ x = whileM i c b ρ x   >>= λ y → ⟦ k ⟧ᴾ ρ (x , y)
     ⟦ withFile p m b k ⟧ᴾ ρ x = fileM p m b ρ x    >>= λ y → ⟦ k ⟧ᴾ ρ (x , y)
+    ⟦ share g k        ⟧ᴾ ρ x = shareM g x         >>= λ y → ⟦ k ⟧ᴾ ρ (x , y)
 
     callM : Cmd H X Y → Γ ⇒ X → Vec String H → ⟦ Γ ⟧ₒ → IO ⟦ Y ⟧ₒ
     callM c a ρ x = ⟦ c ⟧ᶜ ρ (⟦ a ⟧ x)
@@ -169,6 +170,9 @@ module Semantics (⟦_⟧ᴳ : Gens) (isTrue : Car i1 → Bool)
 
     fileM : String → Mode → Prog (suc H) Γ Y → Vec String H → ⟦ Γ ⟧ₒ → IO ⟦ Y ⟧ₒ
     fileM p m b ρ x = impure (openF p m , λ _ → ⟦ b ⟧ᴾ (p ∷ ρ) x)
+
+    shareM : Γ ⇒ X → ⟦ Γ ⟧ₒ → IO ⟦ X ⟧ₒ
+    shareM g x = pure (⟦ g ⟧ x)
 
   -- The world a closed program produces, from the empty world.
   exec : Prog 0 𝟙 B → Result ⟦ B ⟧ₒ
@@ -197,6 +201,8 @@ module Semantics (⟦_⟧ᴳ : Gens) (isTrue : Car i1 → Bool)
              (λ s → pre-sem (f ⁂ id) k ρ (x , s))
   pre-sem f (withFile p m b k) ρ x =
     >>=-cong (impure {c = openF p m} (λ _ → pre-sem f b (p ∷ ρ) x)) (λ y → pre-sem (f ⁂ id) k ρ (x , y))
+  pre-sem f (share g k)        ρ x =
+    >>=-cong (≋-refl (shareM g (⟦ f ⟧ x))) (λ y → pre-sem (f ⁂ id) k ρ (x , y))
 
   private
     -- The shape of every inductive case below: a step m, then a
@@ -213,6 +219,7 @@ module Semantics (⟦_⟧ᴳ : Gens) (isTrue : Car i1 → Bool)
   seq-sem (if c t e k)       q ρ x = step (ifM c t e ρ x)    (λ y → ⟦ k ⟧ᴾ ρ (x , y)) (⟦ q ⟧ᴾ ρ) (λ y → seq-sem k q ρ (x , y))
   seq-sem (while i c b k)    q ρ x = step (whileM i c b ρ x) (λ y → ⟦ k ⟧ᴾ ρ (x , y)) (⟦ q ⟧ᴾ ρ) (λ y → seq-sem k q ρ (x , y))
   seq-sem (withFile p m b k) q ρ x = step (fileM p m b ρ x)  (λ y → ⟦ k ⟧ᴾ ρ (x , y)) (⟦ q ⟧ᴾ ρ) (λ y → seq-sem k q ρ (x , y))
+  seq-sem (share g k)        q ρ x = step (shareM g x)       (λ y → ⟦ k ⟧ᴾ ρ (x , y)) (⟦ q ⟧ᴾ ρ) (λ y → seq-sem k q ρ (x , y))
 
   keep-sem : (g : Δ ⇒ Γ) (p : Prog H Δ B) (ρ : Vec String H) (x : ⟦ Δ ⟧ₒ) →
              ⟦ keep g p ⟧ᴾ ρ x ≋ ((λ b → (⟦ g ⟧ x , b)) <$>ᴹ ⟦ p ⟧ᴾ ρ x)
@@ -222,6 +229,7 @@ module Semantics (⟦_⟧ᴳ : Gens) (isTrue : Car i1 → Bool)
   keep-sem g (if c t e k)       ρ x = step (ifM c t e ρ x)    (λ y → ⟦ k ⟧ᴾ ρ (x , y)) (λ b → pure (⟦ g ⟧ x , b)) (λ y → keep-sem _ k ρ (x , y))
   keep-sem g (while i c b k)    ρ x = step (whileM i c b ρ x) (λ y → ⟦ k ⟧ᴾ ρ (x , y)) (λ b → pure (⟦ g ⟧ x , b)) (λ y → keep-sem _ k ρ (x , y))
   keep-sem g (withFile p m b k) ρ x = step (fileM p m b ρ x)  (λ y → ⟦ k ⟧ᴾ ρ (x , y)) (λ b → pure (⟦ g ⟧ x , b)) (λ y → keep-sem _ k ρ (x , y))
+  keep-sem g (share h k)        ρ x = step (shareM h x)       (λ y → ⟦ k ⟧ᴾ ρ (x , y)) (λ b → pure (⟦ g ⟧ x , b)) (λ y → keep-sem _ k ρ (x , y))
 
   bind-sem : (p : Prog H Γ Y) (k : Prog H (Γ × Y) B) (ρ : Vec String H) (x : ⟦ Γ ⟧ₒ) →
              ⟦ p >>=ᴾ k ⟧ᴾ ρ x ≋ (⟦ p ⟧ᴾ ρ x >>= λ y → ⟦ k ⟧ᴾ ρ (x , y))
@@ -229,6 +237,12 @@ module Semantics (⟦_⟧ᴳ : Gens) (isTrue : Car i1 → Bool)
     ≋-trans (seq-sem (keep _ p) k ρ x)
    (≋-trans (>>=-cong (keep-sem _ p ρ x) (λ _ → ≋-refl _))
             (>>=-assoc (⟦ p ⟧ᴾ ρ x) _ (⟦ k ⟧ᴾ ρ)))
+
+  -- Sharing changes cost, not meaning: share g k means the same as
+  -- substituting g (pre ⟨ id , g ⟩ k), and as binding ret g.
+  share-sem : (g : Γ ⇒ X) (k : Prog H (Γ × X) B) (ρ : Vec String H) (x : ⟦ Γ ⟧ₒ) →
+              ⟦ share g k ⟧ᴾ ρ x ≋ ⟦ pre ⟨ id , g ⟩ k ⟧ᴾ ρ x
+  share-sem g k ρ x = ≋-sym (pre-sem ⟨ id , g ⟩ k ρ x)
 
   ----------------------------------------------------------------------
   -- The category laws of _>=>_, semantically

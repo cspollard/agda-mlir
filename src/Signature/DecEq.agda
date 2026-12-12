@@ -1,8 +1,8 @@
 {-# OPTIONS --without-K --safe #-}
 
 ------------------------------------------------------------------------
--- Syntactic equality of scalar generators (Arith, Real, Body) and of
--- signature sums.
+-- Syntactic equality of scalar generators (Arith, Real, Body, Cmp) and
+-- of signature sums.
 ------------------------------------------------------------------------
 
 module Signature.DecEq where
@@ -15,7 +15,8 @@ open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl)
 open import Syntax.Sig using (Sig; _⊕_)
 open import Syntax.DecEq using (Dec₂; ⌊_⌋; _≟ˢ_)
 open import Signature.Arith using (Arith; add; mul; const)
-open import Signature.Real using (Real; sub; div; max; exp; Body)
+open import Signature.Real using (Real; sub; div; max; ge; exp; Body)
+open import Signature.Cmp using (Cmp; lt; cast)
 
 eq⊕ : ∀ {Σ₁ Σ₂ : Sig} → Dec₂ Σ₁ → Dec₂ Σ₂ → Dec₂ (Σ₁ ⊕ Σ₂)
 eq⊕ e₁ e₂ (inj₁ a) (inj₁ b) = e₁ a b >>= λ { refl → just refl }
@@ -32,8 +33,14 @@ eqReal : Dec₂ Real
 eqReal (sub s) (sub t) = ⌊ s ≟ˢ t ⌋ >>= λ { refl → just refl }
 eqReal (div s) (div t) = ⌊ s ≟ˢ t ⌋ >>= λ { refl → just refl }
 eqReal (max s) (max t) = ⌊ s ≟ˢ t ⌋ >>= λ { refl → just refl }
+eqReal (ge s)  (ge t)  = ⌊ s ≟ˢ t ⌋ >>= λ { refl → just refl }
 eqReal (exp s) (exp t) = ⌊ s ≟ˢ t ⌋ >>= λ { refl → just refl }
 eqReal _       _       = nothing
 
 eqBody : Dec₂ Body
 eqBody = eq⊕ eqArith eqReal
+
+eqCmp : Dec₂ Cmp
+eqCmp (lt s)     (lt t)       = ⌊ s ≟ˢ t ⌋ >>= λ { refl → just refl }
+eqCmp (cast s t) (cast s′ t′) = ⌊ s ≟ˢ s′ ⌋ >>= λ { refl → ⌊ t ≟ˢ t′ ⌋ >>= λ { refl → just refl } }
+eqCmp _          _            = nothing

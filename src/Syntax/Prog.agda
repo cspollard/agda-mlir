@@ -74,6 +74,10 @@ data Prog : ℕ → Obj → Obj → Set where
   if       : Γ ⇒ Bit → Prog H Γ Y → Prog H Γ Y → Prog H (Γ × Y) B → Prog H Γ B
   while    : Γ ⇒ X → (Γ × X) ⇒ Bit → Prog H (Γ × X) X → Prog H (Γ × X) B → Prog H Γ B
   withFile : String → Mode → Prog (suc H) Γ Y → Prog H (Γ × Y) B → Prog H Γ B
+  -- A pure value computed once and bound: k sees it as the context's
+  -- last entry.  (ret f >>=ᴾ k substitutes f into k instead, so every
+  -- use recomputes it; share-sem: the meaning is the same.)
+  share    : Γ ⇒ X → Prog H (Γ × X) B → Prog H Γ B
 
 ------------------------------------------------------------------------
 -- Freyd structure
@@ -86,6 +90,7 @@ pre f (for n i b k)      = for n (i ∘ f) (pre ((f ⁂ id) ⁂ id) b) (pre (f �
 pre f (if c t e k)       = if (c ∘ f) (pre f t) (pre f e) (pre (f ⁂ id) k)
 pre f (while i c b k)    = while (i ∘ f) (c ∘ (f ⁂ id)) (pre (f ⁂ id) b) (pre (f ⁂ id) k)
 pre f (withFile p m b k) = withFile p m (pre f b) (pre (f ⁂ id) k)
+pre f (share g k)        = share (g ∘ f) (pre (f ⁂ id) k)
 
 -- Kleisli composition: run p, then q on its result.
 infixr 1 _>=>_
@@ -96,6 +101,7 @@ for n i b k      >=> q = for n i b (k >=> q)
 if c t e k       >=> q = if c t e (k >=> q)
 while i c b k    >=> q = while i c b (k >=> q)
 withFile p m b k >=> q = withFile p m b (k >=> q)
+share g k        >=> q = share g (k >=> q)
 
 -- Strength: keep (a view g of) the context alongside the result.
 keep : Δ ⇒ Γ → Prog H Δ B → Prog H Δ (Γ × B)
@@ -105,6 +111,7 @@ keep g (for n i b k)      = for n i b (keep (g ∘ π₁) k)
 keep g (if c t e k)       = if c t e (keep (g ∘ π₁) k)
 keep g (while i c b k)    = while i c b (keep (g ∘ π₁) k)
 keep g (withFile p m b k) = withFile p m b (keep (g ∘ π₁) k)
+keep g (share h k)        = share h (keep (g ∘ π₁) k)
 
 -- Monadic bind: run p, then k with the context and p's result.
 infixr 1 _>>=ᴾ_

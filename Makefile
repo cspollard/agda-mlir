@@ -21,8 +21,9 @@ SRCS  := $(shell find src -name '*.agda')
 # Lowering pipeline (M0/M1: scalars + func + llvm only).
 PIPELINE := --convert-arith-to-llvm --convert-func-to-llvm --reconcile-unrealized-casts
 
-# Tensor programs (M3): bufferize, linalg to loops, then to LLVM.
-LINALG_PIPELINE := --one-shot-bufferize=bufferize-function-boundaries \
+# Tensor programs (M3): fuse elementwise maps (one loop, no full-size
+# intermediate), bufferize, linalg to loops, then to LLVM.
+LINALG_PIPELINE := --linalg-fuse-elementwise-ops --one-shot-bufferize=bufferize-function-boundaries \
   --convert-linalg-to-loops --convert-scf-to-cf --expand-strided-metadata \
   --lower-affine --finalize-memref-to-llvm --convert-math-to-llvm --convert-arith-to-llvm \
   --convert-index-to-llvm --convert-func-to-llvm --convert-cf-to-llvm \

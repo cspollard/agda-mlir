@@ -90,9 +90,10 @@ import Testing.IO as IOTest
 import Testing.TensorIO as TIOTest
 import Testing.MLP as MLP
 import Testing.CNN as CNN
+import Testing.Argmax as AM
 
 usage : String
-usage = "// usage: agda-mlir-gen (hello | poly | raw | random N SEED | expected N SEED | linalg | linalg-expected | io | io-expected | tio | tio-expected | mlp | mlp-expected | mnist | cnn | cnn-expected | cnn-mnist | bench-matmul N REPS)\n"
+usage = "// usage: agda-mlir-gen (hello | poly | raw | random N SEED | expected N SEED | linalg | linalg-expected | io | io-expected | tio | tio-expected | mlp | mlp-expected | mnist | cnn | cnn-expected | cnn-mnist | am | am-expected | bench-matmul N REPS)\n"
 
 withNums : (ℕ → ℕ → String) → Maybe ℕ → Maybe ℕ → String
 withNums k (just n) (just s) = k n s
@@ -111,6 +112,7 @@ select ("tio-expected" ∷ _) = TIOTest.expected
 select ("mlp" ∷ _) = MLP.mlir MLP.small
 select ("mnist" ∷ _) = MLP.mlir MLP.mnist
 select ("cnn" ∷ _) = CNN.mlir CNN.small
+select ("am" ∷ _) = AM.mlir
 select ("cnn-mnist" ∷ _) = CNN.mlir CNN.mnist
 select ("bench-matmul" ∷ n ∷ r ∷ _) = withNums Bench.matmul (readMaybe 10 n) (readMaybe 10 r)
 select ("random"   ∷ n ∷ s ∷ _) = withNums Random.mlir     (readMaybe 10 n) (readMaybe 10 s)
@@ -124,6 +126,7 @@ readAll (p ∷ ps) = readFiniteFile p >>= λ c → readAll ps >>= λ rest → pu
 
 act : List String → IO ⊤
 act ("mlp-expected" ∷ _) = readAll (MLP.inputs MLP.small) >>= λ fs → putStr (MLP.expectedIn MLP.small fs)
+act ("am-expected" ∷ _) = readAll AM.inputs >>= λ fs → putStr (AM.expectedIn fs)
 act ("cnn-expected" ∷ _) = readAll (CNN.inputs CNN.small) >>= λ fs → putStr (CNN.expectedIn CNN.small fs)
 act args                 = putStr (select args)
 

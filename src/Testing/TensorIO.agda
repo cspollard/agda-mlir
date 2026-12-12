@@ -117,7 +117,9 @@ main =
 
 ------------------------------------------------------------------------
 
-open import Codegen.Prog ((printBody ⊕ᴱ printCmp) ⊕ᴱ printLinalg) using (program)
+open import Signature.DecEq using (eq⊕; eqBody; eqCmp)
+open import Signature.Linalg.DecEq using (eqLinalg)
+open import Codegen.Prog ((printBody ⊕ᴱ printCmp) ⊕ᴱ printLinalg) (eq⊕ (eq⊕ eqBody eqCmp) eqLinalg) using (program)
 
 mlir : String
 mlir = program main

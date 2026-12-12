@@ -2,7 +2,7 @@
 
 ------------------------------------------------------------------------
 -- The reference oracle for network tests (Testing.MLP, Testing.CNN):
--- the signature Σ = (Body ⊕ Cmp) ⊕ Linalg and its generators'
+-- the signature Σ = (Body ⊕ Cmp) ⊕ (Linalg ⊕ Iota) and its generators'
 -- semantics over Semantics.Float.oracle, with every linalg result
 -- tabulated once (memo).
 --
@@ -29,18 +29,30 @@ import Signature.Real
 open import Signature.Cmp as Cmp using (Cmp)
 open import Signature.Linalg using (Linalg; map; reduce; mapReduce)
 import Signature.Linalg
+open import Signature.Iota using (Iota; iota)
+import Signature.Iota
+open import Linear.Index using (ι)
 
 open import Semantics.Float using (oracle; oracleOps; oracleCmp)
 open import Semantics.Reference oracle using (RefCC; ⟦_⟧ᵀ; Car)
 
 Σ : Sig
-Σ = (Body ⊕ Cmp) ⊕ Linalg
+Σ = (Body ⊕ Cmp) ⊕ (Linalg ⊕ Iota)
 
 open import Syntax.Free.Universal Σ RefCC ⟦_⟧ᵀ using (Gens)
+open import Syntax.DecEq using (Dec₂)
+open import Signature.DecEq using (eq⊕; eqBody; eqCmp)
+open import Signature.Linalg.DecEq using (eqLinalg)
+open import Signature.Iota using (eqIota)
+
+-- Generator equality, for common-subexpression elimination.
+eqΣ : Dec₂ Σ
+eqΣ = eq⊕ (eq⊕ eqBody eqCmp) (eq⊕ eqLinalg eqIota)
 
 module BodyR = Signature.Real.Reference oracle oracleOps
 module CmpR  = Cmp.Reference oracle oracleCmp
 module LinR  = Signature.Linalg.Reference oracle oracleOps
+module IotaR = Signature.Iota.Reference oracle
 
 -- The same tensor, its entries computed at most once.
 -- (The table is an argument of a named function, partially applied:
@@ -55,6 +67,7 @@ memo {S} {s} t = fromTable {S} {s} (tabulate (λ i → t (fromFin ⌜ S ⌝ i)))
 ⟦_⟧ᴳ : Gens
 ⟦ inj₁ (inj₁ g) ⟧ᴳ = BodyR.⟦ g ⟧ᴳ
 ⟦ inj₁ (inj₂ g) ⟧ᴳ = CmpR.⟦ g ⟧ᴳ
-⟦ inj₂ g@(map s {Z} _ _)                ⟧ᴳ x = memo {Z} {s} (LinR.⟦ g ⟧ᴳ x)
-⟦ inj₂ g@(reduce s _ {T = T} _)         ⟧ᴳ x = memo {T} {s} (LinR.⟦ g ⟧ᴳ x)
-⟦ inj₂ g@(mapReduce s _ {T = T} _ _ _)  ⟧ᴳ x = memo {T} {s} (LinR.⟦ g ⟧ᴳ x)
+⟦ inj₂ (inj₁ g@(map s {Z} _ _))               ⟧ᴳ x = memo {Z} {s} (LinR.⟦ g ⟧ᴳ x)
+⟦ inj₂ (inj₁ g@(reduce s _ {T = T} _))        ⟧ᴳ x = memo {T} {s} (LinR.⟦ g ⟧ᴳ x)
+⟦ inj₂ (inj₁ g@(mapReduce s _ {T = T} _ _ _)) ⟧ᴳ x = memo {T} {s} (LinR.⟦ g ⟧ᴳ x)
+⟦ inj₂ (inj₂ g@(iota s n))                     ⟧ᴳ x = memo {ι n} {s} (IotaR.⟦ g ⟧ᴳ x)

@@ -34,11 +34,15 @@ open import NN.CNN using (cnn; module Sizes)
 open import NN.Softmax using (softmaxPF)
 import Syntax.Free Linalg as FL
 
-open import Testing.Oracle using (Σ; ⟦_⟧ᴳ)
+open import Testing.Oracle using (Σ; ⟦_⟧ᴳ; eqΣ)
 
 open import Syntax.Free Σ hiding (Δ)
 open import Syntax.Prog Σ
 open import Syntax.Free.Subst Linalg Σ using (rename)
+import Syntax.Free.Subst
+open import NN.Argmax using (LI; argmax)
+import Syntax.Free LI as FI
+open import Signature.Iota using (printIota)
 
 record Net : Set where
   field
@@ -69,18 +73,29 @@ module _ (net : Net) where
            , ⟨ ⟨ π₂ ∘ π₁ ∘ π₁ ∘ π₁ , π₂ ∘ π₁ ∘ π₁ ⟩ , ⟨ π₂ ∘ π₁ , π₂ ⟩ ⟩ ⟩
 
     lin : ∀ {A B} → A FL.⇒ B → A ⇒ B
-    lin = rename inj₂
+    lin = rename (λ g → inj₂ (inj₁ g))
+
+    li : ∀ {A B} → A FI.⇒ B → A ⇒ B
+    li = Syntax.Free.Subst.rename LI Σ inj₂
 
     logits : Ctx ⇒ T (ι b ⊗ ι m)
     logits = lin (cnn f32 tt {b} {c} {f} {kh} {kw} {ph} {pw} {m}) ∘ args
 
-    probs : Ctx ⇒ T (ι b ⊗ ι m)
-    probs = lin (softmaxPF f32 tt π₁ⁱ tt) ∘ ⟨ logits , ! ⟩
+    -- The logits are computed once and bound (share); these read them.
+    Ctx′ : Obj
+    Ctx′ = Ctx × T (ι b ⊗ ι m)
+
+    probs : Ctx′ ⇒ T (ι b ⊗ ι m)
+    probs = lin (softmaxPF f32 tt π₁ⁱ tt) ∘ ⟨ π₂ , ! ⟩
+
+    -- The predicted class of each row (NN.Argmax).
+    pred : Ctx′ ⇒ T (ι b)
+    pred = li (argmax f32 tt b m) ∘ π₂
 
     readFrom : ∀ {Γ} → String → ∀ P → Prog 0 Γ (T P)
     readFrom p P = withFile (path p) read (readTᴾ zero P f32) (ret π₂)
 
-    writeTo : String → ∀ {P} → Ctx ⇒ T P → Prog 0 Ctx 𝟙
+    writeTo : ∀ {Γ} → String → ∀ {P} → Γ ⇒ T P → Prog 0 Γ 𝟙
     writeTo p {P} t = withFile (path p) write (printTᴾ (file zero) P f32 t) (ret !)
 
   program : Prog 0 𝟙 (S i32)
@@ -90,13 +105,15 @@ module _ (net : Net) where
     readFrom "cnn_kb.csv" (ι f)  >>=ᴾ
     readFrom "cnn_w.csv"  Dense  >>=ᴾ
     readFrom "cnn_wb.csv" (ι m)  >>=ᴾ
-    writeTo "cnn_logits.csv" logits ⨾
+    share logits (
+    writeTo "cnn_logits.csv" π₂ ⨾
     writeTo "cnn_probs.csv" probs ⨾
-    ret (gen (inj₁ (inj₁ (inj₁ (const i32 0)))) ∘ !)
+    writeTo "cnn_pred.csv" pred ⨾
+    ret (gen (inj₁ (inj₁ (inj₁ (const i32 0)))) ∘ !))
 
 ------------------------------------------------------------------------
 
-open import Codegen.Prog ((printBody ⊕ᴱ printCmp) ⊕ᴱ printLinalg) using () renaming (program to emitProgram)
+open import Codegen.Prog ((printBody ⊕ᴱ printCmp) ⊕ᴱ (printLinalg ⊕ᴱ printIota)) eqΣ using () renaming (program to emitProgram)
 
 mlir : Net → String
 mlir net = emitProgram (program net)

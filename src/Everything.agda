@@ -42,10 +42,13 @@ import Testing.Bench
 import Testing.IO
 import Testing.TensorIO
 import NN.MLP
+import Signature.Iota
+import NN.Argmax
 import Testing.Oracle
 import Testing.MLP
 import NN.CNN
 import Testing.CNN
+import Testing.Argmax
 import Linear.Shape.Flat
 import Linear.Sum
 import Linear.Lin

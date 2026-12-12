@@ -385,11 +385,28 @@ applied. Matmul is benchmarked against NumPy/BLAS.
   1 s. Sharing needs a named function applied to the table: stdlib's
   `case_of_` is `INLINE`, so `case e of λ x →` does not share (nor does
   `let`); `readT`'s parse in `Semantics.Prog` was fixed the same way.
-- **Memory.** Without fusion, every full-size intermediate stays live
-  (CNN peak 1.4 GB; buffer deallocation alone does not help).
-  `--linalg-fuse-elementwise-ops` (bias + ReLU in one loop) gives 0.55 GB;
-  `make mnist` uses it. Making it part of `LINALG_PIPELINE`, and
-  batching the input, are open.
+- **Argmax (done).** `NN.Argmax`: `m − max_k([z ≥ max z] · (m − k))`,
+  first maximum on ties (as NumPy). Two new primitives: `ge` in `Real`
+  (an indicator, `arith.cmpf uge` + `uitofp`, so bodies stay in one
+  scalar type), and `Signature.Iota` (`iota s n : 𝟙 ⇒ Tsr (ι n) s`,
+  k ↦ k; its own signature, so the linalg modules are unchanged). Every
+  linalg op is natural in positions, so without iota a tensor built from
+  constants is constant: no index could be read off. `Testing.Argmax`
+  checks ties, negatives and all-equal rows; the MNIST programs now
+  write their own predictions, and `make mnist` scores those.
+- **Sharing in programs (done).** `ret f >>=ᴾ k` substitutes f into k
+  (`pre`), so every use of a bound value recomputed it, and emission did
+  not share across statements (the CNN was emitted 7 times). New `Prog`
+  constructor `share g k` computes g once; `share-sem`: it means
+  `pre ⟨ id , g ⟩ k`; `pre`, `>=>`, `keep` and their theorems cover it.
+  `Codegen.Prog` also runs the verified CSE (`Codegen.CSE`,
+  `cse-correct`) on every pure block, given generator equality (`eqΣ`;
+  new `eqCmp`, `eqIota`).
+- **Memory (done for now).** `LINALG_PIPELINE` now starts with
+  `--linalg-fuse-elementwise-ops` (all tests pass). With sharing, MNIST
+  runs in 1.8 s / 39 MB (MLP) and 1.2 s / 291 MB (CNN; was 808 MB). The
+  rest is the 10000×26×26×8 conv output; batching the input (a loop
+  over slices) would bound it, if needed.
 ### M6 — Automatic differentiation as functors  *(3–4 weeks)*
 - **Forward mode:** interpret at the dual-number semiring `R[ε]`. Correctness
   comes from naturality of `⟦_⟧ᴿ` w.r.t. the hom `R[ε] → R`, plus the
@@ -428,11 +445,9 @@ applied. Matmul is benchmarked against NumPy/BLAS.
 
 ## 4. Immediate next steps
 
-1. **M5: neural-network inference.** Tensor I/O, inputs on disk, an MLP
-   and a CNN (both checked on MNIST) are done. Left: an argmax (a
-   comparison in linalg bodies, or an index-valued reduction), fusion in
-   the default pipeline, and batching for memory. Then M6 (AD), so the
-   weights can be trained here instead of in NumPy.
+1. **M5 is done** (tensor I/O, inputs on disk, MLP and CNN with argmax,
+   checked on MNIST). Optional: batching for memory. Next, M6 (AD), so
+   the weights can be trained here instead of in NumPy.
 2. Effects follow-ups: a surface syntax for `Prog` (contexts by name
    rather than `π₂ ∘ π₁`), and an effectful block semantics to prove
    the codegen handler correct.
@@ -525,7 +540,7 @@ under the 4 GB cap.
 
 ## 5. Status
 
-**2026-12-12: M0, M1 (skeleton), M2, M3 and M4 done.** M4: effectful programs (`Syntax.Prog`) with loops, branches and scoped files, their reference semantics proven to preserve the Freyd structure, and MLIR via `scf` and `rt_*` calls; `make test-io` matches the reference handler's world exactly. M5 is nearly done: tensor CSV output and input, read at run time (`Testing.TensorIO`), and MLP and CNN inference with weights from disk, checked against the reference world (`Testing.MLP`, `Testing.CNN`) and on MNIST against NumPy (`make mnist`). M3 has: Lin R and index maps as categories; einsum (sized, generic in the sizes) and named ops proven equal to their einsum forms; affine index maps, convolution and pooling with entry theorems; the linalg passes `fuse`, `mfuse` and CSE, each proven; lawful scalars (local agda-reals stand-ins) with stable softmax and max pooling proven. `make test-linalg`: 1088 output elements of 220 `linalg.generic` ops agree with the oracle. `make bench`: the vectorised matmul reaches 70–85% of single-threaded OpenBLAS at n ≥ 512 (§4). `make profile`: the whole project checks in about 18s, every module in under 1s. Pinned toolchain: Homebrew LLVM 23.1.7
+**2026-12-12: M0, M1 (skeleton), M2, M3, M4 and M5 done.** M4: effectful programs (`Syntax.Prog`) with loops, branches and scoped files, their reference semantics proven to preserve the Freyd structure, and MLIR via `scf` and `rt_*` calls; `make test-io` matches the reference handler's world exactly. M5: tensor CSV output and input, read at run time (`Testing.TensorIO`), and MLP and CNN inference with weights from disk and their own argmax, checked against the reference world (`Testing.MLP`, `Testing.CNN`) and on MNIST against NumPy (`make mnist`). M3 has: Lin R and index maps as categories; einsum (sized, generic in the sizes) and named ops proven equal to their einsum forms; affine index maps, convolution and pooling with entry theorems; the linalg passes `fuse`, `mfuse` and CSE, each proven; lawful scalars (local agda-reals stand-ins) with stable softmax and max pooling proven. `make test-linalg`: 1088 output elements of 220 `linalg.generic` ops agree with the oracle. `make bench`: the vectorised matmul reaches 70–85% of single-threaded OpenBLAS at n ≥ 512 (§4). `make profile`: the whole project checks in about 18s, every module in under 1s. Pinned toolchain: Homebrew LLVM 23.1.7
 (MLIR) and Agda 2.7.0.1 with GHC 9.4.8. `make hello poly raw` prints `hello`, `10`, `10`. Everything except
 `Driver.Main` is `--without-K --safe`. `make check` type-checks it all.
 
@@ -606,7 +621,10 @@ can't import it.
 | `Testing.MLP` | (M5) MLP inference with inputs and weights read at run time; `expectedIn` (reference world from the files on disk, read by the driver); `small` (3×6→5→4) is checked by `make test-io`; `mnist` (784→128→10, 10000 images) by `make mnist` |
 | `NN.CNN` | (M5) conv 3×3 + channel bias, `relu`, 2×2 max-pool, dense as einsum `bhwc,hwck->bk`; sizes from pooled extents |
 | `Testing.CNN` | (M5) CNN inference with weights read at run time; `small` checked by `make test-io`, `mnist` by `make mnist` |
-| `Testing.Oracle` | (M5) Σ = (Body ⊕ Cmp) ⊕ Linalg and its oracle semantics, linalg results memoised (`memo`, `fromTable`) |
+| `Testing.Oracle` | (M5) Σ = (Body ⊕ Cmp) ⊕ (Linalg ⊕ Iota), its oracle semantics (results memoised: `memo`, `fromTable`) and generator equality `eqΣ` |
+| `Signature.Iota` | (M5) `iota s n`, the index tensor k ↦ k; reference, printer (`linalg.index`), `eqIota` |
+| `NN.Argmax` | (M5) row-wise argmax over `Linalg ⊕ Iota` (first maximum on ties) |
+| `Testing.Argmax` | (M5) argmax on rows with ties, negatives and equal entries, checked by `make test-io` |
 | `Examples.MatMul` | (M3) `refl` tests: matmul's affine maps and a concrete product over ℕ |
 | `Linear.Reindex R` | (M3) `Idx` (position maps), `f*` and `f_!` as functors `Pull : Idx^op → Lin` and `Push : Idx → Lin`, `f_! ≈ (f*)ᵀ`, and `f*` is a gather |
 
