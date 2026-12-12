@@ -410,9 +410,12 @@ applied. Matmul is benchmarked against NumPy/BLAS.
 2. Effects follow-ups: a surface syntax for `Prog` (contexts by name
    rather than `π₂ ∘ π₁`), and an effectful block semantics to prove
    the codegen handler correct.
-3. Smaller items, interleaved: surface syntax for convolution and pooling;
+3. **Swap the agda-reals stand-ins** (now unblocked, see "Lawful scalars"):
+   depend on agda-reals' `Data.Real.Abstract`, delete the stand-ins, and
+   instantiate `LawfulReal` with the Bishop reals.
+4. Smaller items, interleaved: surface syntax for convolution and pooling;
    the fusion follow-ups below.
-4. Matmul performance, if needed: a transform schedule per op kind
+5. Matmul performance, if needed: a transform schedule per op kind
    (the current one targets `@matmul` only), packing B into
    contiguous panels, and threads (`scf.forall`).
 
@@ -457,6 +460,31 @@ instantiate `LawfulReal` with the Bishop reals to show the assumptions have a
 model. Max lives in `Algebra.Ordered.Max`: with a bottom −∞ for reductions
 (`LawfulMax`), and order-compatible on the field (`IsOrderedMax`, not yet
 used); they are separate because an ordered field has no least element.
+
+**Update (2026-12-12): agda-reals now provides most of this** (its M13a–f,
+under `Data.Real.Abstract`, stdlib 2.3 + agda-categories, like this
+project):
+- `Order.*`: pseudo-orders and apartness pseudo-orders over setoids;
+- `Field.*`: `IsOrderedHeytingField` / `OrderedHeytingField`, with
+  division on apart elements and derived order laws (replaces
+  `Algebra.Ordered.Field{,.Properties}`);
+- `Lattice.*`: pseudo-ordered lattices (⊔, ⊓, `⊔-<-split`), field–lattice
+  compatibility, and a bottom via stdlib's `Add.Infimum` (−∞; covers
+  `Algebra.Ordered.Max`);
+- `Exp.*`: abstract `IsExp` / `IsLog` over ordered Heyting fields, with
+  derived laws including single-term softmax shift invariance
+  (`exp-reflects-<` is an axiom there);
+- `Archimedean`, `Complete`: Archimedean and Cauchy-completeness
+  predicates; Cauchy/Dedekind reals over stdlib ℚ; the Bishop reals as an
+  ordered Heyting field (a model for `LawfulReal`).
+
+So the swap above is now unblocked. Still to check when doing it: that
+field names and levels match what `Semantics.Lawful`, `NN.Softmax.Stable`
+and the max-pool theorem use (the stand-ins' `<-cotrans`, `#⇒<`,
+`*-pos`, `exp-mono` etc. may map to different names or derived lemmas),
+how −∞ via `Add.Infimum` fits `LawfulMax` (whose ⊔ has −∞ as a unit on
+the same carrier), and the cost of adding agda-reals to `make check`
+under the 4 GB cap.
 
 ### Later (M3 follow-ups)
 
