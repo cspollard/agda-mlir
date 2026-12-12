@@ -39,6 +39,8 @@ open import Signature.Linalg
   using (Linalg; map; reduce; mapReduce; sumᶜ; maxᶜ; []; _∷_; Tsr; Ins; mulBody)
 import Signature.Linalg.Named as N
 open import NN.MLP using (mlp₂; Params₂; Batch)
+open import NN.CNN using (cnn; module Sizes)
+open import Signature.Linalg.Conv using (conv2d; maxPool2d; sumPool2d; Ext)
 open import NN.Softmax using (softmax)
 open import NN.Loss using (crossEntropy)
 open import Signature.Full using (Σ)
@@ -99,6 +101,30 @@ rowMax = L (reduce f64 maxᶜ π₁ⁱ)
 matmul : Tsr (ι 3 ⊗ ι 4) f64 × Tsr (ι 4 ⊗ ι 2) f64 ⇒ Tsr (ι 3 ⊗ ι 2) f64
 matmul = L (N.matmul f64 3 4 2) ∘ ⟨ π₁ , ⟨ π₂ , ! ⟩ ⟩
 
+-- Convolution (2 images, 3×4 inputs with 2 channels, 2×2 kernels, 2
+-- filters), at stride 1 and at stride (2, 1): the input is read
+-- through windows.
+conv : ∀ {sh sw} → Tsr (ι 2 ⊗ ι (Ext sh 1 1) ⊗ ι (Ext sw 2 1) ⊗ ι 2) f64 × Tsr (ι 2 ⊗ ι 2 ⊗ ι 2 ⊗ ι 2) f64
+                   ⇒ Tsr (ι 2 ⊗ ι 2 ⊗ ι 3 ⊗ ι 2) f64
+conv {sh} {sw} = L (conv2d f64 sh sw {2} {1} {2} {1} {1} {2} {2}) ∘ ⟨ π₁ , ⟨ π₂ , ! ⟩ ⟩
+
+-- Max pooling, 2×2 at stride 2 (disjoint windows) and at stride 1
+-- (overlapping), and a sum pooling at stride 3 (some inputs unread).
+maxPool₂ : Tsr (ι 2 ⊗ ι 4 ⊗ ι 4 ⊗ ι 2) f64 ⇒ Tsr (ι 2 ⊗ ι 2 ⊗ ι 2 ⊗ ι 2) f64
+maxPool₂ = Lᴸ (maxPool2d f64 tt 2 2 {2} {1} {1} {1} {1} {2})
+
+maxPool₁ : Tsr (ι 2 ⊗ ι 3 ⊗ ι 4 ⊗ ι 1) f64 ⇒ Tsr (ι 2 ⊗ ι 2 ⊗ ι 3 ⊗ ι 1) f64
+maxPool₁ = Lᴸ (maxPool2d f64 tt 1 1 {2} {1} {2} {1} {1} {1})
+
+sumPool₃ : Tsr (ι 1 ⊗ ι 5 ⊗ ι 5 ⊗ ι 1) f64 ⇒ Tsr (ι 1 ⊗ ι 2 ⊗ ι 2 ⊗ ι 1) f64
+sumPool₃ = Lᴸ (sumPool2d f64 3 3 {1} {1} {1} {1} {1} {1})
+
+-- The CNN of NN.CNN: batch 2, 5×5×1 images, 2×2 kernels with 2
+-- filters (conv 4×4), pooled to 2×2, dense to 3 classes.
+module Net = Sizes f64 tt 2 1 2 1 1 1 1 3
+cnnLogits : Tsr Net.Input f64 × Net.Params ⇒ Tsr (ι 2 ⊗ ι 3) f64
+cnnLogits = Lᴸ (cnn f64 tt {2} {1} {2} {1} {1} {1} {1} {3})
+
 cases : List Case
 cases =
     case "sum of squares of a matmul" _ (total ∘ sq ∘ matmul)
@@ -115,6 +141,14 @@ cases =
       (total ∘ sq ∘ Lᴸ (mlp₂ f64 tt 3 4 5 2))
   ∷ case "softmax cross-entropy of a two-layer MLP" (Batch 3 4 f64 × (Batch 3 2 f64 × Params₂ f64 tt 4 5 2))
       (Lᴸ (crossEntropy f64 tt 3 2) ∘ ⟨ Lᴸ (mlp₂ f64 tt 3 4 5 2) ∘ ⟨ π₁ , π₂ ∘ π₂ ⟩ , π₁ ∘ π₂ ⟩)
+  ∷ case "convolution, stride 1 (2 channels)" _ (total ∘ sq ∘ conv {1} {1})
+  ∷ case "convolution, stride (2, 1)" _ (total ∘ sq ∘ conv {2} {1})
+  ∷ case "max pool 2×2, stride 2" _ (total ∘ sq ∘ maxPool₂)
+  ∷ case "max pool 2×2, stride 1 (overlapping windows)" _ (total ∘ sq ∘ maxPool₁)
+  ∷ case "sum pool 2×2, stride 3 (unread inputs)" _ (total ∘ sq ∘ sumPool₃)
+  ∷ case "CNN logits, squared" _ (total ∘ sq ∘ cnnLogits)
+  ∷ case "softmax cross-entropy of the CNN" (Tsr Net.Input f64 × (Batch 2 3 f64 × Net.Params))
+      (Lᴸ (crossEntropy f64 tt 2 3) ∘ ⟨ cnnLogits ∘ ⟨ π₁ , π₂ ∘ π₂ ⟩ , π₁ ∘ π₂ ⟩)
   ∷ []
 
 ------------------------------------------------------------------------

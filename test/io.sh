@@ -7,7 +7,7 @@
 # handler predicts: the same stdout, stderr, file contents and exit
 # code.  Each program writes its files under build/<name>/.
 set -eu
-for P in io tio mlp cnn am train; do
+for P in io tio mlp cnn am train train-cnn; do
   B=build/$P
   rm -rf $B; mkdir -p $B
   # Programs that read existing files get them first.

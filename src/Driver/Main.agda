@@ -93,9 +93,10 @@ import Testing.CNN as CNN
 import Testing.Argmax as AM
 import Testing.Grad as Grad
 import Testing.Train as Train
+import Testing.TrainCNN as TrainCNN
 
 usage : String
-usage = "// usage: agda-mlir-gen (hello | poly | raw | random N SEED | expected N SEED | linalg | linalg-expected | io | io-expected | tio | tio-expected | mlp | mlp-expected | mnist | cnn | cnn-expected | cnn-mnist | am | am-expected | grad-check | grad | grad-expected | train | train-expected | mnist-train | mnist-trained | bench-matmul N REPS)\n"
+usage = "// usage: agda-mlir-gen (hello | poly | raw | random N SEED | expected N SEED | linalg | linalg-expected | io | io-expected | tio | tio-expected | mlp | mlp-expected | mnist | cnn | cnn-expected | cnn-mnist | am | am-expected | grad-check | grad | grad-expected | train | train-expected | mnist-train | mnist-trained | train-cnn | train-cnn-expected | mnist-train-cnn | cnn-mnist-trained | bench-matmul N REPS)\n"
 
 withNums : (ℕ → ℕ → String) → Maybe ℕ → Maybe ℕ → String
 withNums k (just n) (just s) = k n s
@@ -120,6 +121,9 @@ select ("grad" ∷ _) = Grad.mlir
 select ("train" ∷ _) = Train.mlir Train.small
 select ("mnist-train" ∷ _) = Train.mlir Train.mnist
 select ("mnist-trained" ∷ _) = MLP.mlir MLP.mnistTrained
+select ("train-cnn" ∷ _) = TrainCNN.mlir TrainCNN.small
+select ("mnist-train-cnn" ∷ _) = TrainCNN.mlir TrainCNN.mnist
+select ("cnn-mnist-trained" ∷ _) = CNN.mlir CNN.mnistTrained
 select ("grad-expected" ∷ _) = Grad.expected
 select ("cnn-mnist" ∷ _) = CNN.mlir CNN.mnist
 select ("bench-matmul" ∷ n ∷ r ∷ _) = withNums Bench.matmul (readMaybe 10 n) (readMaybe 10 r)
@@ -135,6 +139,7 @@ readAll (p ∷ ps) = readFiniteFile p >>= λ c → readAll ps >>= λ rest → pu
 act : List String → IO ⊤
 act ("mlp-expected" ∷ _) = readAll (MLP.inputs MLP.small) >>= λ fs → putStr (MLP.expectedIn MLP.small fs)
 act ("train-expected" ∷ _) = readAll (Train.inputs Train.small) >>= λ fs → putStr (Train.expectedIn Train.small fs)
+act ("train-cnn-expected" ∷ _) = readAll (TrainCNN.inputs TrainCNN.small) >>= λ fs → putStr (TrainCNN.expectedIn TrainCNN.small fs)
 act ("am-expected" ∷ _) = readAll AM.inputs >>= λ fs → putStr (AM.expectedIn fs)
 act ("cnn-expected" ∷ _) = readAll (CNN.inputs CNN.small) >>= λ fs → putStr (CNN.expectedIn CNN.small fs)
 act args                 = putStr (select args)

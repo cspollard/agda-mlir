@@ -19,6 +19,8 @@
 --   map fs b           z ↦ T b (args z) (tangent args z)
 --   reduce sum g       the same reduction of the tangent
 --   mapReduce sum      the same reduction of the body's tangent
+--   scatterᵃ g         the same scatter (sum over the fibres of the
+--                      affine map g) of the tangent
 --   max reductions     the sum over the fibre of g of [b(args z) ≥ y(g z)]
 --                      times the (body's) tangent, y the max: the choice
 --                      at ties made by the rule (every maximiser)
@@ -30,11 +32,20 @@
 -- reverse derivative R f,
 --     Def f x → ⟨ R f (x , b) , v ⟩ ≈ ⟨ b , T f x v ⟩,
 -- and the same for Rᵒ (symbolic zeros, used by grad): correctᵒ.
--- Every generator is covered: linalg map, reduce and mapReduce with sum
--- and max combiners (no restriction on ties or on distinctness), via
+-- Every generator is covered: linalg map, reduce, mapReduce with sum
+-- and max combiners (no restriction on ties or on distinctness) and the
+-- window scatter scatterᵃ, via
 --   * the adjointness of gather and scatter (Linear.Einsum.Adjoint),
 --   * AD.Body.Correct's theorem for the body, pointwise at each
 --     iteration point (it is the generic theorem's `genOK` for the body).
+-- An input read through any affine map f (a window, as in a
+-- convolution's input or a pooling window, for every stride and window
+-- extent: it is not restricted to what Signature.Linalg.Conv builds) has
+-- as cotangent either a mapReduce through f (when f is an index map) or
+-- the scatter, through f, of the body's contributions (cotAuxOK, the
+-- two branches of AD.Full.Cot.cotAux); in both the pairing with a
+-- tangent v is Σ_z (contribution z) · v (f z), by adjointness (adjʳ or
+-- adjʳᶠ, the latter for any function).
 --
 -- Restriction: a cast between two different float types has no tangent
 -- in a model with a single inner product (at s₀), so such a cast (and
@@ -77,7 +88,7 @@ open import Signature.Arith using (S; add; mul; const; isFloat)
 open import Signature.Real using (Body; sub; div; max; ge; exp; log)
 open import Signature.Cmp using (Cmp; lt; cast; castable)
 open import Signature.Linalg
-  using (Linalg; map; reduce; mapReduce; sumᶜ; maxᶜ; Maps; []; _∷_; Ins; Args; Tsr; validMapReduce)
+  using (Linalg; map; reduce; mapReduce; scatterᵃ; sumᶜ; maxᶜ; Maps; []; _∷_; Ins; Args; Tsr; validMapReduce)
 open import Signature.Iota using (Iota; iota)
 open import Signature.Full using (Σ)
 import Syntax.Free Body as A
@@ -179,6 +190,8 @@ Tᴳ (inj₁ (inj₂ (lt s)))                  _ _ = Sm.0# i1
 Tᴳ (inj₁ (inj₂ (cast s t)))              _ v = Tcast (isFloat s ∧ isFloat t) s t v
 Tᴳ (inj₂ (inj₁ (map s fs b)))            xs vs z =
   BC.T b (gatherAll fs xs z) (gatherAll fs vs z)
+Tᴳ (inj₂ (inj₁ (scatterᵃ s g)))          _ v =
+  Linear.Einsum.Base.scatterᶠ (Raw s) ⟦ g ⟧ᵃ v
 Tᴳ (inj₂ (inj₁ (reduce s sumᶜ g)))       _ v =
   Linear.Einsum.Base.scatter (Raw s) g v
 Tᴳ (inj₂ (inj₁ (reduce s maxᶜ g {v})))   x vt =
@@ -466,36 +479,50 @@ module Core {Z : Prod} {Ps Ss : List Prod} {X : Obj}
     ∀ vs → dotIE s₀ Ss′ Y₀ (⟦ r ⟧ᶠ ρ) vs
            ≈ ∑ ⌜ Z ⌝ (λ z → dotAE s₀ Ss′ Y₀ (BodyR.⟦ sel ⟧ (Rz z)) (gatherAll {s₀} fs vs z))
 
-  step : ∀ {W Ss′} (f : Z ⇒ᵃ W) (g : Z ⇒ⁱ W) → (∀ z → I.⟦ g ⟧ z ≡ ⟦ f ⟧ᵃ z) → (fs : Maps Z Ss′)
-         (sel : Args Ss s₀ A.⇒ Args (W ∷ Ss′) s₀) .(ok : True (validMapReduce s₀ sumᶜ (pre ++ᵐ all) g))
-         (rest : X ⇒ Ins Ss′ s₀) → GoJ fs (A.π₂ A.∘ sel) rest →
-         GoJ (f Signature.Linalg.∷ fs) sel
-             ⟨ L (mapReduce s₀ sumᶜ (pre ++ᵐ all) g (A.π₁ A.∘ C.body {W ∷ Ss′} sel) {ok}) ∘ C.ins , rest ⟩
-  step {W} {Ss′} f g e fs sel ok rest ih (v₁ , vs) = begin
-    dotTE s₀ W Y₀ (Linear.Einsum.Base.scatter (Raw s₀) g w) v₁ + dotIE s₀ Ss′ Y₀ (⟦ rest ⟧ᶠ ρ) vs
-      ≈⟨ +-cong lhs₁ (ih vs) ⟩
+  -- The same for the cotangent of one input, read through f.
+  CJ : ∀ {W Ss′} → Z ⇒ᵃ W → (Args Ss s₀ A.⇒ Args (W ∷ Ss′) s₀) → (X ⇒ Tsr W s₀) → Set (c ⊔ ℓ)
+  CJ {W} f sel r =
+    ∀ v₁ → dotTE s₀ W Y₀ (⟦ r ⟧ᶠ ρ) v₁
+           ≈ ∑ ⌜ Z ⌝ (λ z → proj₁ (BodyR.⟦ sel ⟧ (Rz z)) * v₁ (⟦ f ⟧ᵃ z))
+
+  -- The scalar contribution of the body at z (what the new map computes).
+  w : ∀ {W Ss′} → (Args Ss s₀ A.⇒ Args (W ∷ Ss′) s₀) → P Z → Carrier
+  w {W} {Ss′} sel z =
+    proj₁ (BodyR.⟦ C.body {W ∷ Ss′} sel ⟧ (gatherAll (pre ++ᵐ all) (⟦ C.ins ⟧ᶠ ρ) z))
+
+  -- The cotangent of an input: by adjointness of gathering through f
+  -- (an index map: toⁱ, through the mapReduce; a window: the scatter).
+  cotAuxOK : ∀ {W Ss′} (f : Z ⇒ᵃ W) (m : Maybe (Z ⇒ⁱ W)) (sel : Args Ss s₀ A.⇒ Args (W ∷ Ss′) s₀) →
+             AllM (λ g → ∀ z → I.⟦ g ⟧ z ≡ ⟦ f ⟧ᵃ z) m → AllM (CJ f sel) (C.cotAux f m sel)
+  cotAuxOK {W} {Ss′} f (just g) sel e =
+    bindM (AllM (CJ f sel)) tt
+          (check (validMapReduce s₀ sumᶜ (pre ++ᵐ all) g)) (allCheck (validMapReduce s₀ sumᶜ (pre ++ᵐ all) g)) _ (λ ok _ →
+    λ v₁ → trans (Adj.adjʳ g (w {W} {Ss′} sel) v₁)
+                 (∑-cong ⌜ Z ⌝ (λ z → *-cong (reflexive (cong proj₁ (bodyEq {W ∷ Ss′} sel z)))
+                                             (reflexive (cong v₁ (e z))))))
+  cotAuxOK {W} {Ss′} f nothing sel _ =
+    λ v₁ → trans (Adj.adjʳᶠ ⟦ f ⟧ᵃ (w {W} {Ss′} sel) v₁)
+                 (∑-cong ⌜ Z ⌝ (λ z → *-congʳ (reflexive (cong proj₁ (bodyEq {W ∷ Ss′} sel z)))))
+
+  step : ∀ {W Ss′} (f : Z ⇒ᵃ W) (fs : Maps Z Ss′) (sel : Args Ss s₀ A.⇒ Args (W ∷ Ss′) s₀)
+         (c : X ⇒ Tsr W s₀) (rest : X ⇒ Ins Ss′ s₀) → CJ f sel c → GoJ fs (A.π₂ A.∘ sel) rest →
+         GoJ (f Signature.Linalg.∷ fs) sel ⟨ c , rest ⟩
+  step {W} {Ss′} f fs sel c rest cj ih (v₁ , vs) = begin
+    dotTE s₀ W Y₀ (⟦ c ⟧ᶠ ρ) v₁ + dotIE s₀ Ss′ Y₀ (⟦ rest ⟧ᶠ ρ) vs
+      ≈⟨ +-cong (cj v₁) (ih vs) ⟩
     ∑ ⌜ Z ⌝ (λ z → proj₁ (BodyR.⟦ sel ⟧ (Rz z)) * v₁ (⟦ f ⟧ᵃ z))
       + ∑ ⌜ Z ⌝ (λ z → dotAE s₀ Ss′ Y₀ (proj₂ (BodyR.⟦ sel ⟧ (Rz z))) (gatherAll {s₀} fs vs z))
       ≈⟨ sym (∑-+ ⌜ Z ⌝ _ _) ⟩
     ∑ ⌜ Z ⌝ (λ z → proj₁ (BodyR.⟦ sel ⟧ (Rz z)) * v₁ (⟦ f ⟧ᵃ z)
                    + dotAE s₀ Ss′ Y₀ (proj₂ (BodyR.⟦ sel ⟧ (Rz z))) (gatherAll {s₀} fs vs z))  ∎
-    where
-      w : P Z → Carrier
-      w z = proj₁ (BodyR.⟦ C.body {W ∷ Ss′} sel ⟧ (gatherAll (pre ++ᵐ all) (⟦ C.ins ⟧ᶠ ρ) z))
-
-      lhs₁ = trans (Adj.adjʳ g w v₁)
-               (∑-cong ⌜ Z ⌝ (λ z → *-cong (reflexive (cong proj₁ (bodyEq {W ∷ Ss′} sel z)))
-                                           (reflexive (cong v₁ (e z)))))
 
   goOK : ∀ {Ss′} (fs : Maps Z Ss′) (sel : Args Ss s₀ A.⇒ Args Ss′ s₀) → AllM (GoJ fs sel) (C.go fs sel)
   goOK []       sel = λ vs → sym (∑-0 ⌜ Z ⌝)
   goOK (f Signature.Linalg.∷ fs) sel =
-    bindM (AllM (GoJ (f Signature.Linalg.∷ fs) sel)) tt (toⁱ f) (toⁱ-ok f) _ (λ g e →
-    bindM (AllM (GoJ (f Signature.Linalg.∷ fs) sel)) tt
-          (check (validMapReduce s₀ sumᶜ (pre ++ᵐ all) g)) (allCheck (validMapReduce s₀ sumᶜ (pre ++ᵐ all) g)) _ (λ ok _ →
+    bindM (AllM (GoJ (f Signature.Linalg.∷ fs) sel)) tt (C.cot f sel) (cotAuxOK f (toⁱ f) sel (toⁱ-ok f)) _ (λ c cj →
     bindM (AllM (GoJ (f Signature.Linalg.∷ fs) sel)) tt
           (C.go fs (A.π₂ A.∘ sel)) (goOK fs (A.π₂ A.∘ sel)) _ (λ rest ih →
-    step f g e fs sel ok rest ih)))
+    step f fs sel c rest cj ih))
 
   -- Given the body's own correctness (at each iteration point), the
   -- cotangents' pairing is Σ_z cv z · (the body's tangent at z).
@@ -752,8 +779,20 @@ mmaxAll s {Z} {Ss} fs g b {v} =
              Rb)
           (mmaxE s (s ≟ˢ s₀) fs g b {v} fl Rb (bhE s b Rb ok))))
 
+-- scatterᵃ: the cotangent is the gather through g (adjointness).
+scatE : ∀ s e {Z W} (g : Z ⇒ᵃ W) (ȳ : P W → Car s) (v : P Z → Car s) →
+        dotTE s Z e (λ z → ȳ (⟦ g ⟧ᵃ z)) v
+          ≈ dotTE s W e ȳ (Linear.Einsum.Base.scatterᶠ (Raw s) ⟦ g ⟧ᵃ v)
+scatE s (yes refl) g ȳ v = sym (Adj.adjˡᶠ ⟦ g ⟧ᵃ ȳ v)
+scatE s (no _)     g ȳ v = ≈refl
+
+scatAll : ∀ s {Z W} (g : Z ⇒ᵃ W) →
+          AllM (Qσ (inj₂ (inj₁ (scatterᵃ s g)))) (AF.Rᴸ (scatterᵃ s g))
+scatAll s g = λ x ȳ v _ → scatE s (s ≟ˢ s₀) g ȳ v
+
 linAll : ∀ {A B} (σ : Linalg A B) → AllM (Qσ (inj₂ (inj₁ σ))) (AF.Rᴸ σ)
 linAll (map s fs b)                    = mapAll s fs b
+linAll (scatterᵃ s g)                  = scatAll s g
 linAll (reduce s sumᶜ g {p})           = redSumAll s g {p}
 linAll (reduce s maxᶜ g {p})           = redMaxAll s g {p}
 linAll (mapReduce s sumᶜ fs g b {v})   = msumAll s fs g b {v}

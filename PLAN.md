@@ -222,6 +222,13 @@ adds one should add an entry.
 *Automatic differentiation.*
 - At ties, `max`'s derivative is a choice: every maximiser gets the
   cotangent (`[x ≥ y]`), as is `ge`'s derivative 0.
+- A window read's cotangent (`scatterᵃ`) is accumulated in the order of
+  the emitted loops, not the order of the reference semantics' sum;
+  float results differ in the last bits.
+  Max pooling gives the cotangent to every maximiser, as the max
+  reductions do (an all-zero ReLU window passes it to all four
+  positions); the NumPy-trained inference CNN's script splits ties
+  instead, the training replay follows the rule.
 - Symbolic zeros (`AD.Reverse.Rᵒ`, used by `grad`): a zero cotangent is
   not propagated through rules, so computations such as `0 · y` are
   skipped. They are 0 for finite `y` but NaN in IEEE for `y = ±∞` or
@@ -493,9 +500,9 @@ repeated primal is shared) and fused like any program.
   over the op's iteration space, written back through the input's index
   map, with body the body's reverse derivative; max reductions route the
   gradient through `[x ≥ max]` (at ties every maximiser receives it). Window
-  reads (convolution inputs, strided pooling) are not index maps: no rule
-  yet. Side conditions (distinct results, float types) are decided when
-  differentiating.
+  reads (convolution inputs, pooling) are not index maps: their rule is
+  the window scatter, see "Window reads" below. Side conditions
+  (distinct results, float types) are decided when differentiating.
 - `make test-grad`: seven losses (matmul, fan-out, exp/sub/div, max by
   `reduce` and `mapReduce`, softmax, a two-layer MLP) agree with central
   differences in the f64 oracle (relative error ~1e-10; swapping the `mul`
@@ -603,12 +610,96 @@ flagging them needs the cast's derivative to reduce, which a neutral
 negation given a `neg` generator; a peephole pass over the emitted SSA
 (x + 0, x · 1, ...) is not needed for now.
 
+**Window reads: convolution and pooling (2026-12-12).**
+Design. linalg outputs are indexed by projections, so the cotangent of
+an input read through a window `x(…, st·o + k, …)` cannot be a
+`mapReduce`. Instead (new generator, the one broad decision here):
+`scatterᵃ s g : tensor Z → tensor T`, `t ↦ Σ_{z : ⟦ g ⟧ᵃ z = t} v z` for
+any affine map `g`, windows included (`Signature.Linalg`; printer,
+reference semantics, `eqLinalg`, `gen-resp`, oracle all extended). It
+prints as a `linalg.generic` over Z with an affine *output* map (MLIR
+accepts it: e.g. `(d0, d1, d2) -> (d0, d1 * 2 + d2)`); iterators are
+parallel for the axes `g` reads plainly and `reduction` for window axes
+and dropped axes, the output is zero-filled first (so cells that no
+iteration reaches, as with a stride larger than the window, are 0), and
+the body is `acc + v`, sequential in the loops' order. The rule
+(`AD.Full.Cot.cotAux`) for an input read through `f` with `toⁱ f =
+nothing`: the contribution `c(z)·∂ᵢb(args z)` at every iteration point,
+computed by a `map` on Z reading the same inputs through the same maps
+(and `ȳ`, and `y` for max, through the output map) with the body's own
+reverse derivative, then summed over the fibres of `f`:
+`x̄ᵢ = scatterᵃ fᵢ (map (pre ++ all) (body's component i))`. Inputs read
+through index maps keep their old rule (`mapReduce`, unchanged). The
+contribution tensor is on the iteration space (for a pool 100·12·12·8·4
+= 0.46M entries); elementwise fusion may merge it into the scatter. An
+op whose window input needs no cotangent (the first convolution's
+image) still gets one; it is dead code and MLIR removes it. The
+generator also has a reverse rule (the gather `map` through `g`), so
+gradients of gradients through windows exist. Alternatives considered:
+a transposed convolution (needs zero padding and flipped kernels: two
+more generators), and an indicator mask over (input, iteration) space
+(no new generator, but a factor of the output extent per window axis
+more work: about ×680 for a 26×26 convolution).
+Max pooling makes the same tie choice as the existing max reductions
+(`[b(args z) ≥ y(g z)]`: every maximiser receives the whole cotangent,
+overlapping windows included), so there is no difference to record in
+§1.8 beyond the sum order below.
+Proof. `Linear.Einsum.Adjoint` is generalised from index maps to any
+function φ (`adjˡᶠ`, `adjʳᶠ` over `scatterᶠ φ`, which `scatter g`
+unfolds to). `AD.Full.Correct`: for each input, `cotAuxOK` shows that
+its cotangent `c` satisfies `⟨ c , v₁ ⟩ ≈ Σ_z (Rz z)ᵢ · v₁(⟦ f ⟧ᵃ z)`,
+for an index map by `adjʳ` and for a window by `adjʳᶠ`; `step` and
+`goOK` combine inputs as before. `scatterᵃ` itself: `Tᴳ` is the same
+scatter of the tangent and the rule's pairing is `adjˡᶠ`. No new
+hypothesis: `correct`/`correctᵒ` now hold for every program of
+`Signature.Full` whose `R` exists, which includes convolutions and
+pools. Restrictions: none for window shapes (any affine map with any
+stride, window extent and axes is covered, not only what `conv2d` and
+the pools build); a window input read together with other maps is as
+for any input (the body's `Def` at every iteration point). The
+statement is exactly as before: `Def f x → ⟨ R f (x , b) , v ⟩ ≈ ⟨ b ,
+T f x v ⟩`, in every `LawfulReal` model; the derivative specification
+`Tᴳ` of a window read is the gather through the window, as for any
+`map`. Not proved: the printed `scatterᵃ` computes what its reference
+semantics says (tested, like every printer, by `make test-linalg`, which
+now has 7 `scatterᵃ` programs at all four scalar types, and `make
+test-grad`). A `scatterᵃ` whose map reads every axis plainly has no
+reduction axis (and is injective): its body then yields the value
+without reading the zero-filled output, avoiding the pattern that
+`--linalg-fuse-elementwise-ops` miscompiled before (`accumulate`); AD
+never emits such a scatter. A test feeds one from a fusible map; it
+passes either way, so the old form was never shown to miscompile here.
+Tests. `make test-grad` has seven more losses: a multi-channel
+convolution at stride 1 and at stride (2, 1), 2×2 max pooling at stride
+2 and at stride 1 (overlapping windows), a 2×2 sum pooling at stride 3
+(some inputs never read), the whole CNN's squared logits and its softmax
+cross-entropy (every input, including the image, is differentiated):
+relative error ≤ 7e-9, and the emitted gradient programs agree with the
+oracle on all 641 entries (15 programs). `make test-io` has the new
+program `train-cnn` (a small f64 CNN training run, 2 epochs) agreeing
+with the reference handler.
+
+**Exit met for the CNN (2026-12-12): the CNN trained from scratch with
+the generated code, 97.82%.** `make mnist-train-cnn` (after `make
+mnist`): `Testing.TrainCNN.mnist` (`NN.CNN` at 28×28×1 images, 3×3
+kernel, 8 filters, 2×2 max-pool, dense 1352→10; batch 100, learning rate
+0.2, 5 epochs over a fixed shuffle) reads the initial parameters
+(`test/mnist_train_cnn_data.py`, He init) and streams the batches like
+the MLP. Test accuracy 97.82%, against 97.84% for a NumPy replay of
+the same SGD (`test/mnist_train_cnn_check.py`: same init, batches, loss,
+learning rate; ReLU passes its cotangent where `x ≥ 0` and the pool
+gives it to every maximiser, as the rules do; parameters within 5e-2
+after 3000 steps), 13.1 s, peak 20 MB (single core; the check needs
+`build/mnist`, whose training CSV is shared with the MLP by links). The
+inference program on the trained parameters (`Testing.CNN.mnistTrained`)
+agrees with NumPy on every prediction (logits within 2e-5). For
+reference the NumPy-trained CNN of `make mnist` (3 epochs, tie-splitting
+pool gradient) has 96.88%.
+
 Next (M6 follow-ups): tie `max`
 and `ge` to the order (away from ties, derivatives as expected); a lemma
 discharging `Def` for the softmax/cross-entropy bodies (denominators
-are sums of exponentials, so positive); the
-convolution input gradient (scatter through windows, or a transposed
-convolution) to train the CNN; speed (88 s then: CSV parsing and
+are sums of exponentials, so positive); speed (88 s then: CSV parsing and
 unvectorised loops; since M7 single-core work, 4.3 s, see "Performance
 (M7, single core)"; gradients with respect to data are computed and left
 to MLIR's dead-code removal).
@@ -949,7 +1040,7 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 
 ## 5. Status
 
-**2026-12-12: M0, M1 (skeleton), M2, M3, M4 and M5 done; M6 done (reverse-mode AD; an MNIST MLP trained from scratch to 97.54%).** M4: effectful programs (`Syntax.Prog`) with loops, branches and scoped files, their reference semantics proven to preserve the Freyd structure, and MLIR via `scf` and `rt_*` calls; `make test-io` matches the reference handler's world exactly. M5: tensor CSV output and input, read at run time (`Testing.TensorIO`), and MLP and CNN inference with weights from disk and their own argmax, checked against the reference world (`Testing.MLP`, `Testing.CNN`) and on MNIST against NumPy (`make mnist`). M3 has: Lin R and index maps as categories; einsum (sized, generic in the sizes) and named ops proven equal to their einsum forms; affine index maps, convolution and pooling with entry theorems; the linalg passes `fuse`, `mfuse` and CSE, each proven; lawful scalars (agda-reals' abstract structures, via the `lib/agda-reals` submodule) with stable softmax and max pooling proven. `make test-linalg`: 1088 output elements of 220 `linalg.generic` ops agree with the oracle. `make bench`: the vectorised matmul reaches 70–85% of single-threaded OpenBLAS at n ≥ 512 (§4). `make profile`: the whole project checks in about 18s, every module in under 1s. Pinned toolchain: Homebrew LLVM 23.1.7
+**2026-12-12: M0, M1 (skeleton), M2, M3, M4 and M5 done; M6 done (reverse-mode AD, with window reads: an MNIST MLP trained from scratch to 97.54%, the CNN to 97.82%).** M4: effectful programs (`Syntax.Prog`) with loops, branches and scoped files, their reference semantics proven to preserve the Freyd structure, and MLIR via `scf` and `rt_*` calls; `make test-io` matches the reference handler's world exactly. M5: tensor CSV output and input, read at run time (`Testing.TensorIO`), and MLP and CNN inference with weights from disk and their own argmax, checked against the reference world (`Testing.MLP`, `Testing.CNN`) and on MNIST against NumPy (`make mnist`). M3 has: Lin R and index maps as categories; einsum (sized, generic in the sizes) and named ops proven equal to their einsum forms; affine index maps, convolution and pooling with entry theorems; the linalg passes `fuse`, `mfuse` and CSE, each proven; lawful scalars (agda-reals' abstract structures, via the `lib/agda-reals` submodule) with stable softmax and max pooling proven. `make test-linalg`: 1564 output elements of 252 `linalg.generic` ops agree with the oracle. `make bench`: the vectorised matmul reaches 70–85% of single-threaded OpenBLAS at n ≥ 512 (§4). `make profile`: the whole project checks in about 28s (1.4 GB), every module in under 6s (`AD.Full.Correct` 4.6s). Pinned toolchain: Homebrew LLVM 23.1.7
 (MLIR) and Agda 2.7.0.1 with GHC 9.4.8. `make hello poly raw` prints `hello`, `10`, `10`. Everything except
 `Driver.Main` is `--without-K --safe`. `make check` type-checks it all.
 
@@ -989,7 +1080,7 @@ can't import it.
 | `Linear.Einsum R` | (M3) Binary contraction along a span, `g_! (f₁* x · f₂* y)` (definitions in `Linear.Einsum.Base` over raw semirings). Theorem `MatMul.matmul-∘`: matmul as a contraction is composition in Lin |
 | `Linear.Prod` | (M3) Product shapes `Prod` (`𝟏 ι ⊗`), `P`, `dimsᴾ` (what MLIR sees) and row-major `positions`. `Syntax.Ty`'s `tensor` is indexed by `Prod`, so shapes unify structurally and the semantics needs no encode/decode |
 | `Signature.Real` | (M3) Float-only scalar operations beyond the semiring: `sub`, `div`, `max`, `exp` (`arith.subf/divf/maximumf`, `math.exp`). Models supply them lawlessly as `RealOps R` (the oracle: IEEE `Float`). `Body = Arith ⊕ Real` is the signature of generic bodies |
-| `Signature.Linalg` | (M3) `linalg.generic` in three forms, with n inputs and a `Body` printed inline in the region: `map s fs b` (gather plus pointwise), `reduce s c g`, and `mapReduce s c fs g b` (fused, body `acc ⊙ b(…)`). The combiner `c` is `sumᶜ` (`g_!`) or `maxᶜ` (floats, unit −∞). Decidable side conditions. Reference semantics via `Linear.Einsum.Base` and `foldᴾ` Input maps are affine (`Linear.Index.Affine`), output maps projections; a zero-input map prints no `ins` clause. |
+| `Signature.Linalg` | (M3, M6) `linalg.generic` in three forms plus the window scatter `scatterᵃ s g` (sum over the fibres of an affine map, printed with an affine output map, M6), with n inputs and a `Body` printed inline in the region: `map s fs b` (gather plus pointwise), `reduce s c g`, and `mapReduce s c fs g b` (fused, body `acc ⊙ b(…)`). The combiner `c` is `sumᶜ` (`g_!`) or `maxᶜ` (floats, unit −∞). Decidable side conditions. Reference semantics via `Linear.Einsum.Base` and `foldᴾ` Input maps are affine (`Linear.Index.Affine`), output maps projections; a zero-input map prints no `ins` clause. |
 | `Signature.Linalg.Laws` | (M3) Proven rewrites: fusion `reduce c g ∘ map fs b = mapReduce c fs g b` (refl, every model, either combiner); `reduce-id` and `reduce-∘` for sums (any lawful semiring per scalar) |
 | `Signature.Linalg.Fuse` | (M3) A rewrite pass with proof: `fuse` replaces every `reduce ∘ map` by `mapReduce` when the side condition allows; `fuse-sound : ⟦ fuse f ⟧ x ≡ ⟦ f ⟧ x` in every raw-semiring model. Matches through a view, so there are no stuck catch-alls |
 | `Syntax.Term` | (M3) Named-variable front end: intrinsically typed terms written with Agda lambdas (`fun₁`, `fun₂`, `fun₃`, `let′ x ≔ e ⨾ b`), variables found by position, with a decidable scope check; `compile` into the free cartesian category, with `let′` compiled to `b ∘ ⟨ id , e ⟩`, so e is shared |
@@ -998,7 +1089,7 @@ can't import it.
 | `Syntax.Free.DecEq` | Sound syntactic equality of free cartesian morphisms, given one for the generators |
 | `Linear.Index.DecEq` | Equality of axes and index maps |
 | `Signature.DecEq` | Equality of `Arith`, `Real`, `Body` generators and of signature sums |
-| `Signature.Linalg.DecEq` | Equality of linalg generators (`map`, `reduce`, `mapReduce`, with bodies) |
+| `Signature.Linalg.DecEq` | Equality of linalg generators (`map`, `reduce`, `mapReduce`, `scatterᵃ`, with bodies) |
 | `Codegen.CSE` | (M3) Common-subexpression elimination on SSA blocks; `cseC-sound : cseC c ≈ c` (same dataflow), hence `cse-correct` in every model |
 | `Signature.Linalg.Pointwise` | (M3) Entrywise equality `≋` in the linalg reference model (no funext under `--safe`); every morphism respects it |
 | `Signature.Linalg.MapFuse` | (M3) Map-into-map fusion (first input), composing index maps; `mfuse-sound` up to `≋` |
@@ -1035,15 +1126,16 @@ can't import it.
 | `Signature.Full` | The full tensor signature `(Body ⊕ Cmp) ⊕ (Linalg ⊕ Iota)`, its printer and generator equality |
 | `AD.Reverse` | (M6) reverse derivative `R f : A × B ⇒ A` of every morphism of a free cartesian category, given base-type zero/plus and generator rules; `grad` seeds the output cotangent |
 | `AD.Body` | (M6) reverse derivatives of scalar bodies (Arith ⊕ Real) |
-| `AD.Full` | (M6) reverse derivatives of `Signature.Full`: linalg cotangents as sum-`mapReduce`s through index maps, max via indicators, casts, comparisons |
+| `AD.Full` | (M6) reverse derivatives of `Signature.Full`: linalg cotangents as sum-`mapReduce`s through index maps and, for window reads, as `scatterᵃ` of the per-iteration contributions; max via indicators, casts, comparisons |
 | `AD.Reverse.Correct` | (M6) forward derivative `T`, domains `Def`, inner products on objects; theorem: on its domain, `R f` is the transpose of `T f`, given per-generator obligations |
 | `AD.Body.Correct` | (M6) those obligations for scalar bodies in every `LawfulReal` model (div: `y # 0`, log: `0 < x`) |
-| `AD.Full.Correct` | (M6) the same for `Signature.Full`: tensor zero/plus, `lt`, `cast` (floats ≠ s₀), `iota`, linalg `map`/`reduce`/`mapReduce` with sum and max; domains = the body's at each iteration point |
-| `Linear.Einsum.Adjoint` | (M6) gather and scatter are adjoint: `⟨ a , scatter g w ⟩ ≈ Σ_z a (g z) · w z` |
-| `Testing.Grad` | (M6) gradients vs central finite differences in the f64 oracle, and the emitted gradient programs vs the oracle (`make test-grad`) |
+| `AD.Full.Correct` | (M6) the same for `Signature.Full`: tensor zero/plus, `lt`, `cast` (floats ≠ s₀), `iota`, linalg `map`/`reduce`/`mapReduce` with sum and max, `scatterᵃ`, and inputs read through any affine (window) map; domains = the body's at each iteration point |
+| `Linear.Einsum.Adjoint` | (M6) gather and scatter are adjoint: `⟨ a , scatterᶠ φ w ⟩ ≈ Σ_z a (φ z) · w z` for any function φ (index maps: `adjˡ`/`adjʳ`; affine maps with windows: via φ = `⟦ f ⟧ᵃ`) |
+| `Testing.Grad` | (M6) gradients vs central finite differences in the f64 oracle (15 losses, including convolutions, pools and the CNN), and the emitted gradient programs vs the oracle (`make test-grad`) |
 | `NN.Loss` | (M6) batch-mean softmax cross-entropy with a stable log-sum-exp |
 | `NN.Train` | (M6) `sgd` update on every float leaf; `step`: one SGD step from a loss via `AD.Full` |
 | `Testing.Train` | (M6) minibatch SGD training of a two-layer MLP as a `Prog` streaming batches from CSV; `small` (reference-checked), `mnist` (`make mnist-train`) |
+| `Testing.TrainCNN` | (M6) the same for `NN.CNN` (window reads differentiated by `scatterᵃ`); `small` (reference-checked, `train-cnn`), `mnist` (`make mnist-train-cnn`, 97.82%) |
 | `Examples.MatMul` | (M3) `refl` tests: matmul's affine maps and a concrete product over ℕ |
 | `Linear.Reindex R` | (M3) `Idx` (position maps), `f*` and `f_!` as functors `Pull : Idx^op → Lin` and `Push : Idx → Lin`, `f_! ≈ (f*)ᵀ`, and `f*` is a gather |
 

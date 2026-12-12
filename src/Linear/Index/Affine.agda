@@ -17,7 +17,9 @@
 -- three axes), so they are not a category.  They compose with
 -- projections on the right (renaming axes) and include projections
 -- (lift); that is all fusion needs.  linalg's output maps stay
--- projections.
+-- projections, except in `scatterᵃ` (Signature.Linalg), which sums
+-- over the fibres of an affine map: reverse-mode AD uses it for the
+-- cotangent of an input read through a window.
 ------------------------------------------------------------------------
 
 module Linear.Index.Affine where

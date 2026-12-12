@@ -181,6 +181,25 @@ forScalar s =
       (C.sumPool2d s 2 2 {1} {1} {1} {1} {1} {2} ∘ L.π₁)
   ∷ mkCase s (ι 1 ⊗ ι 5 ⊗ ι 4 ⊗ ι 1 ∷ []) (ι 1 ⊗ ι 3 ⊗ ι 2 ⊗ ι 1)                    -- 3x3 window, stride 1
       (C.sumPool2d s 1 1 {1} {2} {1} {2} {2} {1} ∘ L.π₁)
+  -- window scatter (scatterᵃ): sums over the fibres of a window map; the
+  -- output map is an affine map with windows.  Strides 1, 2 and 3 (at 3 some
+  -- outputs are never reached and stay 0), with extra plain axes, a dropped
+  -- axis (parallel, parallel, reduction × 3: a loop pattern the schedule
+  -- tiles) and a pooling-shaped map.
+  ∷ mkCase s (ι 3 ⊗ ι 2 ∷ []) (ι 4) (gen (scatterᵃ s (win 1 y0 y1)) ∘ L.π₁)
+  ∷ mkCase s (ι 3 ⊗ ι 2 ∷ []) (ι 6) (gen (scatterᵃ s (win 2 y0 y1)) ∘ L.π₁)
+  ∷ mkCase s (ι 2 ⊗ ι 2 ∷ []) (ι 5) (gen (scatterᵃ s (win 3 y0 y1)) ∘ L.π₁)
+  ∷ mkCase s (ι 2 ⊗ ι 3 ⊗ ι 2 ⊗ ι 2 ⊗ ι 2 ∷ []) (ι 2 ⊗ ι 3 ⊗ ι 3)
+      (gen (scatterᵃ s (ax (left here) , ax (right (left here)) , win 1 (right (right (left here))) (right (right (right (left here)))))) ∘ L.π₁)
+  ∷ mkCase s (ι 2 ⊗ ι 3 ⊗ ι 2 ∷ []) (ι 3 ⊗ ι 2)                                   -- plain axes in any order
+      (gen (scatterᵃ s (ax (right (left here)) , ax (left here))) ∘ L.π₁)
+  ∷ mkCase s (ι 2 ⊗ ι 3 ∷ ι 2 ⊗ ι 3 ∷ []) (ι 3 ⊗ ι 2)   -- the same (no reduction axis), fed by a fusible map
+      (gen (scatterᵃ s (ax y1 , ax y0))
+       ∘ gen (map s {ι 2 ⊗ ι 3} ((ax y0 , ax y1) ∷ (ax y0 , ax y1) ∷ []) (Bodies.add′ s)))
+  ∷ mkCase s ((ι 2 ⊗ ι 2 ⊗ ι 2 ⊗ ι 2) ⊗ (ι 2 ⊗ ι 2) ∷ []) (ι 2 ⊗ ι 4 ⊗ ι 4 ⊗ ι 2)    -- pooling-shaped
+      (gen (scatterᵃ s (ax (left (left here)) , win 2 (left (right (left here))) (right (left here))
+                       , win 2 (left (right (right (left here)))) (right (right here))
+                       , ax (left (right (right (right here)))))) ∘ L.π₁)
   -- einsum by named axes
   ∷ mkCase s (ι 2 ⊗ ι 3 ∷ []) (ι 3 ⊗ ι 2) (gen (einsum s "ij->ji" _))       -- transpose
   ∷ mkCase s (ι 3 ⊗ ι 3 ∷ []) 𝟏 (gen (einsum s "ii->" _))                     -- trace
