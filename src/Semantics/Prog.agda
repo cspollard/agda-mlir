@@ -44,6 +44,8 @@ open import Linear.Shape using (size)
 open import Linear.Shape.Flat using (toFin)
 open import Data.Unit.Base using (tt)
 open import Data.Vec.Base using (Vec; []; _∷_; lookup)
+import Data.Vec.Base
+open import Function.Base using (case_of_)
 open import Level using (lift)
 open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl)
 
@@ -135,7 +137,8 @@ module Semantics (⟦_⟧ᴳ : Gens) (isTrue : Car i1 → Bool)
   ⟦ print o s ⟧ᶜ ρ v = impure (put (target ρ o) (show s v) , λ _ → pure (lift tt))
   ⟦ printT o S s ⟧ᶜ ρ t = impure (put (target ρ o) (csv S (λ p → show s (t p))) , λ _ → pure (lift tt))
   ⟦ readT j S s ⟧ᶜ ρ _ =
-    impure (get (lookup ρ j) (size ⌜ S ⌝) , λ ts → pure (λ p → parse s (lookup ts (toFin ⌜ S ⌝ p))))
+    impure (get (lookup ρ j) (size ⌜ S ⌝) , λ ts →
+      case Data.Vec.Base.map (parse s) ts of λ vs → pure (λ p → lookup vs (toFin ⌜ S ⌝ p)))
 
   -- Each step is a leading computation (named below), then the
   -- continuation in the extended context.
@@ -166,6 +169,10 @@ module Semantics (⟦_⟧ᴳ : Gens) (isTrue : Car i1 → Bool)
   -- The world a closed program produces, from the empty world.
   exec : Prog 0 𝟙 B → Result ⟦ B ⟧ₒ
   exec p = run (⟦ p ⟧ᴾ [] (lift tt)) empty
+
+  -- From a world that already has files (e.g. inputs on disk).
+  execIn : World → Prog 0 𝟙 B → Result ⟦ B ⟧ₒ
+  execIn w p = run (⟦ p ⟧ᴾ [] (lift tt)) w
 
   ----------------------------------------------------------------------
   -- Preservation of the Freyd structure

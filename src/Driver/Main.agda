@@ -11,7 +11,9 @@ module Driver.Main where
 
 open import Data.List.Base using (List; []; _∷_)
 open import Data.String.Base using (String; unlines)
-open import IO using (Main; run; putStr; _>>=_)
+open import IO using (Main; IO; run; putStr; _>>=_; pure; readFiniteFile)
+open import Data.Unit.Polymorphic.Base using (⊤)
+open import Data.Product.Base using (_,_) renaming (_×_ to _∧_)
 open import System.Environment using (getArgs)
 
 open import Syntax.Ty
@@ -86,9 +88,10 @@ import Testing.Linalg as Linalg
 import Testing.Bench as Bench
 import Testing.IO as IOTest
 import Testing.TensorIO as TIOTest
+import Testing.MLP as MLP
 
 usage : String
-usage = "// usage: agda-mlir-gen (hello | poly | raw | random N SEED | expected N SEED | linalg | linalg-expected | io | io-expected | tio | tio-expected | bench-matmul N REPS)\n"
+usage = "// usage: agda-mlir-gen (hello | poly | raw | random N SEED | expected N SEED | linalg | linalg-expected | io | io-expected | tio | tio-expected | mlp | mlp-expected | bench-matmul N REPS)\n"
 
 withNums : (ℕ → ℕ → String) → Maybe ℕ → Maybe ℕ → String
 withNums k (just n) (just s) = k n s
@@ -104,10 +107,20 @@ select ("io" ∷ _) = IOTest.mlir
 select ("io-expected" ∷ _) = IOTest.expected
 select ("tio" ∷ _) = TIOTest.mlir
 select ("tio-expected" ∷ _) = TIOTest.expected
+select ("mlp" ∷ _) = MLP.mlir MLP.small
 select ("bench-matmul" ∷ n ∷ r ∷ _) = withNums Bench.matmul (readMaybe 10 n) (readMaybe 10 r)
 select ("random"   ∷ n ∷ s ∷ _) = withNums Random.mlir     (readMaybe 10 n) (readMaybe 10 s)
 select ("expected" ∷ n ∷ s ∷ _) = withNums Random.expected (readMaybe 10 n) (readMaybe 10 s)
 select _             = usage
 
+-- Reference worlds that start from files on disk: read them first.
+readAll : List String → IO (List (String ∧ String))
+readAll []       = pure []
+readAll (p ∷ ps) = readFiniteFile p >>= λ c → readAll ps >>= λ rest → pure ((p , c) ∷ rest)
+
+act : List String → IO ⊤
+act ("mlp-expected" ∷ _) = readAll (MLP.inputs MLP.small) >>= λ fs → putStr (MLP.expectedIn MLP.small fs)
+act args                 = putStr (select args)
+
 main : Main
-main = run (getArgs >>= λ args → putStr (select args))
+main = run (getArgs >>= act)

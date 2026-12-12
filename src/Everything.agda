@@ -41,6 +41,8 @@ import Testing.Linalg
 import Testing.Bench
 import Testing.IO
 import Testing.TensorIO
+import NN.MLP
+import Testing.MLP
 import Linear.Shape.Flat
 import Linear.Sum
 import Linear.Lin

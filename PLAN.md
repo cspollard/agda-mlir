@@ -351,9 +351,21 @@ applied. Matmul is benchmarked against NumPy/BLAS.
   into elements. `make test-io` also runs `Testing.TensorIO`: it writes
   files, reads them back as f32/i32/rank-0 i64 tensors, and prints them,
   their transpose and a matvec.
-- **Next:** weights that exist before the program runs. The reference
-  world must start with those files, so the driver (the one unsafe
-  module) should read them into the initial world for `exec`.
+- **Inputs on disk (done).** `execIn` runs the reference from a given
+  world; the driver reads the program's input files into it, so the
+  reference and the executable see the same weights.
+- **MLP (done, small).** `NN.MLP`: `dense` (named matmul plus a
+  broadcast bias, `dense-entry` proven), `relu`, `mlp₂`. `Testing.MLP`
+  reads a batch and two layers' parameters at run time and writes
+  logits and softmax probabilities; `make test-io` checks a 3×6→5→4
+  network (written by `test/mlp_data.py`) against the reference world,
+  and NumPy agrees.
+- **Next: MNIST.** The reference oracle evaluates tensors as functions,
+  so it is only practical for small networks. At MNIST size, compare
+  with NumPy instead, and measure accuracy. This needs the dataset
+  (downloaded) and trained weights (trained in NumPy until M6 gives AD).
+  An argmax (or a comparison in linalg bodies) is also still missing,
+  so predictions would be taken from the probabilities outside.
 ### M6 — Automatic differentiation as functors  *(3–4 weeks)*
 - **Forward mode:** interpret at the dual-number semiring `R[ε]`. Correctness
   comes from naturality of `⟦_⟧ᴿ` w.r.t. the hom `R[ε] → R`, plus the
@@ -392,9 +404,9 @@ applied. Matmul is benchmarked against NumPy/BLAS.
 
 ## 4. Immediate next steps
 
-1. **M5: neural-network inference.** Tensor I/O is done. Next, seed the
-   reference world with files on disk (the driver reads them), then an
-   MNIST MLP (weights and a test batch from CSV), then a CNN.
+1. **M5: neural-network inference.** Tensor I/O, inputs on disk and a
+   small MLP are done. Next, MNIST (data and NumPy-trained weights,
+   checked against NumPy at full size), then a CNN.
 2. Effects follow-ups: a surface syntax for `Prog` (contexts by name
    rather than `π₂ ∘ π₁`), and an effectful block semantics to prove
    the codegen handler correct.
@@ -459,7 +471,7 @@ used); they are separate because an ordered field has no least element.
 
 ## 5. Status
 
-**2026-12-12: M0, M1 (skeleton), M2, M3 and M4 done.** M4: effectful programs (`Syntax.Prog`) with loops, branches and scoped files, their reference semantics proven to preserve the Freyd structure, and MLIR via `scf` and `rt_*` calls; `make test-io` matches the reference handler's world exactly. M5 has started: tensor CSV output and input, read at run time (`Testing.TensorIO`). M3 has: Lin R and index maps as categories; einsum (sized, generic in the sizes) and named ops proven equal to their einsum forms; affine index maps, convolution and pooling with entry theorems; the linalg passes `fuse`, `mfuse` and CSE, each proven; lawful scalars (local agda-reals stand-ins) with stable softmax and max pooling proven. `make test-linalg`: 1088 output elements of 220 `linalg.generic` ops agree with the oracle. `make bench`: the vectorised matmul reaches 70–85% of single-threaded OpenBLAS at n ≥ 512 (§4). `make profile`: the whole project checks in about 18s, every module in under 1s. Pinned toolchain: Homebrew LLVM 23.1.7
+**2026-12-12: M0, M1 (skeleton), M2, M3 and M4 done.** M4: effectful programs (`Syntax.Prog`) with loops, branches and scoped files, their reference semantics proven to preserve the Freyd structure, and MLIR via `scf` and `rt_*` calls; `make test-io` matches the reference handler's world exactly. M5 has started: tensor CSV output and input, read at run time (`Testing.TensorIO`), and MLP inference with weights from disk, checked against the reference world (`Testing.MLP`). M3 has: Lin R and index maps as categories; einsum (sized, generic in the sizes) and named ops proven equal to their einsum forms; affine index maps, convolution and pooling with entry theorems; the linalg passes `fuse`, `mfuse` and CSE, each proven; lawful scalars (local agda-reals stand-ins) with stable softmax and max pooling proven. `make test-linalg`: 1088 output elements of 220 `linalg.generic` ops agree with the oracle. `make bench`: the vectorised matmul reaches 70–85% of single-threaded OpenBLAS at n ≥ 512 (§4). `make profile`: the whole project checks in about 18s, every module in under 1s. Pinned toolchain: Homebrew LLVM 23.1.7
 (MLIR) and Agda 2.7.0.1 with GHC 9.4.8. `make hello poly raw` prints `hello`, `10`, `10`. Everything except
 `Driver.Main` is `--without-K --safe`. `make check` type-checks it all.
 
@@ -532,10 +544,12 @@ can't import it.
 | `Semantics.IO` | (M4) Meta-level I/O: commands `put`/`openF`/`get` (next n tokens)/`diverge` as a container, `IO X = IOC ⋆ X` (stdlib free monad), tree equality `≋` and the monad laws up to it; `World` (streams, files, read cursors), `step`, and the handler `run` (monad morphism, natural, respects ≋) |
 | `Signature.Cmp` | (M4) `lt` (cmpi/cmpf) and `cast` (index_cast, ext/trunc, int↔float); lawless `CmpOps`, including `isTrue` to branch |
 | `Syntax.Prog Σ` | (M4) Effectful programs `Prog H Γ B` over 𝓕 Σ: `ret`, `call` (puts/print/printT/readT), `for`, `if`, `while`, `withFile` (scoped handles); `pre`, `>=>`, `keep`, `>>=ᴾ`, `⨾` |
-| `Semantics.Prog Σ R` | (M4) `⟦_⟧ᴾ` into `IO` (scalars shown by a given `show` and read by a given `parse`, tensors as row-major `csv`, `while` on fuel), `exec` = `run` ∘ ⟦_⟧ᴾ; `pre-sem`, `seq-sem`, `keep-sem`, `bind-sem`, and the category laws of `>=>` up to ≈ᴾ |
+| `Semantics.Prog Σ R` | (M4) `⟦_⟧ᴾ` into `IO`; `exec`, and `execIn` from a world with input files; (scalars shown by a given `show` and read by a given `parse`, tensors as row-major `csv`, `while` on fuel), `exec` = `run` ∘ ⟦_⟧ᴾ; `pre-sem`, `seq-sem`, `keep-sem`, `bind-sem`, and the category laws of `>=>` up to ≈ᴾ |
 | `Codegen.Prog` | (M4) Codegen handler: `@main` with `scf.for`/`scf.if`/`scf.while`, `rt_*` calls, deduplicated string globals; tensors printed by loops of `tensor.extract` and read by loops of `tensor.insert` |
 | `Testing.IO` | (M4) A program that loops (nested, multi-value state, while), logs to stderr, writes two CSV files and returns an exit code; `expected` = the oracle world. `make test-io` |
 | `Testing.TensorIO` | (M5) Tensor CSV round trips: writes files, reads them as f32 / i32 / rank-0 i64 tensors (mixed separators, negatives), prints them and transpose / matvec results. Run by `make test-io` |
+| `NN.MLP` | (M5) `dense` (matmul + broadcast bias), `relu`, `mlp₂` for any sizes; `dense-entry` |
+| `Testing.MLP` | (M5) MLP inference with inputs and weights read at run time; `expectedIn` (reference world from the files on disk, read by the driver); `small` (3×6→5→4) is checked by `make test-io` |
 | `Examples.MatMul` | (M3) `refl` tests: matmul's affine maps and a concrete product over ℕ |
 | `Linear.Reindex R` | (M3) `Idx` (position maps), `f*` and `f_!` as functors `Pull : Idx^op → Lin` and `Push : Idx → Lin`, `f_! ≈ (f*)ᵀ`, and `f*` is a gather |
 
