@@ -28,7 +28,7 @@ LINALG_PIPELINE := --one-shot-bufferize=bufferize-function-boundaries \
   --convert-index-to-llvm --convert-func-to-llvm --convert-cf-to-llvm \
   --reconcile-unrealized-casts
 
-.PHONY: check profile gen hello poly raw test-random test-linalg bench clean
+.PHONY: check profile gen hello poly raw test-random test-linalg test-io bench clean
 .PRECIOUS: $(BUILD)/%.mlir $(BUILD)/%.ll
 
 check:
@@ -69,6 +69,12 @@ test-random: $(GEN)
 test-linalg: $(GEN)
 	MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) \
 	LINALG_PIPELINE="$(LINALG_PIPELINE)" test/linalg.sh
+
+# M4: an effectful program's stdout, stderr, files and exit code agree
+# with the reference handler's world.
+test-io: $(GEN)
+	MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) \
+	LINALG_PIPELINE="$(LINALG_PIPELINE)" test/io.sh
 
 # M3 benchmark: emitted matmul (loops / vectorized) against NumPy.
 bench: $(GEN)

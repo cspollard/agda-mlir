@@ -93,3 +93,73 @@ oracleOps = record
   ; e^  = lift₁ F.e^_
   ; -∞  = negInf
   }
+
+------------------------------------------------------------------------
+-- Comparisons, casts and printing, as the emitted code does them:
+-- integers are two's complement (i1 widens unsigned, as arith.extui),
+-- float→int truncates toward zero (fptosi), and f32 is computed at
+-- double precision (so casts between floats are the identity here).
+
+open import Data.Bool.Base using (Bool; true; false; not; _∧_)
+open import Data.Integer.Base as ℤ using (ℤ; +_; -[1+_])
+import Data.Integer.Show as ℤ
+open import Data.Maybe.Base using (Maybe; just; nothing)
+open import Data.String.Base using (String)
+open import Signature.Cmp using (CmpOps)
+
+private
+  signedℤ : ℕ → ℕ → ℤ
+  signedℤ b r = if r ℕ.<ᵇ 2 ^ (b ℕ.∸ 1) then + r else ℤ.- (+ (2 ^ b ℕ.∸ r))
+
+  -- z mod 2^b, as a carrier element.
+  modℤ : ℤ → ℕ → ℕ
+  modℤ (+ n)     m = n %′ m
+  modℤ -[1+ n ]  m = (m ℕ.∸ (ℕ.suc n %′ m)) %′ m
+
+  truncateℤ : Float → ℤ
+  truncateℤ x = fromMaybe (if x F.<ᵇ 0.0 then F.⌈ x ⌉ else F.⌊ x ⌋)
+    where
+      fromMaybe : Maybe ℤ → ℤ
+      fromMaybe (just z) = z
+      fromMaybe nothing  = + 0
+
+-- The integer an element stands for.
+toℤᶠ : ∀ s → Car s → ℤ
+toℤᶠ i1    b = if b then + 1 else + 0
+toℤᶠ i32   r = signedℤ 32 r
+toℤᶠ i64   r = signedℤ 64 r
+toℤᶠ index r = signedℤ 64 r
+toℤᶠ f32   x = truncateℤ x
+toℤᶠ f64   x = truncateℤ x
+
+fromℤᶠ : ∀ s → ℤ → Car s
+fromℤᶠ i1    z = modℤ z 2 ℕ.≡ᵇ 1
+fromℤᶠ i32   z = modℤ z (2 ^ 32)
+fromℤᶠ i64   z = modℤ z (2 ^ 64)
+fromℤᶠ index z = modℤ z (2 ^ 64)
+fromℤᶠ f32   z = F.fromℤ z
+fromℤᶠ f64   z = F.fromℤ z
+
+private
+  castᶠ : ∀ s t → Car s → Car t
+  castᶠ f32 f32 x = x
+  castᶠ f32 f64 x = x
+  castᶠ f64 f32 x = x
+  castᶠ f64 f64 x = x
+  castᶠ s   t   x = fromℤᶠ t (toℤᶠ s x)
+
+  ltᶠ : ∀ s → Car s → Car s → Bool
+  ltᶠ i1  a b = a ∧ not b          -- signed: true is -1
+  ltᶠ f32 x y = x F.<ᵇ y
+  ltᶠ f64 x y = x F.<ᵇ y
+  ltᶠ s   x y = not (toℤᶠ s y ℤ.≤ᵇ toℤᶠ s x)
+
+oracleCmp : CmpOps oracle
+oracleCmp = record { _<ᶜ_ = ltᶠ ; castᶜ = castᶠ ; isTrue = λ b → b }
+
+-- Values as the runtime prints them (rt_fprint_*): integers in
+-- decimal; floats as Agda shows them (compared up to precision).
+showᶠ : ∀ s → Car s → String
+showᶠ f32 x = F.show x
+showᶠ f64 x = F.show x
+showᶠ s   x = ℤ.show (toℤᶠ s x)

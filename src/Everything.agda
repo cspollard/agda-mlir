@@ -39,6 +39,7 @@ import Examples.MatMul
 import NN.Softmax
 import Testing.Linalg
 import Testing.Bench
+import Testing.IO
 import Linear.Shape.Flat
 import Linear.Sum
 import Linear.Lin
@@ -68,3 +69,8 @@ import Semantics.Lawful
 import NN.Softmax.Stable
 import Algebra.Ordered.Max
 import Linear.Prod.Fold
+import Semantics.IO
+import Signature.Cmp
+import Syntax.Prog
+import Semantics.Prog
+import Codegen.Prog

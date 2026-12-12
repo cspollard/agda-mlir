@@ -320,6 +320,25 @@ applied. Matmul is benchmarked against NumPy/BLAS.
 - **Exit:** a program loops, logs to stderr, writes a CSV, and sets its exit
   code. The emitted executable's file output matches the reference handler's
   world trace.
+- **Done (2026-12-12).** As built:
+  - Meta level (`Semantics.IO`): the I/O container (`put`, `openF`,
+    `diverge`) and stdlib's `Data.Container.FreeMonad`; trees compared by
+    `≋`, since there is no funext; monad laws up to `≋`; the world handler
+    `run` is a monad morphism, natural, and respects `≋`.
+  - Object level (`Syntax.Prog`): an inductive family `Prog H Γ B`
+    rather than stdlib's W-type indexed free monad. Its first-order part
+    is that free monad (continuations in context `Γ × Y`), but loops,
+    branches and file scopes are scoped operations with program bodies.
+    File handles are scoped (`withFile`, de Bruijn), so files are always
+    closed and never used afterwards. The exit code is `@main`'s result.
+  - `Semantics.Prog`: the interpretation into `IO` preserves the Freyd
+    structure (`pre`, `>=>`, `keep`, `>>=ᴾ`), so `>=>` is a category up
+    to semantic equality.
+  - The codegen handler (`Codegen.Prog`) prints MLIR text and is tested,
+    not proven: `make test-io` checks stdout, stderr, two files (one
+    appended) and the exit code against `exec`.
+- **Deferred to M5:** printing and reading tensors (CSV), and an early
+  `exit`.
 
 ### M5 — Neural-network inference  *(2 weeks)*
 - Layers as morphisms of `𝓕 Σ` (dense, activations, softmax, layernorm,
@@ -364,13 +383,16 @@ applied. Matmul is benchmarked against NumPy/BLAS.
 
 ## 4. Immediate next steps
 
-1. **M4: effects and control flow.** The I/O signature as an indexed
-   container and its free monad, handlers as monad morphisms (naturality
-   proven), `scf.for`/`scf.if`/`scf.while`. Needed by M5 (weight loading)
-   and M6 (training loops).
-2. Smaller items, interleaved: surface syntax for convolution and pooling;
+1. **M5: neural-network inference.** Tensor I/O first: print a tensor
+   as CSV, and read one from a file (a `Cmd` with a tensor response; in
+   the reference world, files are read back from `World.files`). Then
+   an MNIST MLP, then a CNN.
+2. Effects follow-ups: a surface syntax for `Prog` (contexts by name
+   rather than `π₂ ∘ π₁`), and an effectful block semantics to prove
+   the codegen handler correct.
+3. Smaller items, interleaved: surface syntax for convolution and pooling;
    the fusion follow-ups below.
-3. Matmul performance, if needed: a transform schedule per op kind
+4. Matmul performance, if needed: a transform schedule per op kind
    (the current one targets `@matmul` only), packing B into
    contiguous panels, and threads (`scf.forall`).
 
@@ -429,7 +451,7 @@ used); they are separate because an ordered field has no least element.
 
 ## 5. Status
 
-**2026-12-12: M0, M1 (skeleton) and M2 done; M3 done.** M3 has: Lin R and index maps as categories; einsum (sized, generic in the sizes) and named ops proven equal to their einsum forms; affine index maps, convolution and pooling with entry theorems; the linalg passes `fuse`, `mfuse` and CSE, each proven; lawful scalars (local agda-reals stand-ins) with stable softmax and max pooling proven. `make test-linalg`: 1088 output elements of 220 `linalg.generic` ops agree with the oracle. `make bench`: the vectorised matmul reaches 70–85% of single-threaded OpenBLAS at n ≥ 512 (§4). `make profile`: the whole project checks in about 14s, every module in under 1s. Pinned toolchain: Homebrew LLVM 23.1.7
+**2026-12-12: M0, M1 (skeleton), M2, M3 and M4 done.** M4: effectful programs (`Syntax.Prog`) with loops, branches and scoped files, their reference semantics proven to preserve the Freyd structure, and MLIR via `scf` and `rt_*` calls; `make test-io` matches the reference handler's world exactly. M3 has: Lin R and index maps as categories; einsum (sized, generic in the sizes) and named ops proven equal to their einsum forms; affine index maps, convolution and pooling with entry theorems; the linalg passes `fuse`, `mfuse` and CSE, each proven; lawful scalars (local agda-reals stand-ins) with stable softmax and max pooling proven. `make test-linalg`: 1088 output elements of 220 `linalg.generic` ops agree with the oracle. `make bench`: the vectorised matmul reaches 70–85% of single-threaded OpenBLAS at n ≥ 512 (§4). `make profile`: the whole project checks in about 17s, every module in under 1s. Pinned toolchain: Homebrew LLVM 23.1.7
 (MLIR) and Agda 2.7.0.1 with GHC 9.4.8. `make hello poly raw` prints `hello`, `10`, `10`. Everything except
 `Driver.Main` is `--without-K --safe`. `make check` type-checks it all.
 
@@ -447,7 +469,7 @@ can't import it.
 | `Syntax.Free.Subst Σ₁ Σ₂` | Substitution of generators by programs, `⟪_⟫ : Free Σ₁ → Free Σ₂`, as a strict cartesian functor. `rename` (e.g. `inj₁` into `Σ ⊕ Raw`), and `⟦⟧-subst` (semantics commutes with substitution, via uniqueness) |
 | `Syntax.Free.Universal Σ 𝒟 ⟦_⟧ᵀ` | `Interpret ⟦_⟧ᴳ` gives `⟦_⟧`, `⟦⟧-resp-≈`, the functor `⟦_⟧F`, `IsCartesianF`/`CartesianF`, and uniqueness `⟦⟧-unique` |
 | `Semantics.Reference R` | Target `Sets`, with one raw semiring `R s` per scalar type. Tensors are Naperian functors. Literals are read in binary (O(log n)) |
-| `Semantics.Float` | `oracle`: lawless Float for `f32`/`f64`, ℤ/2^b for `i32`/`i64`/`index` (the machine's wrap-around), and GF(2) for `i1`. Test oracle only |
+| `Semantics.Float` | `oracle`: lawless Float for `f32`/`f64`, ℤ/2^b for `i32`/`i64`/`index` (the machine's wrap-around), and GF(2) for `i1`. `oracleCmp` (two's-complement comparisons and casts) and `showᶠ`. Test oracle only |
 | `Signature.Arith` | `add`, `mul` and `const` at every scalar type (`addf`/`addi`, …), with reference semantics, MLIR printing, and codegen correctness at every family of raw semirings |
 | `Signature.Raw` | Raw MLIR generator with `{iN}`/`{oN}` placeholders (unchecked, no semantics) |
 | `Signature.Defined Σ` | Generators with a specification body over Σ. `call name body` prints as `func.call` (bodies are emitted via `calls`/`dedup`), and `raw mlir body` is raw MLIR whose spec is `body`. The meaning of both is `inline`, the substitution functor into `Free Σ` |
@@ -499,6 +521,12 @@ can't import it.
 | `Surface.Linalg` | (M3) Surface syntax for tensors: `map₁/₂/₃` with bodies as lambdas (`+ * - / exp max lit`), `sum[ g ]`, `max[ g ]`, `einsum₁/₂/₃ "spec"`; float evidence as `True (isFloat s)`, or `open Float s fl` in generic code |
 | `NN.Softmax` | (M3) Numerically stable softmax along the fibres of any index map `g`, in the surface syntax (4 generics: m and e shared). `softmaxPF` is the old point-free form (6 generics); `softmax≡softmaxPF` holds by refl in every model |
 | `Testing.Linalg` | (M3) 70 programs: contractions, pointwise maps (1–3 inputs, broadcasting), reductions, unfused/fused matmul at f32/f64/i32/i64, plus softmax (rows, columns, fused), max reduction and a sub/div/exp map at f32/f64. The oracle tags each line with its type: integers must be exact, floats within relative 1e-5 (f32) or 1e-12 (f64). `make test-linalg` |
+| `Semantics.IO` | (M4) Meta-level I/O: commands `put`/`openF`/`diverge` as a container, `IO X = IOC ⋆ X` (stdlib free monad), tree equality `≋` and the monad laws up to it; `World` and the handler `run` (monad morphism, natural, respects ≋) |
+| `Signature.Cmp` | (M4) `lt` (cmpi/cmpf) and `cast` (index_cast, ext/trunc, int↔float); lawless `CmpOps`, including `isTrue` to branch |
+| `Syntax.Prog Σ` | (M4) Effectful programs `Prog H Γ B` over 𝓕 Σ: `ret`, `call` (puts/print), `for`, `if`, `while`, `withFile` (scoped handles); `pre`, `>=>`, `keep`, `>>=ᴾ`, `⨾` |
+| `Semantics.Prog Σ R` | (M4) `⟦_⟧ᴾ` into `IO` (scalars shown by a given `show`, `while` on fuel), `exec` = `run` ∘ ⟦_⟧ᴾ; `pre-sem`, `seq-sem`, `keep-sem`, `bind-sem`, and the category laws of `>=>` up to ≈ᴾ |
+| `Codegen.Prog` | (M4) Codegen handler: `@main` with `scf.for`/`scf.if`/`scf.while`, `rt_*` calls, deduplicated string globals |
+| `Testing.IO` | (M4) A program that loops (nested, multi-value state, while), logs to stderr, writes two CSV files and returns an exit code; `expected` = the oracle world. `make test-io` |
 | `Examples.MatMul` | (M3) `refl` tests: matmul's affine maps and a concrete product over ℕ |
 | `Linear.Reindex R` | (M3) `Idx` (position maps), `f*` and `f_!` as functors `Pull : Idx^op → Lin` and `Push : Idx → Lin`, `f_! ≈ (f*)ᵀ`, and `f*` is a gather |
 

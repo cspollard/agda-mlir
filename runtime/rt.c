@@ -2,6 +2,7 @@
 // Declared in MLIR as `func.func private @rt_*`; handles are !llvm.ptr.
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 void rt_puts(const char *s) { fputs(s, stdout); }
 void rt_eputs(const char *s) { fputs(s, stderr); }
@@ -12,9 +13,18 @@ void rt_print_i64(int64_t x) { printf("%lld\n", (long long)x); }
 
 void *rt_stdout(void) { return stdout; }
 void *rt_stderr(void) { return stderr; }
-void *rt_open(const char *path, const char *mode) { return fopen(path, mode); }
+void *rt_open(const char *path, const char *mode) {
+  FILE *f = fopen(path, mode);
+  if (!f) { perror(path); exit(1); }
+  return f;
+}
 void rt_fputs(void *h, const char *s) { fputs(s, (FILE *)h); }
 int32_t rt_close(void *h) { return fclose((FILE *)h); }
+
+// Scalars without a newline (Codegen.Prog: print).
+void rt_fprint_i64(void *h, int64_t x) { fprintf((FILE *)h, "%lld", (long long)x); }
+void rt_fprint_f32(void *h, float x) { fprintf((FILE *)h, "%.9g", (double)x); }
+void rt_fprint_f64(void *h, double x) { fprintf((FILE *)h, "%.17g", x); }
 
 #include <time.h>
 // Monotonic wall-clock seconds (benchmarks).
