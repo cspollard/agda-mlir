@@ -35,7 +35,8 @@ open import Signature.Arith using (isFloat)
 open import Signature.Real using (RealOps)
 open import Signature.Linalg using (module Reference; distinct; maxᶜ)
 open import Semantics.Lawful using (LawfulReal)
-open import Algebra.Ordered.Field using (OrderedHeytingField; Exponential)
+open import Data.Real.Abstract.Field.Bundles using (OrderedHeytingField)
+open import Data.Real.Abstract.Exp.Bundles using (OrderedHeytingFieldWithExp)
 open import NN.Softmax using (softmaxPF; softmaxNaive)
 import Linear.Einsum.Base
 
@@ -47,9 +48,9 @@ module _ {c ℓ ℓ₂} (Rs : Scalar → Semiring c ℓ)
 
   module _ (s : Scalar) (L : LawfulReal Rs ops s ℓ₂) where
     open LawfulReal L
-    open OrderedHeytingField field′ hiding (_#_; _<_; -_)
-    open Exponential exponential using (exp-cong; exp-+; exp-pos)
-    open import Algebra.Ordered.Field.Properties field′
+    open OrderedHeytingField field′ hiding (_#_; _<_; -_; div)
+    open OrderedHeytingFieldWithExp withExp using (exp-cong; exp-+; exp-pos)
+    open import Algebra.Ordered.Lemmas field′
     open import Linear.Sum.Ordered field′ using (δ-view; δ-≡; ∑-pos)
     open import Linear.Sum (Rs s) using (∑-cong; ∑-*ʳ)
     open import Linear.Sum.Base rawSemiring using (δ)

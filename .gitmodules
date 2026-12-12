@@ -1,0 +1,3 @@
+[submodule "lib/agda-reals"]
+	path = lib/agda-reals
+	url = /Users/cspollard/Math/agda-reals

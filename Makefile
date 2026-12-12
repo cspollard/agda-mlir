@@ -8,15 +8,28 @@ MLIR_OPT       := $(LLVM_BIN)/mlir-opt
 MLIR_TRANSLATE := $(LLVM_BIN)/mlir-translate
 CLANG          := $(LLVM_BIN)/clang
 
+# Libraries: agda-reals is the submodule lib/agda-reals (pinned), found
+# through a project-local libraries file, not ~/.agda/libraries; the
+# stdlib and agda-categories entries are copied from there.
+LIBS := $(CURDIR)/build/libraries
+
 # Type-checking must fit in 4GB of heap; each module should check in
 # under a minute (see `make profile`).
-AGDA := agda +RTS -M4G -RTS
+AGDA := agda --library-file=$(LIBS) +RTS -M4G -RTS
 # The generated driver is capped too (baked into the executable).
 GHC_FLAGS := --ghc-flag=-with-rtsopts=-M4G
 
 BUILD := build
 GEN   := $(BUILD)/agda-mlir-gen
 SRCS  := $(shell find src -name '*.agda')
+
+$(LIBS): $(HOME)/.agda/libraries lib/agda-reals/agda-reals.agda-lib
+	@mkdir -p $(dir $@)
+	@grep -E '(standard-library|agda-categories)\.agda-lib' $(HOME)/.agda/libraries > $@
+	@echo $(CURDIR)/lib/agda-reals/agda-reals.agda-lib >> $@
+
+lib/agda-reals/agda-reals.agda-lib:
+	git submodule update --init lib/agda-reals
 
 # Lowering pipeline (M0/M1: scalars + func + llvm only).
 PIPELINE := --convert-arith-to-llvm --convert-func-to-llvm --reconcile-unrealized-casts
@@ -32,15 +45,15 @@ LINALG_PIPELINE := --linalg-fuse-elementwise-ops --one-shot-bufferize=bufferize-
 .PHONY: check profile gen hello poly raw test-random test-linalg test-io mnist bench clean
 .PRECIOUS: $(BUILD)/%.mlir $(BUILD)/%.ll
 
-check:
-	$(AGDA) src/Everything.agda
+check: $(LIBS)
+	$(AGDA) src/AgdaMLIR/Everything.agda
 
 # Per-module type-checking times, from scratch.
-profile:
+profile: $(LIBS)
 	rm -rf _build
-	$(AGDA) --profile=modules src/Everything.agda
+	$(AGDA) --profile=modules src/AgdaMLIR/Everything.agda
 
-$(GEN): $(SRCS)
+$(GEN): $(SRCS) $(LIBS)
 	@mkdir -p $(BUILD)
 	$(AGDA) --compile $(GHC_FLAGS) --compile-dir=$(BUILD)/MAlonzo src/Driver/Main.agda
 	mv $(BUILD)/MAlonzo/Main $(GEN)
