@@ -55,6 +55,8 @@ import AD.Body
 import AD.Full
 import AD.Reverse.Correct
 import AD.Body.Correct
+import AD.Full.Correct
+import Linear.Einsum.Adjoint
 import NN.Loss
 import Testing.Grad
 import NN.Train

@@ -499,11 +499,39 @@ a modulus) with sum/product/quotient/chain rules, so that `T f` can be
 proven to be the derivative of `⟦ f ⟧` on `Def f`. Ring identities use stdlib's
 ℕ-coefficient solver (the reflective solver cannot normalise
 coefficients in an abstract ring). Not covered: what makes `Tᴳ` "the"
-derivative (no limits in the abstract field: it is the spec), and the
-tensor rules (`AD.Full`: needs gather/scatter adjointness over fibres).
+derivative (no limits in the abstract field: it is the spec).
 
-Next (M6 follow-ups): correctness for tensors (`AD.Full`: the adjoint of
-a gather through an index map is the scatter-sum through it); tie `max`
+**Correctness of R for the full signature (2026-12-12).**
+`AD.Full.Correct` instantiates the same theorem for `Signature.Full`
+(`Σ = (Body ⊕ Cmp) ⊕ (Linalg ⊕ Iota)`), in every `LawfulReal` model
+(plus a `CmpOps`), with the reference semantics without the oracle's
+memoisation: for every `f` whose `R f` exists,
+`Def f x → ⟨ R f (x , b) , v ⟩ ≈ ⟨ b , T f x v ⟩`, the inner product on
+tensors of s₀ being the sum over positions of the products (zero at other
+scalar types). Every generator is proven: the body generators (reusing
+`AD.Body.Correct`, objects being scalar-only), `lt`, `cast`, `iota`,
+tensor zero and plus, and linalg `map`, `reduce` and `mapReduce` with both
+combiners, including max at ties and with non-distinct `g` (no side
+condition beyond `Def`). The key lemma is `Linear.Einsum.Adjoint`: for an
+index map g, `⟨ a , scatter g w ⟩ ≈ Σ_z a (g z) · w z` (and, in a
+commutative semiring, the same with the pairing the other way): gather
+and scatter are adjoint. The cotangent of input i is a scatter through
+fᵢ, so its pairing with a tangent vᵢ is `Σ_z (Rz z)ᵢ · vᵢ(fᵢ z)`; summing
+over inputs gives `Σ_z ⟨ Rb(args z, c z) , args of v at z ⟩`, which the
+body's own theorem (pointwise, `Defᴳ` = the body's `Def` at every
+iteration point) turns into `Σ_z c z · T b (args z) (…)`, and a second
+use of adjointness (or none, for `map`) turns that into `⟨ ȳ , T y ⟩`.
+The forward derivatives `Tᴳ` (the spec): `map` is the body's `T` pointwise;
+sum reductions the same reduction of the tangent; max reductions the
+reduction of `[b(args z) ≥ y(g z)] · (tangent)`, y the recomputed maximum
+(the choice at ties that the rule makes: every maximiser). Restriction:
+a cast between two different float types has no tangent in a model with one
+inner product (at s₀), so `Def (cast s t)` between floats requires
+`s ≢ s₀` and `t ≢ s₀`; casts between non-float types are constant (T = 0)
+and unrestricted. (The rule is the transpose of the cast; only the model
+cannot say so.) Checks in under 5 s, 1.3 GB.
+
+Next (M6 follow-ups): tie `max`
 and `ge` to the order (away from ties, derivatives as expected); a lemma
 discharging `Def` for the softmax/cross-entropy bodies (denominators
 are sums of exponentials, so positive); the
@@ -720,6 +748,8 @@ can't import it.
 | `AD.Full` | (M6) reverse derivatives of `Signature.Full`: linalg cotangents as sum-`mapReduce`s through index maps, max via indicators, casts, comparisons |
 | `AD.Reverse.Correct` | (M6) forward derivative `T`, domains `Def`, inner products on objects; theorem: on its domain, `R f` is the transpose of `T f`, given per-generator obligations |
 | `AD.Body.Correct` | (M6) those obligations for scalar bodies in every `LawfulReal` model (div: `y # 0`, log: `0 < x`) |
+| `AD.Full.Correct` | (M6) the same for `Signature.Full`: tensor zero/plus, `lt`, `cast` (floats ≠ s₀), `iota`, linalg `map`/`reduce`/`mapReduce` with sum and max; domains = the body's at each iteration point |
+| `Linear.Einsum.Adjoint` | (M6) gather and scatter are adjoint: `⟨ a , scatter g w ⟩ ≈ Σ_z a (g z) · w z` |
 | `Testing.Grad` | (M6) gradients vs central finite differences in the f64 oracle, and the emitted gradient programs vs the oracle (`make test-grad`) |
 | `NN.Loss` | (M6) batch-mean softmax cross-entropy with a stable log-sum-exp |
 | `NN.Train` | (M6) `sgd` update on every float leaf; `step`: one SGD step from a loss via `AD.Full` |
