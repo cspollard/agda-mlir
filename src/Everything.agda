@@ -42,7 +42,10 @@ import Testing.Bench
 import Testing.IO
 import Testing.TensorIO
 import NN.MLP
+import Testing.Oracle
 import Testing.MLP
+import NN.CNN
+import Testing.CNN
 import Linear.Shape.Flat
 import Linear.Sum
 import Linear.Lin

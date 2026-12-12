@@ -77,8 +77,8 @@ test-io: $(GEN)
 	LINALG_PIPELINE="$(LINALG_PIPELINE)" test/io.sh
 
 # M5: MNIST inference.  Downloads MNIST into build/mnist/raw if absent,
-# trains an MLP in NumPy, runs the generated program on the 10000 test
-# images, and compares its logits with NumPy's.
+# trains an MLP and a CNN in NumPy, runs the generated programs on the
+# 10000 test images, and compares their logits with NumPy's.
 mnist: $(GEN)
 	MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) \
 	LINALG_PIPELINE="$(LINALG_PIPELINE)" test/mnist.sh

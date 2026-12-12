@@ -1,13 +1,13 @@
 #!/bin/sh
 # M4/M5 tests: effectful programs (Testing.IO: control flow and files;
-# Testing.TensorIO: tensor CSV output and input; Testing.MLP: an MLP
+# Testing.TensorIO: tensor CSV output and input; Testing.MLP and Testing.CNN: networks
 # whose inputs and weights, written by test/mlp_data.py, are read at
 # run time and given to the reference handler as its initial world) emitted with scf
 # control flow and rt_* I/O calls must produce the world the reference
 # handler predicts: the same stdout, stderr, file contents and exit
 # code.  Each program writes its files under build/<name>/.
 set -eu
-for P in io tio mlp; do
+for P in io tio mlp cnn; do
   B=build/$P
   rm -rf $B; mkdir -p $B
   # Programs that read existing files get them first.

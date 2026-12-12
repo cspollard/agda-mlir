@@ -38,8 +38,7 @@ open import NN.MLP using (mlp₂)
 open import NN.Softmax using (softmaxPF)
 import Syntax.Free Linalg as FL
 
-Σ : Sig
-Σ = (Body ⊕ Cmp) ⊕ Linalg
+open import Testing.Oracle using (Σ; ⟦_⟧ᴳ)
 
 open import Syntax.Free Σ hiding (Δ)
 open import Syntax.Prog Σ
@@ -106,20 +105,10 @@ open import Codegen.Prog ((printBody ⊕ᴱ printCmp) ⊕ᴱ printLinalg) using 
 mlir : Net → String
 mlir net = emitProgram (program net)
 
-open import Semantics.Float using (oracle; oracleOps; oracleCmp; showᶠ; parseᶠ)
-open import Semantics.Reference oracle using (RefCC; ⟦_⟧ᵀ)
+open import Semantics.Float using (oracle; showᶠ; parseᶠ)
 open import Semantics.Prog Σ oracle using (module Semantics)
 open import Semantics.IO using (world)
-open import Syntax.Free.Universal Σ RefCC ⟦_⟧ᵀ using (Gens)
 open import Testing.IO using (outcome)
-module BodyR = Signature.Real.Reference oracle oracleOps
-module CmpR  = Cmp.Reference oracle oracleCmp
-module LinR  = Signature.Linalg.Reference oracle oracleOps
-
-⟦_⟧ᴳ : Gens
-⟦ inj₁ (inj₁ g) ⟧ᴳ = BodyR.⟦ g ⟧ᴳ
-⟦ inj₁ (inj₂ g) ⟧ᴳ = CmpR.⟦ g ⟧ᴳ
-⟦ inj₂ g        ⟧ᴳ = LinR.⟦ g ⟧ᴳ
 
 open Semantics ⟦_⟧ᴳ (λ x → x) showᶠ parseᶠ 10000 using (execIn)
 

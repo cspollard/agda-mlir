@@ -45,7 +45,6 @@ open import Linear.Shape.Flat using (toFin)
 open import Data.Unit.Base using (tt)
 open import Data.Vec.Base using (Vec; []; _∷_; lookup)
 import Data.Vec.Base
-open import Function.Base using (case_of_)
 open import Level using (lift)
 open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl)
 
@@ -132,13 +131,18 @@ module Semantics (⟦_⟧ᴳ : Gens) (isTrue : Car i1 → Bool)
   target ρ stderr   = M.stderr
   target ρ (file j) = M.file (lookup ρ j)
 
+  -- A tensor from its row-major entries, parsed once.  (A named
+  -- function, partially applied, so the compiled closure shares the
+  -- table; case_of_ is inlined and would not.)
+  fromTable : ∀ S {s} → Vec (Car s) (size ⌜ S ⌝) → ⟦ ‵ tensor S s ⟧ₒ
+  fromTable S vs p = lookup vs (toFin ⌜ S ⌝ p)
+
   ⟦_⟧ᶜ : Cmd H X Y → Vec String H → ⟦ X ⟧ₒ → IO ⟦ Y ⟧ₒ
   ⟦ puts o s  ⟧ᶜ ρ _ = impure (put (target ρ o) s , λ _ → pure (lift tt))
   ⟦ print o s ⟧ᶜ ρ v = impure (put (target ρ o) (show s v) , λ _ → pure (lift tt))
   ⟦ printT o S s ⟧ᶜ ρ t = impure (put (target ρ o) (csv S (λ p → show s (t p))) , λ _ → pure (lift tt))
   ⟦ readT j S s ⟧ᶜ ρ _ =
-    impure (get (lookup ρ j) (size ⌜ S ⌝) , λ ts →
-      case Data.Vec.Base.map (parse s) ts of λ vs → pure (λ p → lookup vs (toFin ⌜ S ⌝ p)))
+    impure (get (lookup ρ j) (size ⌜ S ⌝) , λ ts → pure (fromTable S (Data.Vec.Base.map (parse s) ts)))
 
   -- Each step is a leading computation (named below), then the
   -- continuation in the extended context.
