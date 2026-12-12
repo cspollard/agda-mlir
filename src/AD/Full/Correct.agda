@@ -28,7 +28,8 @@
 --
 -- The theorem (correct): for every f : A ⇒ B of Signature.Full with a
 -- reverse derivative R f,
---     Def f x → ⟨ R f (x , b) , v ⟩ ≈ ⟨ b , T f x v ⟩.
+--     Def f x → ⟨ R f (x , b) , v ⟩ ≈ ⟨ b , T f x v ⟩,
+-- and the same for Rᵒ (symbolic zeros, used by grad): correctᵒ.
 -- Every generator is covered: linalg map, reduce and mapReduce with sum
 -- and max combiners (no restriction on ties or on distinctness), via
 --   * the adjointness of gather and scatter (Linear.Einsum.Adjoint),
@@ -99,7 +100,7 @@ open import Syntax.Free.Universal Σ RefCC ⟦_⟧ᵀ using (Gens; ⟦_⟧ₒ; m
 import Linear.Einsum.Base
 
 import AD.Body.Correct Rs ops s₀ law as BC
-open import AD.Full using (zeroᵗ; plusᵗ; Rᴳ; embed; L; check; toⁱ; mulᴮ; zeroᴮ; _++ᵐ_; catIns; splitArgs; module Cot)
+open import AD.Full using (zeroᵗ; plusᵗ; Rᴳ; Zᴳ; embed; L; check; toⁱ; mulᴮ; zeroᴮ; _++ᵐ_; catIns; splitArgs; module Cot)
 import AD.Full as AF
 import AD.Body as RB
 
@@ -200,7 +201,7 @@ Defᴳ (inj₂ (inj₁ (map s fs b)))            xs = ∀ z → BC.Def b (gather
 Defᴳ (inj₂ (inj₁ (mapReduce s c fs g b)))  xs = ∀ z → BC.Def b (gatherAll fs xs z)
 Defᴳ _                                     _ = ⊤
 
-import AD.Reverse.Correct zeroᵗ plusᵗ Rᴳ (Rs s₀) ⟦_⟧ᵀ as RC
+import AD.Reverse.Correct zeroᵗ plusᵗ Rᴳ Zᴳ (Rs s₀) ⟦_⟧ᵀ as RC
 module M = RC.Model ⟦_⟧ᴳ dotᵗ Tᴳ Defᴳ
 
 ------------------------------------------------------------------------
@@ -675,8 +676,8 @@ mapE s (no n) {Z} {Ss} fs b Rb bh =
 mapAll : ∀ s {Z Ss} (fs : Maps Z Ss) (b : Args Ss s A.⇒ S s) →
          AllM (Qσ (inj₂ (inj₁ (map s fs b)))) (AF.Rᴸ (map s fs b))
 mapAll s {Z} {Ss} fs b =
-  bindM (AllM (Qσ (inj₂ (inj₁ (map s fs b))))) tt (RB.R b)
-        (fromOKB b (RB.R b) (BC.correct b)) _ (λ Rb ok →
+  bindM (AllM (Qσ (inj₂ (inj₁ (map s fs b))))) tt (RB.Rᵒ b)
+        (fromOKB b (RB.Rᵒ b) (BC.correctᵒ b)) _ (λ Rb ok →
     monoM (λ r h x ȳ v d → trans (reflexive (bridgeI s Ss _ v)) (h (x , ȳ) v d))
           (Cot.cots fs (idᵃ Z ∷ []) ⟨ π₂ , ! ⟩ π₁ (A.π₁ A.∘ A.π₁) Rb)
           (mapE s (s ≟ˢ s₀) fs b Rb (bhE s b Rb ok)))
@@ -701,8 +702,8 @@ msumAll : ∀ s {Z Ss W} (fs : Maps Z Ss) (g : Z ⇒ⁱ W) (b : Args Ss s A.⇒ 
           AllM (Qσ (inj₂ (inj₁ (mapReduce s sumᶜ fs g b {v}))))
                (AF.Rᴸ (mapReduce s sumᶜ fs g b {v}))
 msumAll s {Z} {Ss} fs g b {v} =
-  bindM (AllM (Qσ (inj₂ (inj₁ (mapReduce s sumᶜ fs g b {v}))))) tt (RB.R b)
-        (fromOKB b (RB.R b) (BC.correct b)) _ (λ Rb ok →
+  bindM (AllM (Qσ (inj₂ (inj₁ (mapReduce s sumᶜ fs g b {v}))))) tt (RB.Rᵒ b)
+        (fromOKB b (RB.Rᵒ b) (BC.correctᵒ b)) _ (λ Rb ok →
     monoM (λ r h x ȳ vt d → trans (reflexive (bridgeI s Ss _ vt)) (h (x , ȳ) vt d))
           (Cot.cots fs (fromⁱ g ∷ []) ⟨ π₂ , ! ⟩ π₁ (A.π₁ A.∘ A.π₁) Rb)
           (msumE s (s ≟ˢ s₀) fs g b Rb (bhE s b Rb ok)))
@@ -739,8 +740,8 @@ mmaxAll : ∀ s {Z Ss W} (fs : Maps Z Ss) (g : Z ⇒ⁱ W) (b : Args Ss s A.⇒ 
           AllM (Qσ (inj₂ (inj₁ (mapReduce s maxᶜ fs g b {v}))))
                (AF.Rᴸ (mapReduce s maxᶜ fs g b {v}))
 mmaxAll s {Z} {Ss} fs g b {v} =
-  bindM (AllM (Qσ (inj₂ (inj₁ (mapReduce s maxᶜ fs g b {v}))))) tt (RB.R b)
-        (fromOKB b (RB.R b) (BC.correct b)) _ (λ Rb ok →
+  bindM (AllM (Qσ (inj₂ (inj₁ (mapReduce s maxᶜ fs g b {v}))))) tt (RB.Rᵒ b)
+        (fromOKB b (RB.Rᵒ b) (BC.correctᵒ b)) _ (λ Rb ok →
   bindM {Q = λ _ → ⊤ {ℓ₂}} (AllM (Qσ (inj₂ (inj₁ (mapReduce s maxᶜ fs g b {v}))))) tt
         (check (isFloat s)) (allCheck (isFloat s)) _ (λ fl _ →
     monoM (λ r h x ȳ vt d → trans (reflexive (bridgeI s Ss _ vt)) (h (x , ȳ) vt d))
@@ -768,5 +769,21 @@ genOK σ@(inj₁ (inj₂ (cast s t {p})))   = fromAll σ (Rᴳ σ) (castAll s t 
 genOK σ@(inj₂ (inj₁ σ′))               = fromAll σ (Rᴳ σ) (linAll σ′)
 genOK σ@(inj₂ (inj₂ (iota s n)))       = fromAll σ (Rᴳ σ) (iotaAll s n)
 
-open M.Proof zeroOK plusOK genOK public using (correct; correct-just)
+-- Generators flagged by Zᴳ have null derivatives.
+zgOK : ∀ {A B} (σ : Σ A B) → M.ZT (Zᴳ σ) σ
+zgOK (inj₁ (inj₁ (inj₁ (add s))))     = tt
+zgOK (inj₁ (inj₁ (inj₁ (mul s))))     = tt
+zgOK (inj₁ (inj₁ (inj₁ (const s n)))) = λ _ _ b → dotS-zeroʳ s (s ≟ˢ s₀) b
+zgOK (inj₁ (inj₁ (inj₂ (sub s))))     = tt
+zgOK (inj₁ (inj₁ (inj₂ (div s))))     = tt
+zgOK (inj₁ (inj₁ (inj₂ (max s))))     = tt
+zgOK (inj₁ (inj₁ (inj₂ (ge s))))      = λ _ _ b → dotS-zeroʳ s (s ≟ˢ s₀) b
+zgOK (inj₁ (inj₁ (inj₂ (exp s))))     = tt
+zgOK (inj₁ (inj₁ (inj₂ (log s))))     = tt
+zgOK (inj₁ (inj₂ (lt s)))             = λ _ _ b → dotS-zeroʳ i1 (i1 ≟ˢ s₀) b
+zgOK (inj₁ (inj₂ (cast s t)))         = tt
+zgOK (inj₂ (inj₁ σ))                  = tt
+zgOK (inj₂ (inj₂ (iota s n)))         = λ _ _ b → dotTE-zeroʳ s _ (s ≟ˢ s₀) b
+
+open M.Proof zeroOK plusOK genOK zgOK public using (correct; correct-just; correctᵒ)
 open M public using (T; Def; dot; OK)
