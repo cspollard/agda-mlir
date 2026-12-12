@@ -29,7 +29,7 @@ open import Signature.Arith as Arith using (Arith; S; isFloat; printArith)
 
 data Real : Sig where
   sub div max ge : (s : Scalar) → .{True (isFloat s)} → Real (S s × S s) (S s)
-  exp         : (s : Scalar) → .{True (isFloat s)} → Real (S s) (S s)
+  exp log     : (s : Scalar) → .{True (isFloat s)} → Real (S s) (S s)
 
 -- Scalar bodies.
 Body : Sig
@@ -46,6 +46,7 @@ record RealOps {c ℓ} (R : Scalar → RawSemiring c ℓ) : Set c where
     _−_ _÷_ _⊔_ : ∀ s → Car s → Car s → Car s
     _≥ᶜ_        : ∀ s → Car s → Car s → Car s   -- 1 or 0
     e^          : ∀ s → Car s → Car s
+    ln          : ∀ s → Car s → Car s   -- natural log (unconstrained at ≤ 0)
     -∞          : ∀ s → Car s          -- the unit of max
 
 module Reference {c ℓ} (R : Scalar → RawSemiring c ℓ) (ops : RealOps R) where
@@ -62,6 +63,7 @@ module Reference {c ℓ} (R : Scalar → RawSemiring c ℓ) (ops : RealOps R) wh
   ⟦ inj₂ (max s)  ⟧ᴳ (x , y) = _⊔_ s x y
   ⟦ inj₂ (ge s)   ⟧ᴳ (x , y) = _≥ᶜ_ s x y
   ⟦ inj₂ (exp s)  ⟧ᴳ x       = e^ s x
+  ⟦ inj₂ (log s)  ⟧ᴳ x       = ln s x
 
   open Interpret ⟦_⟧ᴳ public
 
@@ -83,6 +85,7 @@ printReal (ge s)  (‵ x , ‵ y) (‵ r) =
   (r ++ "_c = arith.cmpf uge, " ++ x ++ ", " ++ y ++ " : " ++ showScalar s)
   ∷ (r ++ " = arith.uitofp " ++ r ++ "_c : i1 to " ++ showScalar s) ∷ []
 printReal (exp s) (‵ x)       (‵ r) = (r ++ " = math.exp " ++ x ++ " : " ++ showScalar s) ∷ []
+printReal (log s) (‵ x)       (‵ r) = (r ++ " = math.log " ++ x ++ " : " ++ showScalar s) ∷ []
 
 printBody : PrintGen Body
 printBody = printArith ⊕ᴱ printReal

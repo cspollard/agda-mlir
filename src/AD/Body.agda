@@ -9,6 +9,7 @@
 --   sub  (b, −b)           div  (b/y, −(b·(x/y))/y)
 --   max  (b·[x≥y], b − b·[x≥y])   (ties: the gradient goes to x)
 --   exp  b · exp x         ge   (0, 0)            (an indicator)
+--   log  b / x
 ------------------------------------------------------------------------
 
 module AD.Body where
@@ -18,7 +19,7 @@ open import Data.Sum.Base using (inj₁; inj₂)
 
 open import Syntax.Ty
 open import Signature.Arith using (S; add; mul; const)
-open import Signature.Real using (Body; sub; div; max; ge; exp)
+open import Signature.Real using (Body; sub; div; max; ge; exp; log)
 open import Syntax.Free Body hiding (Δ)
 
 private
@@ -55,5 +56,6 @@ Rᴳ (inj₂ (max s {fl})) = just ⟨ bg , gen (inj₂ (sub s {fl})) ∘ ⟨ b ,
   where bg = mulᴮ s b (gen (inj₂ (ge s {fl})) ∘ ⟨ x , y ⟩)
 Rᴳ (inj₂ (ge s))      = just ⟨ zeroᴮ s , zeroᴮ s ⟩
 Rᴳ (inj₂ (exp s {fl})) = just (mulᴮ s π₂ (gen (inj₂ (exp s {fl})) ∘ π₁))
+Rᴳ (inj₂ (log s {fl})) = just (gen (inj₂ (div s {fl})) ∘ ⟨ π₂ , π₁ ⟩)
 
 open import AD.Reverse zeroᵗ plusᵗ Rᴳ public

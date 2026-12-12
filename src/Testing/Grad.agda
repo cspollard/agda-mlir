@@ -40,6 +40,7 @@ open import Signature.Linalg
 import Signature.Linalg.Named as N
 open import NN.MLP using (mlp₂; Params₂; Batch)
 open import NN.Softmax using (softmax)
+open import NN.Loss using (crossEntropy)
 open import Signature.Full using (Σ)
 open import Testing.Oracle using (⟦_⟧ᴳ)
 open import Semantics.Float using (oracle)
@@ -112,6 +113,8 @@ cases =
              ∘ ⟨ Lᴸ (softmax f64 tt (π₁ⁱ {ι 3} {ι 4}) tt) , ⟨ id , ! ⟩ ⟩)
   ∷ case "two-layer MLP, squared outputs" (Batch 3 4 f64 × Params₂ f64 tt 4 5 2)
       (total ∘ sq ∘ Lᴸ (mlp₂ f64 tt 3 4 5 2))
+  ∷ case "softmax cross-entropy of a two-layer MLP" (Batch 3 4 f64 × (Batch 3 2 f64 × Params₂ f64 tt 4 5 2))
+      (Lᴸ (crossEntropy f64 tt 3 2) ∘ ⟨ Lᴸ (mlp₂ f64 tt 3 4 5 2) ∘ ⟨ π₁ , π₂ ∘ π₂ ⟩ , π₁ ∘ π₂ ⟩)
   ∷ []
 
 ------------------------------------------------------------------------

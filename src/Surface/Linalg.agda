@@ -69,6 +69,9 @@ module Float (s : Scalar) .(fl : True (isFloat s)) where
   exp : B.Tm Γ (S s) → B.Tm Γ (S s)
   exp x = B.op (inj₂ (Re.exp s {fl})) x
 
+  log : B.Tm Γ (S s) → B.Tm Γ (S s)
+  log x = B.op (inj₂ (Re.log s {fl})) x
+
 _-_ _/_ max : .{fl : True (isFloat s)} → B.Tm Γ (S s) → B.Tm Γ (S s) → B.Tm Γ (S s)
 _-_ {fl = fl} = Float._-_ _ fl
 _/_ {fl = fl} = Float._/_ _ fl
@@ -76,6 +79,9 @@ max {fl = fl} = Float.max _ fl
 
 exp : .{fl : True (isFloat s)} → B.Tm Γ (S s) → B.Tm Γ (S s)
 exp {fl = fl} = Float.exp _ fl
+
+log : .{fl : True (isFloat s)} → B.Tm Γ (S s) → B.Tm Γ (S s)
+log {fl = fl} = Float.log _ fl
 
 lit : ∀ {s} → ℕ → B.Tm Γ (S s)
 lit {s = s} n = B.op (inj₁ (Ar.const s n)) B.⟨⟩
