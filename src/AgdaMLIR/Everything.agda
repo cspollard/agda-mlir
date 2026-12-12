@@ -53,6 +53,8 @@ import Signature.Full
 import AD.Reverse
 import AD.Body
 import AD.Full
+import AD.Reverse.Correct
+import AD.Body.Correct
 import NN.Loss
 import Testing.Grad
 import NN.Train
