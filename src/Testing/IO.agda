@@ -154,7 +154,7 @@ mlir = program main
 ------------------------------------------------------------------------
 -- The reference world
 
-open import Semantics.Float using (oracle; oracleOps; oracleCmp; showᶠ)
+open import Semantics.Float using (oracle; oracleOps; oracleCmp; showᶠ; parseᶠ)
 open import Semantics.Reference oracle using (Car; RefCC; ⟦_⟧ᵀ)
 open import Semantics.Prog Σ oracle using (module Semantics)
 open import Semantics.IO using (Result; done; stuck; World; world)
@@ -166,18 +166,18 @@ open import Syntax.Free.Universal Σ RefCC ⟦_⟧ᵀ using (Gens)
 ⟦ inj₁ b ⟧ᴳ = BodyR.⟦ b ⟧ᴳ
 ⟦ inj₂ c ⟧ᴳ = CmpR.⟦ c ⟧ᴳ
 
-open Semantics ⟦_⟧ᴳ (λ b → b) showᶠ 10000 using (exec)
+open Semantics ⟦_⟧ᴳ (λ b → b) showᶠ parseᶠ 10000 using (exec)
 
-private
-  render : World → String → String
-  render (world o e fs) code =
-    concat ( "== stdout\n" ∷ o ∷ "== stderr\n" ∷ e
-           ∷ List.map (λ (p , c) → "== file " ++ p ++ "\n" ++ c) fs
-           List.++ "== exit " ∷ code ∷ "\n" ∷ [])
+-- The expected-world format (also used by Testing.TensorIO).
+render : World → String → String
+render (world o e fs _) code =
+  concat ( "== stdout\n" ∷ o ∷ "== stderr\n" ∷ e
+         ∷ List.map (λ (p , c) → "== file " ++ p ++ "\n" ++ c) fs
+         List.++ "== exit " ∷ code ∷ "\n" ∷ [])
 
-  outcome : Result (Car i32) → String
-  outcome (done w c) = render w (showᶠ i32 c)
-  outcome (stuck w)  = render w "stuck"
+outcome : Result (Car i32) → String
+outcome (done w c) = render w (showᶠ i32 c)
+outcome (stuck w)  = render w "stuck"
 
 expected : String
 expected = outcome (exec main)

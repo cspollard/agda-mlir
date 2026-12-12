@@ -38,7 +38,8 @@ open import Data.String.Base using (String)
 
 open import Syntax.Ty
 open import Syntax.Free Σ hiding (Δ)
-open import Semantics.IO public using (Mode; write; append)
+open import Semantics.IO public using (Mode; write; append; read)
+open import Linear.Prod using (Prod)
 
 private
   variable
@@ -51,9 +52,16 @@ data Out (H : ℕ) : Set where
   file          : Fin H → Out H
 
 -- I/O commands, with typed arguments X and results Y.
+--
+-- Tensors are CSV in row-major order: one row per index of all but
+-- the last dimension (a rank-0 tensor is one value on a line).
+-- Reading takes the next size-of-S values of an open file, separated
+-- by commas or whitespace.
 data Cmd (H : ℕ) : Obj → Obj → Set where
-  puts  : Out H → String → Cmd H 𝟙 𝟙                  -- a string
-  print : Out H → (s : Scalar) → Cmd H (‵ scalar s) 𝟙   -- a scalar, in decimal
+  puts   : Out H → String → Cmd H 𝟙 𝟙                              -- a string
+  print  : Out H → (s : Scalar) → Cmd H (‵ scalar s) 𝟙               -- a scalar, in decimal
+  printT : Out H → (S : Prod) (s : Scalar) → Cmd H (‵ tensor S s) 𝟙  -- a tensor, as CSV
+  readT  : Fin H → (S : Prod) (s : Scalar) → Cmd H 𝟙 (‵ tensor S s)  -- a tensor, from a file
 
 Index Bit : Obj
 Index = ‵ scalar index
@@ -99,7 +107,7 @@ keep g (while i c b k)    = while i c b (keep (g ∘ π₁) k)
 keep g (withFile p m b k) = withFile p m b (keep (g ∘ π₁) k)
 
 -- Monadic bind: run p, then k with the context and p's result.
-infixl 1 _>>=ᴾ_
+infixr 1 _>>=ᴾ_
 _>>=ᴾ_ : Prog H Γ Y → Prog H (Γ × Y) B → Prog H Γ B
 p >>=ᴾ k = keep id p >=> k
 
@@ -116,6 +124,12 @@ putsᴾ o s = call (puts o s) ! (ret π₂)
 
 printᴾ : Out H → (s : Scalar) → Γ ⇒ ‵ scalar s → Prog H Γ 𝟙
 printᴾ o s f = call (print o s) f (ret π₂)
+
+printTᴾ : Out H → ∀ S s → Γ ⇒ ‵ tensor S s → Prog H Γ 𝟙
+printTᴾ o S s f = call (printT o S s) f (ret π₂)
+
+readTᴾ : Fin H → ∀ S s → Prog H Γ (‵ tensor S s)
+readTᴾ j S s = call (readT j S s) ! (ret π₂)
 
 skip : Prog H Γ 𝟙
 skip = ret !

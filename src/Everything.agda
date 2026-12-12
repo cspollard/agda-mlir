@@ -40,6 +40,7 @@ import NN.Softmax
 import Testing.Linalg
 import Testing.Bench
 import Testing.IO
+import Testing.TensorIO
 import Linear.Shape.Flat
 import Linear.Sum
 import Linear.Lin

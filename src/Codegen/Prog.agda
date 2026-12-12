@@ -24,13 +24,14 @@ open import Data.Bool.Base using (Bool; true; false; if_then_else_; _∧_; not)
 open import Data.Char.Base as Char using (Char)
 open import Data.List.Base as List using (List; []; _∷_; _++_)
 open import Data.Maybe.Base using (Maybe; just; nothing)
-open import Data.Nat.Base using (ℕ; zero; suc; _+_; _<ᵇ_; _≡ᵇ_)
+open import Data.Nat.Base using (ℕ; zero; suc; _+_; _∸_; _<ᵇ_; _≡ᵇ_)
 open import Data.Nat.Show using (show)
 open import Data.Product.Base using (_,_) renaming (_×_ to _∧′_)
 open import Data.String.Base as String using (String; unlines) renaming (_++_ to _⊕_)
 open import Data.String.Properties using (_==_)
 open import Data.Unit.Base using (⊤; tt)
 open import Data.Vec.Base using (Vec; []; _∷_; lookup)
+open import Linear.Prod using (dimsᴾ)
 open import Function.Base using (case_of_)
 
 open import Syntax.Ty hiding (lookup)
@@ -176,12 +177,104 @@ private
       widen index = "arith.index_cast"
       widen _     = "arith.extsi"
 
+private
+  bounds : String → ℕ → List String
+  bounds k n =
+    ("%lb" ⊕ k ⊕ " = arith.constant 0 : index")
+    ∷ ("%ub" ⊕ k ⊕ " = arith.constant " ⊕ show n ⊕ " : index")
+    ∷ ("%st" ⊕ k ⊕ " = arith.constant 1 : index") ∷ []
+
+  header : String → String
+  header k = "scf.for %t" ⊕ k ⊕ " = %lb" ⊕ k ⊕ " to %ub" ⊕ k ⊕ " step %st" ⊕ k
+
+  -- Nested loops over the given extents, outermost first; the body
+  -- gets the induction variables.
+  forEach : List ℕ → (List String → G ⊤) → G ⊤
+  forEach ns body = go ns []
+    where
+      go : List ℕ → List String → G ⊤
+      go []       ivs = body (List.reverse ivs)
+      go (n ∷ ns) ivs =
+        fresh >>= λ k → capture (go ns (("%t" ⊕ k) ∷ ivs)) >>= λ (ls , _) →
+        out (bounds k n ++ (header k ⊕ " {") ∷ indent (ls ++ "scf.yield" ∷ []) ++ "}" ∷ [])
+
+  -- The same, carrying a value of type ty (initially init); the body
+  -- gets the induction variables and the carried value, and returns
+  -- the next one.
+  foldEach : List ℕ → String → String → (List String → String → G String) → G String
+  foldEach ns ty init body = go ns [] init
+    where
+      go : List ℕ → List String → String → G String
+      go []       ivs acc = body (List.reverse ivs) acc
+      go (n ∷ ns) ivs acc =
+        fresh >>= λ k → capture (go ns (("%t" ⊕ k) ∷ ivs) ("%a" ⊕ k)) >>= λ (ls , r) →
+        out (bounds k n
+             ++ ("%r" ⊕ k ⊕ " = " ⊕ header k ⊕ " iter_args(%a" ⊕ k ⊕ " = " ⊕ acc ⊕ ") -> (" ⊕ ty ⊕ ") {")
+             ∷ indent (ls ++ ("scf.yield " ⊕ r ⊕ " : " ⊕ ty) ∷ []) ++ "}" ∷ []) >>
+        return ("%r" ⊕ k)
+
+  lastOf : List String → Maybe String
+  lastOf []       = nothing
+  lastOf (x ∷ []) = just x
+  lastOf (_ ∷ xs) = lastOf xs
+
+  lastDim : List ℕ → ℕ
+  lastDim []       = 1
+  lastDim (n ∷ []) = n
+  lastDim (_ ∷ ns) = lastDim ns
+
+  -- After a tensor element: "," or, at the end of a row, a newline.
+  separator : String → List ℕ → List String → G ⊤
+  separator h ns ivs = sep (lastOf ivs)
+    where
+      sep : Maybe String → G ⊤
+      sep nothing  = strPtr "\n" >>= λ nl →
+        line ("func.call @rt_fputs(" ⊕ h ⊕ ", " ⊕ nl ⊕ ") : (!llvm.ptr, !llvm.ptr) -> ()")
+      sep (just i) =
+        strPtr "\n" >>= λ nl → strPtr "," >>= λ cm → fresh >>= λ k →
+        out ( ("%c" ⊕ k ⊕ " = arith.constant " ⊕ show (lastDim ns ∸ 1) ⊕ " : index")
+            ∷ ("%q" ⊕ k ⊕ " = arith.cmpi eq, " ⊕ i ⊕ ", %c" ⊕ k ⊕ " : index")
+            ∷ ("%sep" ⊕ k ⊕ " = arith.select %q" ⊕ k ⊕ ", " ⊕ nl ⊕ ", " ⊕ cm ⊕ " : !llvm.ptr")
+            ∷ ("func.call @rt_fputs(" ⊕ h ⊕ ", %sep" ⊕ k ⊕ ") : (!llvm.ptr, !llvm.ptr) -> ()") ∷ [])
+
+  -- Read one scalar: floats directly, integers as i64 then narrowed.
+  readScalar : String → Scalar → G String
+  readScalar h s =
+    fresh >>= λ k → case "%x" ⊕ k of λ x → narrow s x
+    where
+      callR : String → String → String → G ⊤
+      callR x fn ty = line (x ⊕ " = func.call @" ⊕ fn ⊕ "(" ⊕ h ⊕ ") : (!llvm.ptr) -> " ⊕ ty)
+      narrow : Scalar → String → G String
+      narrow f32   x = callR x "rt_fread_f32" "f32" >> return x
+      narrow f64   x = callR x "rt_fread_f64" "f64" >> return x
+      narrow i64   x = callR x "rt_fread_i64" "i64" >> return x
+      narrow index x = callR x "rt_fread_i64" "i64" >>
+                       line (x ⊕ "n = arith.index_cast " ⊕ x ⊕ " : i64 to index") >> return (x ⊕ "n")
+      narrow t     x = callR x "rt_fread_i64" "i64" >>
+                       line (x ⊕ "n = arith.trunci " ⊕ x ⊕ " : i64 to " ⊕ showScalar t) >> return (x ⊕ "n")
+
 cmdG : Vec String H → Cmd H X Y → Names X → G (Names Y)
 cmdG η (puts o s) _ =
   handleG η o >>= λ h → strPtr s >>= λ p →
   line ("func.call @rt_fputs(" ⊕ h ⊕ ", " ⊕ p ⊕ ") : (!llvm.ptr, !llvm.ptr) -> ()") >> return ⟨⟩
 cmdG η (print o s) (‵ v) =
   handleG η o >>= λ h → printScalar h s v >> return ⟨⟩
+cmdG η (printT o S s) (‵ t) =
+  handleG η o >>= λ h →
+  forEach (dimsᴾ S) (λ ivs →
+    fresh >>= λ k →
+    line ("%e" ⊕ k ⊕ " = tensor.extract " ⊕ t ⊕ "[" ⊕ commaSep ivs ⊕ "] : " ⊕ showTy (tensor S s)) >>
+    printScalar h s ("%e" ⊕ k) >> separator h (dimsᴾ S) ivs) >>
+  return ⟨⟩
+cmdG η (readT j S s) _ =
+  case showTy (tensor S s) of λ ty →
+  fresh >>= λ k →
+  line ("%e" ⊕ k ⊕ " = tensor.empty() : " ⊕ ty) >>
+  foldEach (dimsᴾ S) ty ("%e" ⊕ k) (λ ivs acc →
+    readScalar (lookup η j) s >>= λ x → fresh >>= λ m →
+    line ("%n" ⊕ m ⊕ " = tensor.insert " ⊕ x ⊕ " into " ⊕ acc ⊕ "[" ⊕ commaSep ivs ⊕ "] : " ⊕ ty) >>
+    return ("%n" ⊕ m)) >>= λ r →
+  return (‵ r)
 
 ------------------------------------------------------------------------
 -- Regions
@@ -273,6 +366,7 @@ progG (withFile p md b k) η ρ =
     modeStr : Mode → String
     modeStr write  = "w"
     modeStr append = "a"
+    modeStr read   = "r"
 
 ------------------------------------------------------------------------
 -- A whole program: @main returns the exit code.
@@ -285,6 +379,9 @@ runtimeDecls =
   ∷ "func.func private @rt_fprint_i64(!llvm.ptr, i64)"
   ∷ "func.func private @rt_fprint_f32(!llvm.ptr, f32)"
   ∷ "func.func private @rt_fprint_f64(!llvm.ptr, f64)"
+  ∷ "func.func private @rt_fread_i64(!llvm.ptr) -> i64"
+  ∷ "func.func private @rt_fread_f32(!llvm.ptr) -> f32"
+  ∷ "func.func private @rt_fread_f64(!llvm.ptr) -> f64"
   ∷ "func.func private @rt_open(!llvm.ptr, !llvm.ptr) -> !llvm.ptr"
   ∷ "func.func private @rt_close(!llvm.ptr) -> i32"
   ∷ []

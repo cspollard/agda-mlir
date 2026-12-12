@@ -163,3 +163,67 @@ showᶠ : ∀ s → Car s → String
 showᶠ f32 x = F.show x
 showᶠ f64 x = F.show x
 showᶠ s   x = ℤ.show (toℤᶠ s x)
+
+------------------------------------------------------------------------
+-- Reading numbers back (Codegen.Prog: readT): [-]digits[.digits]
+-- [e[+|-]digits], as printed by the runtime (%.9g) or by showᶠ.
+-- Anything unreadable is 0.
+
+open import Data.Char.Base as Char using (Char)
+open import Data.List.Base as List using (List; []; _∷_)
+import Data.String.Base as String
+open import Agda.Builtin.Char using (primCharEquality)
+open import Data.Product.Base using (_,_) renaming (_×_ to _∧ᵖ_)
+open import Function.Base using (case_of_)
+open import Data.Bool.Base using (_∨_)
+
+private
+  digit : Char → Maybe ℕ
+  digit c = if Char.isDigit c then just (Char.toℕ c ℕ.∸ 48) else nothing
+
+  -- Leading digits: their value, their count, and the rest.
+  digits : List Char → ℕ → ℕ → ℕ ∧ᵖ ℕ ∧ᵖ List Char
+  digits []       v n = v , n , []
+  digits (c ∷ cs) v n = more (digit c)
+    where
+      more : Maybe ℕ → ℕ ∧ᵖ ℕ ∧ᵖ List Char
+      more (just d) = digits cs (v ℕ.* 10 ℕ.+ d) (ℕ.suc n)
+      more nothing  = v , n , c ∷ cs
+
+  sign : List Char → Bool ∧ᵖ List Char
+  sign ('-' ∷ cs) = true , cs
+  sign ('+' ∷ cs) = false , cs
+  sign cs         = false , cs
+
+  signed : Bool → ℕ → ℤ
+  signed true  n = ℤ.- (+ n)
+  signed false n = + n
+
+  -- After the integer part: an optional fraction, then an exponent.
+  fraction : List Char → ℕ ∧ᵖ ℕ ∧ᵖ List Char
+  fraction ('.' ∷ cs) = digits cs 0 0
+  fraction cs         = 0 , 0 , cs
+
+  expo : List Char → ℤ
+  expo (c ∷ cs) = if primCharEquality c 'e' ∨ primCharEquality c 'E'
+                  then (case sign cs of λ (neg , ds) → case digits ds 0 0 of λ (v , _ , _) → signed neg v)
+                  else + 0
+  expo []       = + 0
+
+  parseFloat : String → Float
+  parseFloat s =
+    case sign (String.toList s) of λ (neg , cs) →
+    case digits cs 0 0 of λ (i , _ , rest) →
+    case fraction rest of λ (f , nf , rest′) →
+    case F.fromℕ (i ℕ.* 10 ^ nf ℕ.+ f) F.* (10.0 F.** F.fromℤ (expo rest′ ℤ.- + nf)) of λ x →
+    if neg then F.- x else x
+
+  parseInt : String → ℤ
+  parseInt s =
+    case sign (String.toList s) of λ (neg , cs) →
+    case digits cs 0 0 of λ (v , _ , _) → signed neg v
+
+parseᶠ : ∀ s → String → Car s
+parseᶠ f32 x = parseFloat x
+parseᶠ f64 x = parseFloat x
+parseᶠ s   x = fromℤᶠ s (parseInt x)

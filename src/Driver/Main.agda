@@ -85,9 +85,10 @@ import Testing.Random as Random
 import Testing.Linalg as Linalg
 import Testing.Bench as Bench
 import Testing.IO as IOTest
+import Testing.TensorIO as TIOTest
 
 usage : String
-usage = "// usage: agda-mlir-gen (hello | poly | raw | random N SEED | expected N SEED | linalg | linalg-expected | io | io-expected | bench-matmul N REPS)\n"
+usage = "// usage: agda-mlir-gen (hello | poly | raw | random N SEED | expected N SEED | linalg | linalg-expected | io | io-expected | tio | tio-expected | bench-matmul N REPS)\n"
 
 withNums : (ℕ → ℕ → String) → Maybe ℕ → Maybe ℕ → String
 withNums k (just n) (just s) = k n s
@@ -101,6 +102,8 @@ select ("linalg" ∷ _) = Linalg.mlir
 select ("linalg-expected" ∷ _) = Linalg.expected
 select ("io" ∷ _) = IOTest.mlir
 select ("io-expected" ∷ _) = IOTest.expected
+select ("tio" ∷ _) = TIOTest.mlir
+select ("tio-expected" ∷ _) = TIOTest.expected
 select ("bench-matmul" ∷ n ∷ r ∷ _) = withNums Bench.matmul (readMaybe 10 n) (readMaybe 10 r)
 select ("random"   ∷ n ∷ s ∷ _) = withNums Random.mlir     (readMaybe 10 n) (readMaybe 10 s)
 select ("expected" ∷ n ∷ s ∷ _) = withNums Random.expected (readMaybe 10 n) (readMaybe 10 s)

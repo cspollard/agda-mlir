@@ -12,6 +12,8 @@
 -- with `isTrue`; scf.while runs on `fuel` iterations, after which the
 -- tree `diverge`s.
 --
+-- Tensors print as CSV (csv) and read row-major (toFin).
+--
 -- Theorems (the Freyd structure is preserved, pointwise up to ≋):
 --   pre-sem   ⟦ pre f p ⟧ᴾ ρ x ≋ ⟦ p ⟧ᴾ ρ (⟦ f ⟧ x)
 --   seq-sem   ⟦ p >=> q ⟧ᴾ ρ x ≋ ⟦ p ⟧ᴾ ρ x >>= ⟦ q ⟧ᴾ ρ
@@ -33,7 +35,13 @@ module Semantics.Prog {c ℓ} (Σ : Sig) (R : Scalar → RawSemiring c ℓ) wher
 open import Data.Bool.Base using (Bool; true; false; if_then_else_)
 open import Data.Nat.Base using (ℕ; zero; suc)
 open import Data.Product.Base using (_,_)
-open import Data.String.Base using (String)
+open import Data.String.Base as String using (String)
+open import Data.List.Base as List using (List; []; _∷_)
+open import Data.Nat.Base using (_≡ᵇ_)
+open import Linear.NatDiv using (_%′_)
+open import Linear.Prod using (P; positions; dimsᴾ; ⌜_⌝)
+open import Linear.Shape using (size)
+open import Linear.Shape.Flat using (toFin)
 open import Data.Unit.Base using (tt)
 open import Data.Vec.Base using (Vec; []; _∷_; lookup)
 open import Level using (lift)
@@ -43,7 +51,7 @@ open import Semantics.Reference R using (RefCC; ⟦_⟧ᵀ; Car; fromℕ)
 open import Syntax.Free.Universal Σ RefCC ⟦_⟧ᵀ using (Gens; ⟦_⟧ₒ; module Interpret)
 open import Syntax.Free Σ using (_⇒_; _⁂_; id)
 open import Syntax.Prog Σ
-open import Semantics.IO hiding (Cmd; stdout; stderr; file; Mode; write; append)
+open import Semantics.IO hiding (Cmd; stdout; stderr; file; Mode; write; append; read; step)
 import Semantics.IO as M
 
 private
@@ -52,6 +60,24 @@ private
     Γ Δ X Y B C : Obj
     a : Level.Level
     A : Set a
+
+------------------------------------------------------------------------
+-- CSV: elements in row-major order, each followed by "," or, at the
+-- end of a row (the last index at its maximum), a newline.
+
+csv : ∀ S → (P S → String) → String
+csv S f = String.concat (go (positions S))
+  where
+    rowLen : ℕ
+    rowLen = lastDim (dimsᴾ S)
+      where
+        lastDim : List ℕ → ℕ
+        lastDim []       = 1
+        lastDim (n ∷ []) = n
+        lastDim (_ ∷ ns) = lastDim ns
+    go : List (P S) → List String
+    go ps = List.zipWith (λ k p → f p String.++ (if suc k %′ rowLen ≡ᵇ 0 then "\n" else ","))
+                         (List.upTo (List.length ps)) ps
 
 ------------------------------------------------------------------------
 -- Loop combinators on trees
@@ -94,7 +120,8 @@ mutual
 -- Semantics
 
 module Semantics (⟦_⟧ᴳ : Gens) (isTrue : Car i1 → Bool)
-                 (show : ∀ s → Car s → String) (fuel : ℕ) where
+                 (show : ∀ s → Car s → String) (parse : ∀ s → String → Car s)
+                 (fuel : ℕ) where
 
   open Interpret ⟦_⟧ᴳ public using (⟦_⟧)
 
@@ -106,6 +133,9 @@ module Semantics (⟦_⟧ᴳ : Gens) (isTrue : Car i1 → Bool)
   ⟦_⟧ᶜ : Cmd H X Y → Vec String H → ⟦ X ⟧ₒ → IO ⟦ Y ⟧ₒ
   ⟦ puts o s  ⟧ᶜ ρ _ = impure (put (target ρ o) s , λ _ → pure (lift tt))
   ⟦ print o s ⟧ᶜ ρ v = impure (put (target ρ o) (show s v) , λ _ → pure (lift tt))
+  ⟦ printT o S s ⟧ᶜ ρ t = impure (put (target ρ o) (csv S (λ p → show s (t p))) , λ _ → pure (lift tt))
+  ⟦ readT j S s ⟧ᶜ ρ _ =
+    impure (get (lookup ρ j) (size ⌜ S ⌝) , λ ts → pure (λ p → parse s (lookup ts (toFin ⌜ S ⌝ p))))
 
   -- Each step is a leading computation (named below), then the
   -- continuation in the extended context.
