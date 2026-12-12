@@ -372,6 +372,17 @@ applied. Matmul is benchmarked against NumPy/BLAS.
 3. M0 end to end, then the M1 universal property on a toy scalar signature,
    before any tensor work.
 
+### Later (M3 follow-ups)
+
+- Map-into-map fusion at any input position (not only the first), and
+  iterated to a fixed point so chains of maps collapse in one call.
+  Currently `mfuse` fuses a producer into the consumer's first input,
+  one level per pass.
+- A cost model for fusion: fusing recomputes a producer's entries at
+  every use, which can lose when the producer is expensive and read
+  many times.
+- CSE inside region bodies.
+
 ## 5. Status
 
 **2026-12-11: M0, M1 (skeleton) and M2 done; M3 started.** `make profile`: the whole project checks in about 6s, and every module in under 1s. Pinned toolchain: Homebrew LLVM 23.1.7
@@ -428,9 +439,10 @@ can't import it.
 | `Signature.Linalg.Pointwise` | (M3) Entrywise equality `≋` in the linalg reference model (no funext under `--safe`); every morphism respects it |
 | `Signature.Linalg.MapFuse` | (M3) Map-into-map fusion (first input), composing index maps; `mfuse-sound` up to `≋` |
 | `Linear.NatDiv` | `_/′_`, `_%′_` on ℕ without `NonZero` instances (builtin helpers) |
-| `Linear.Einsum.Spec` | (M3) Named-axis einsum specs (`"ij,jk->ik"`): parsing; iteration space (output letters first) as a flat product; index maps and output map computed from the operand shapes, with sizes and arities checked (`plan`, `outShape`) |
-| `Signature.Linalg.Einsum` | (M3) `einsum s spec Ss`: one sum-of-products `mapReduce`; the side condition `Ok s spec Ss` is one decidable check |
-| `Examples.Einsum` | (M3) Checks by computation: output shapes, equality with the hand-written matmul generator, the affine maps, accepted and rejected specs |
+| `Linear.Einsum.Spec` | (M3) Named-axis einsum specs (`"ij,jk->ik"`) with a size per letter: iteration space `Out ⊗ Red`, operand shapes and index maps computed from the sizes (never compared), so specs work for symbolic sizes; `envOf` reads sizes off closed shapes |
+| `Signature.Linalg.Einsum` | (M3) `einsumˢ s spec sizes` (generic in the sizes) and `einsum s spec Ss` (closed shapes, checked): one sum-of-products `mapReduce` with output map `π₁ⁱ`; `planOf` exposes the index maps |
+| `Examples.Einsum` | (M3) Checks by computation: output shapes, the hand-written matmul generator, closed `einsum` = named ops, the affine maps, accepted and rejected specs |
+| `Signature.Linalg.Named` | (M3) `matmul`, `matvec`, `transpose`, `dot`, `outer`, `trace` as einsums for all sizes; `einsum-sum` (an entry is the sum over reduced letters of the product of the operands) and each op's entry theorem; `matmul-∘`: matmul is composition in Lin |
 | `Surface.Linalg` | (M3) Surface syntax for tensors: `map₁/₂/₃` with bodies as lambdas (`+ * - / exp max lit`), `sum[ g ]`, `max[ g ]`, `einsum₁/₂/₃ "spec"`; float evidence as `True (isFloat s)`, or `open Float s fl` in generic code |
 | `NN.Softmax` | (M3) Numerically stable softmax along the fibres of any index map `g`, in the surface syntax (4 generics: m and e shared). `softmaxPF` is the old point-free form (6 generics); `softmax≡softmaxPF` holds by refl in every model |
 | `Testing.Linalg` | (M3) 70 programs: contractions, pointwise maps (1–3 inputs, broadcasting), reductions, unfused/fused matmul at f32/f64/i32/i64, plus softmax (rows, columns, fused), max reduction and a sub/div/exp map at f32/f64. The oracle tags each line with its type: integers must be exact, floats within relative 1e-5 (f32) or 1e-12 (f64). `make test-linalg` |
@@ -452,7 +464,7 @@ M2 design notes:
   lemmas commute them away.
 - `pair f g` runs f's ops and then g's, so ⟨f, g⟩ duplicates any work
   the two share. CSE is sound in this category, since equality is
-  dataflow, but is not yet implemented.
+  dataflow; it is implemented in M3 (`Codegen.CSE`).
 
 M2 exit test: `make test-random N=500 SEED=…` (`test/random.sh`).
 - Random programs of 0–76 ops at all six scalar types, with function

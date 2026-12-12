@@ -57,3 +57,4 @@ import Signature.Linalg.DecEq
 import Codegen.CSE
 import Signature.Linalg.Pointwise
 import Signature.Linalg.MapFuse
+import Signature.Linalg.Named

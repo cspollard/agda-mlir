@@ -106,3 +106,19 @@ module MatMul (T U S : Prod) where
     ∑ ⌜ U ⌝ (λ u → ∑ ⌜ S ⌝ (λ s′ → δ ⌜ S ⌝ s s′ * (N t u * M u s′)))
       ≈⟨ ∑-cong ⌜ U ⌝ (λ u → ∑-δˡ ⌜ S ⌝ s (λ s′ → N t u * M u s′)) ⟩
     ∑ ⌜ U ⌝ (λ u → N t u * M u s)  ∎
+
+------------------------------------------------------------------------
+-- Summing over the fibres of a projection: with Z = T ⊗ U and the
+-- output map π₁ⁱ, the sum over the fibre of t is the sum over U.
+-- (Named-axis einsums have this form: Linear.Einsum.Spec.)
+
+scatter-π₁ : ∀ T U (v : Vec (T ⊗ U)) (t : P T) → scatter (π₁ⁱ {T} {U}) v t ≈ᴿ ∑ ⌜ U ⌝ (λ u → v (t , u))
+scatter-π₁ T U v t = begin
+  ∑ ⌜ T ⌝ (λ t′ → ∑ ⌜ U ⌝ (λ u → δ ⌜ T ⌝ t (⟦ π₁ⁱ {T} {U} ⟧ (t′ , u)) * v (t′ , u)))
+    ≈⟨ ∑-cong ⌜ T ⌝ (λ t′ → ∑-cong ⌜ U ⌝ (λ u →
+         reflexive (≡.cong (λ q → δ ⌜ T ⌝ t q * v (t′ , u)) (⟦⟧-π₁ {T} {U} t′ u)))) ⟩
+  ∑ ⌜ T ⌝ (λ t′ → ∑ ⌜ U ⌝ (λ u → δ ⌜ T ⌝ t t′ * v (t′ , u)))
+    ≈⟨ ∑-cong ⌜ T ⌝ (λ t′ → symᴿ (∑-*ˡ ⌜ U ⌝ _ _)) ⟩
+  ∑ ⌜ T ⌝ (λ t′ → δ ⌜ T ⌝ t t′ * ∑ ⌜ U ⌝ (λ u → v (t′ , u)))
+    ≈⟨ ∑-δˡ ⌜ T ⌝ t _ ⟩
+  ∑ ⌜ U ⌝ (λ u → v (t , u))  ∎

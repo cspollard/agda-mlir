@@ -49,6 +49,7 @@ import Syntax.Free Body as A
 open import NN.Softmax using (softmax; softmaxPF)
 import Surface.Linalg as Su
 open import Signature.Linalg.Einsum using (einsum)
+import Signature.Linalg.Named as N
 open import Data.Bool.Base using () renaming (T to True)
 open import Data.Sum.Base using (inj₁; inj₂)
 import Syntax.Free Linalg as L
@@ -156,6 +157,12 @@ forScalar s =
   -- map into map: (x·x)ᵀ + 1, unfused and fused by mfuse
   ∷ mkCase s (ι 2 ⊗ ι 3 ∷ []) (ι 3 ⊗ ι 2) (sqT s)
   ∷ mkCase s (ι 2 ⊗ ι 3 ∷ []) (ι 3 ⊗ ι 2) (mfuse (sqT s))
+  -- named ops (einsums generic in their sizes, used at 3 4 / 4)
+  ∷ mkCase s (ι 3 ⊗ ι 4 ∷ ι 4 ⊗ ι 2 ∷ []) (ι 3 ⊗ ι 2) (gen (N.matmul s 3 4 2))
+  ∷ mkCase s (ι 3 ⊗ ι 4 ∷ ι 4 ∷ []) (ι 3) (gen (N.matvec s 3 4))
+  ∷ mkCase s (ι 4 ∷ ι 4 ∷ []) 𝟏 (gen (N.dot s 4))
+  ∷ mkCase s (ι 3 ∷ ι 4 ∷ []) (ι 3 ⊗ ι 4) (gen (N.outer s 3 4))
+  ∷ mkCase s (ι 4 ⊗ ι 4 ∷ []) 𝟏 (gen (N.trace s 4))
   -- einsum by named axes
   ∷ mkCase s (ι 2 ⊗ ι 3 ∷ []) (ι 3 ⊗ ι 2) (gen (einsum s "ij->ji" _))       -- transpose
   ∷ mkCase s (ι 3 ⊗ ι 3 ∷ []) 𝟏 (gen (einsum s "ii->" _))                     -- trace
