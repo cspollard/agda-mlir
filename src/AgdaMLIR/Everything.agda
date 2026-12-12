@@ -49,6 +49,11 @@ import Testing.MLP
 import NN.CNN
 import Testing.CNN
 import Testing.Argmax
+import Signature.Full
+import AD.Reverse
+import AD.Body
+import AD.Full
+import Testing.Grad
 import Linear.Shape.Flat
 import Linear.Sum
 import Linear.Lin

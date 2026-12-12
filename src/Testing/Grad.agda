@@ -1,0 +1,296 @@
+{-# OPTIONS --without-K --safe #-}
+
+------------------------------------------------------------------------
+-- Gradients (AD.Full) against central finite differences, in the
+-- reference oracle at f64 (Semantics.Float).
+--
+-- Each case is a loss  f : A ⇒ Tsr 𝟏 f64  with every input an f64
+-- tensor.  At a fixed point x, for every input entry e:
+--   analytic  (grad f) x  at e
+--   numeric   (f (x + h·e) − f (x − h·e)) / 2h,   h = 1e-6
+-- and the relative error |a − n| / max(1, |n|) must stay below 1e-6.
+-- Inputs are distinct values in (−1.2, 1.2), so maxima are not tied.
+------------------------------------------------------------------------
+
+module Testing.Grad where
+
+open import Data.Bool.Base using (Bool; true; false; if_then_else_)
+open import Data.Fin.Base using (Fin; toℕ)
+open import Data.Float.Base as Fl using (Float; _<ᵇ_)
+open import Data.List.Base as List using (List; []; _∷_; _++_; allFin; foldr)
+open import Data.Bool.ListAction using (all)
+open import Data.Maybe.Base using (Maybe; just; nothing)
+open import Data.Nat.Base using (ℕ; _*_; _+_; _%_)
+open import Data.Product.Base using (_,_; proj₁; proj₂; Σ-syntax) renaming (_×_ to _∧_)
+open import Data.String.Base using (String; unlines) renaming (_++_ to _<>_)
+open import Data.Sum.Base using (inj₁; inj₂)
+open import Data.Unit.Base using (tt)
+open import Level using (lift)
+
+open import Syntax.Ty
+open import Linear.Prod using (P; ⌜_⌝; eqᴾ)
+open import Linear.Shape using (size)
+open import Linear.Shape.Flat using (fromFin)
+open import Linear.Index using (𝟏; ι; _⊗_; unit; idⁱ; π₁ⁱ)
+open import Linear.Index.Affine using (idᵃ; fromⁱ)
+open import Signature.Arith using (S; mul; const)
+open import Signature.Real using (Body; exp; sub; div)
+open import Signature.Linalg
+  using (Linalg; map; reduce; mapReduce; sumᶜ; maxᶜ; []; _∷_; Tsr; Ins; mulBody)
+import Signature.Linalg.Named as N
+open import NN.MLP using (mlp₂; Params₂; Batch)
+open import NN.Softmax using (softmax)
+open import Signature.Full using (Σ)
+open import Testing.Oracle using (⟦_⟧ᴳ)
+open import Semantics.Float using (oracle)
+open import Semantics.Reference oracle using (RefCC; ⟦_⟧ᵀ; fromℕ)
+open import Syntax.Free.Universal Σ RefCC ⟦_⟧ᵀ using (⟦_⟧ₒ; module Interpret)
+open Interpret ⟦_⟧ᴳ using (⟦_⟧)
+
+import Syntax.Free Body as B
+import Syntax.Free Linalg as F
+open import Syntax.Free Σ hiding (Δ)
+open import Syntax.Free.Subst Linalg Σ using (⟪_⟫)
+open import AD.Full using (grad)
+
+private
+  variable
+    A : Obj
+
+------------------------------------------------------------------------
+-- Cases
+
+record Case : Set where
+  constructor case
+  field
+    name : String
+    In   : Obj
+    loss : In ⇒ Tsr 𝟏 f64
+
+Lᴸ : ∀ {X Y} → X F.⇒ Y → X ⇒ Y
+Lᴸ = ⟪ (λ g → gen (inj₂ (inj₁ g))) ⟫
+
+L : ∀ {X Y} → Linalg X Y → X ⇒ Y
+L g = gen (inj₂ (inj₁ g))
+
+-- Total sum, and the sum of squares.
+total : ∀ {Z} → Tsr Z f64 ⇒ Tsr 𝟏 f64
+total = L (reduce f64 sumᶜ unit)
+
+sq : ∀ {Z} → Tsr Z f64 ⇒ Tsr Z f64
+sq {Z} = L (map f64 (idᵃ Z ∷ []) (B.gen (inj₁ (mul f64)) B.∘ B.⟨ B.π₁ , B.π₁ ⟩)) ∘ ⟨ id , ! ⟩
+
+-- Pointwise  e^x · y − x / y.
+mixB : S f64 × (S f64 × 𝟙) B.⇒ S f64
+mixB = B.gen (inj₂ (sub f64)) B.∘
+       B.⟨ B.gen (inj₁ (mul f64)) B.∘ B.⟨ B.gen (inj₂ (exp f64)) B.∘ x , y ⟩
+         , B.gen (inj₂ (div f64)) B.∘ B.⟨ x , y ⟩ ⟩
+  where x = B.π₁
+        y = B.π₁ B.∘ B.π₂
+
+-- Row maxima of x ⊙ y (mapReduce max) and of x (reduce max).
+rowMaxProd : Tsr (ι 3 ⊗ ι 4) f64 × Tsr (ι 3 ⊗ ι 4) f64 ⇒ Tsr (ι 3) f64
+rowMaxProd = L (mapReduce f64 maxᶜ (idᵃ _ ∷ idᵃ _ ∷ []) π₁ⁱ (mulBody f64)) ∘ ⟨ π₁ , ⟨ π₂ , ! ⟩ ⟩
+
+rowMax : Tsr (ι 3 ⊗ ι 4) f64 ⇒ Tsr (ι 3) f64
+rowMax = L (reduce f64 maxᶜ π₁ⁱ)
+
+matmul : Tsr (ι 3 ⊗ ι 4) f64 × Tsr (ι 4 ⊗ ι 2) f64 ⇒ Tsr (ι 3 ⊗ ι 2) f64
+matmul = L (N.matmul f64 3 4 2) ∘ ⟨ π₁ , ⟨ π₂ , ! ⟩ ⟩
+
+cases : List Case
+cases =
+    case "sum of squares of a matmul" _ (total ∘ sq ∘ matmul)
+  ∷ case "matmul times itself (fan-out)" _
+      (total ∘ L (map f64 (idᵃ _ ∷ idᵃ _ ∷ []) (mulBody f64)) ∘ ⟨ matmul , ⟨ matmul , ! ⟩ ⟩)
+  ∷ case "exp, sub and div pointwise" (Tsr (ι 2 ⊗ ι 3) f64 × Tsr (ι 2 ⊗ ι 3) f64)
+      (total ∘ L (map f64 (idᵃ _ ∷ idᵃ _ ∷ []) mixB) ∘ ⟨ π₁ , ⟨ π₂ , ! ⟩ ⟩)
+  ∷ case "row max (reduce)" _ (total ∘ sq ∘ rowMax)
+  ∷ case "row max of a product (mapReduce)" _ (total ∘ sq ∘ rowMaxProd)
+  ∷ case "softmax along rows" _
+      (total ∘ L (map f64 (idᵃ _ ∷ idᵃ _ ∷ []) (mulBody f64))
+             ∘ ⟨ Lᴸ (softmax f64 tt (π₁ⁱ {ι 3} {ι 4}) tt) , ⟨ id , ! ⟩ ⟩)
+  ∷ case "two-layer MLP, squared outputs" (Batch 3 4 f64 × Params₂ f64 tt 4 5 2)
+      (total ∘ sq ∘ Lᴸ (mlp₂ f64 tt 3 4 5 2))
+  ∷ []
+
+------------------------------------------------------------------------
+-- Points and perturbations
+
+-- Distinct values in (−1.2, 1.2) from a counter.
+value : ℕ → Float
+value k = Fl._÷_ (Fl._-_ (Fl.fromℕ ((k * 37 + 11) % 97)) 48.0) 40.0
+
+-- A point, and the next counter value.
+point : ∀ A → ℕ → ⟦ A ⟧ₒ
+point 𝟙                   k = lift tt
+point (‵ scalar f64)      k = value k
+point (‵ scalar s)        k = fromℕ s (k % 5)
+point (‵ tensor Z f64)    k = λ p → value (k + toℕ (Linear.Shape.Flat.toFin ⌜ Z ⌝ p))
+point (‵ tensor Z s)      k = λ _ → fromℕ s (k % 5)
+point (A × B)             k = point A k , point B (k + 50)
+
+-- One input coordinate: move along it, and read a gradient there.
+record Coord (A : Obj) : Set where
+  field
+    bump : Float → ⟦ A ⟧ₒ → ⟦ A ⟧ₒ
+    read : ⟦ A ⟧ₒ → Float
+
+open Coord
+
+entry : ∀ Z → P Z → Coord (‵ tensor Z f64)
+entry Z p = record
+  { bump = λ h x q → if eqᴾ Z q p then Fl._+_ (x q) h else x q
+  ; read = λ g → g p }
+
+coords : ∀ A → List (Coord A)
+coords (‵ tensor Z f64) = List.map (λ i → entry Z (fromFin ⌜ Z ⌝ i)) (allFin (size ⌜ Z ⌝))
+coords (A × B) =
+  List.map (λ c → record { bump = λ h x → bump c h (proj₁ x) , proj₂ x ; read = λ g → read c (proj₁ g) }) (coords A)
+  ++ List.map (λ c → record { bump = λ h x → proj₁ x , bump c h (proj₂ x) ; read = λ g → read c (proj₂ g) }) (coords B)
+coords _ = []
+
+------------------------------------------------------------------------
+-- The check
+
+one : 𝟙 ⇒ Tsr 𝟏 f64
+one = L (map f64 [] (B.gen (inj₁ (const f64 1))))
+
+abs : Float → Float
+abs x = if x <ᵇ 0.0 then Fl.-_ x else x
+
+maxF : Float → Float → Float
+maxF x y = if x <ᵇ y then y else x
+
+h : Float
+h = 1.0e-6
+
+-- Relative error at one coordinate.
+err : ∀ {A} → (⟦ A ⟧ₒ → Float) → ⟦ A ⟧ₒ → ⟦ A ⟧ₒ → Coord A → Float
+err f x g c =
+  Fl._÷_ (abs (Fl._-_ (read c g) n)) (maxF 1.0 (abs n))
+  where n = Fl._÷_ (Fl._-_ (f (bump c h x)) (f (bump c (Fl.-_ h) x))) (Fl._*_ 2.0 h)
+
+tol : Float
+tol = 1.0e-6
+
+report : Case → String ∧ Bool
+report (case nm A f) = go (grad one f)
+  where
+    x = point A 0
+    lossAt : ⟦ A ⟧ₒ → Float
+    lossAt y = ⟦ f ⟧ y tt
+    go : Maybe (A ⇒ A) → String ∧ Bool
+    go nothing  = (nm <> ": no reverse derivative") , false
+    go (just g) =
+      let worst = foldr maxF 0.0 (List.map (err lossAt x (⟦ g ⟧ x)) (coords A))
+          ok    = worst <ᵇ tol
+      in ((if ok then "ok   " else "FAIL ") <> nm <> ": max relative error " <> Fl.show worst) , ok
+
+-- The report, and whether every case passed.
+gradCheck : String ∧ Bool
+gradCheck = unlines (List.map proj₁ rs) , all proj₂ rs
+  where rs = List.map report cases
+
+------------------------------------------------------------------------
+-- The gradients as MLIR, against the oracle (test/grad.sh)
+--
+-- Each case's gradient program In ⇒ In is a func (after CSE); main
+-- builds the same point as dense constants, calls it and prints every
+-- gradient entry, leaf by leaf in row-major order.  `expected` prints
+-- the oracle's values.  (Cases have f64 tensor inputs only.)
+
+open import Data.List.Base using (concatMap; upTo; take; drop; length; zip)
+open import Data.Nat.ListAction using (product)
+open import Data.Nat.Show using () renaming (show to showℕ)
+open import Data.String.Base using (intersperse)
+open import Function.Base using (case_of_)
+open import Linear.Prod using (positions; dimsᴾ)
+open import Codegen.Emit using (showTy; module Emit)
+open import Codegen.Functor Σ using (emit)
+open import Signature.Full using (printΣ; eqΣ)
+open import Codegen.CSE Σ eqΣ using (cseC)
+
+private
+  -- Every f64 entry of a value, leaf by leaf, with the leaf's type.
+  entries : ∀ A → ⟦ A ⟧ₒ → List (Ty ∧ List Float)
+  entries (‵ tensor Z f64) x = (tensor Z f64 , List.map x (positions Z)) ∷ []
+  entries (‵ scalar f64)   x = (scalar f64 , x ∷ []) ∷ []
+  entries (A × B)          x = entries A (proj₁ x) ++ entries B (proj₂ x)
+  entries _                x = []
+
+  dimsᵗ : Ty → List ℕ
+  dimsᵗ (tensor Z _) = dimsᴾ Z
+  dimsᵗ (scalar _)   = []
+
+  -- Nested dense literal of shape ns from row-major elements.
+  dense : List ℕ → List String → String
+  dense []       xs = List.foldr (λ x _ → x) "0.0" xs
+  dense (n ∷ ns) xs =
+    "[" <> intersperse ", " (List.map (λ i → dense ns (take (product ns) (drop (i * product ns) xs))) (upTo n)) <> "]"
+
+  coordsOf : List ℕ → List (List ℕ)
+  coordsOf []       = [] ∷ []
+  coordsOf (n ∷ ns) = concatMap (λ i → List.map (i ∷_) (coordsOf ns)) (upTo n)
+
+  numbered : ∀ {X : Set} → List X → List (ℕ ∧ X)
+  numbered xs = zip (upTo (length xs)) xs
+
+  indent : String → String
+  indent l = "  " <> l
+
+  -- Extract and print one f64 element of r (of type ty).
+  element : String → Ty → ℕ → List ℕ → List String
+  element r (scalar _) e cs = ("func.call @rt_print_f64(" <> r <> ") : (f64) -> ()") ∷ []
+  element r ty e cs =
+    List.map (λ (d , c) → p <> "_i" <> showℕ d <> " = arith.constant " <> showℕ c <> " : index") (numbered cs)
+    ++ (p <> " = tensor.extract " <> r <> "[" <> intersperse ", " (List.map (λ (d , _) → p <> "_i" <> showℕ d) (numbered cs))
+          <> "] : " <> showTy ty)
+    ∷ ("func.call @rt_print_f64(" <> p <> ") : (f64) -> ()") ∷ []
+    where p = r <> "_" <> showℕ e
+
+  callCase : ℕ → Case → List String
+  callCase k (case _ A f) =
+    List.map (λ (j , (t , xs)) → x j <> " = arith.constant dense<" <> dense (dimsᵗ t) (List.map Fl.show xs)
+                                   <> "> : " <> showTy t) (numbered ins)
+    ++ (intersperse ", " (List.map (λ (j , _) → r j) (numbered ins)) <> " = func.call @g" <> showℕ k
+          <> "(" <> intersperse ", " (List.map (λ (j , _) → x j) (numbered ins)) <> ") : (" <> tys <> ") -> (" <> tys <> ")")
+    ∷ concatMap (λ (j , (t , _)) →
+         concatMap (λ (e , cs) → element (r j) t e cs) (numbered (coordsOf (dimsᵗ t)))) (numbered ins)
+    where
+      ins = entries A (point A 0)
+      tys = intersperse ", " (List.map (λ (t , _) → showTy t) ins)
+      x r : ℕ → String
+      x j = "%x" <> showℕ k <> "_" <> showℕ j
+      r j = "%r" <> showℕ k <> "_" <> showℕ j
+
+  -- Cases with a gradient, numbered.
+  withGrad : List (ℕ ∧ Σ[ c ∈ Case ] (Case.In c ⇒ Case.In c))
+  withGrad = go 0 cases
+    where
+      go : ℕ → List Case → List (ℕ ∧ Σ[ c ∈ Case ] (Case.In c ⇒ Case.In c))
+      go k [] = []
+      go k (c ∷ cs) = pick (grad one (Case.loss c))
+        where pick : Maybe (Case.In c ⇒ Case.In c) → _
+              pick nothing  = go (k + 1) cs
+              pick (just g) = (k , (c , g)) ∷ go (k + 1) cs
+
+module E = Emit printΣ
+
+mlir : String
+mlir = E.render
+  ( List.map (λ (k , (c , g)) → E.code ("g" <> showℕ k) (Case.In c) (Case.In c) (cseC (emit g))) withGrad
+  ++ E.rawTop main ∷ [])
+  where
+    main : String
+    main = unlines
+      ( "func.func private @rt_print_f64(f64)"
+      ∷ "func.func @main() -> i32 {"
+      ∷ List.map indent (concatMap (λ (k , (c , _)) → callCase k c) withGrad
+                         ++ "%c0 = arith.constant 0 : i32" ∷ "func.return %c0 : i32" ∷ [])
+      ++ "}" ∷ [])
+
+expected : String
+expected = unlines (concatMap (λ (_ , (c , g)) →
+  concatMap (λ (_ , xs) → List.map (λ v → "f64 " <> Fl.show v) xs)
+            (entries (Case.In c) (⟦ g ⟧ (point (Case.In c) 0)))) withGrad)

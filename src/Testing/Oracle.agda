@@ -36,18 +36,9 @@ open import Linear.Index using (ι)
 open import Semantics.Float using (oracle; oracleOps; oracleCmp)
 open import Semantics.Reference oracle using (RefCC; ⟦_⟧ᵀ; Car)
 
-Σ : Sig
-Σ = (Body ⊕ Cmp) ⊕ (Linalg ⊕ Iota)
+open import Signature.Full public using (Σ; eqΣ; printΣ)
 
 open import Syntax.Free.Universal Σ RefCC ⟦_⟧ᵀ using (Gens)
-open import Syntax.DecEq using (Dec₂)
-open import Signature.DecEq using (eq⊕; eqBody; eqCmp)
-open import Signature.Linalg.DecEq using (eqLinalg)
-open import Signature.Iota using (eqIota)
-
--- Generator equality, for common-subexpression elimination.
-eqΣ : Dec₂ Σ
-eqΣ = eq⊕ (eq⊕ eqBody eqCmp) (eq⊕ eqLinalg eqIota)
 
 module BodyR = Signature.Real.Reference oracle oracleOps
 module CmpR  = Cmp.Reference oracle oracleCmp

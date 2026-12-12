@@ -422,6 +422,39 @@ applied. Matmul is benchmarked against NumPy/BLAS.
 - **Exit:** gradients agree with finite differences, and an MNIST MLP trained
   from scratch reaches more than 97%.
 
+**Progress (2026-12-12): reverse mode done, as a syntax transformation.**
+Rather than a functor into a separate category of linear maps, `AD.Reverse`
+gives every `f : A ⇒ B` its reverse derivative `R f : A × B ⇒ A` (reverse
+derivative categories, Cockett et al. 2020) by structural recursion, over
+the same signature: the chain rule for `∘`, sums of cotangents for `⟨_,_⟩`
+(fan-out), zeros for projections. It is generic in the signature, given
+zero and plus on base types and a rule per generator; a missing rule makes
+`R` nothing. The result is ordinary syntax, so it is emitted, CSE'd (the
+repeated primal is shared) and fused like any program.
+- `AD.Body`: rules for scalar bodies (add, mul, sub, div, max, exp; `ge` 0).
+- `AD.Full`: rules for `Signature.Full` (the full tensor signature, moved
+  out of `Testing.Oracle`). An input's cotangent is a sum-`mapReduce`
+  over the op's iteration space, written back through the input's index
+  map, with body the body's reverse derivative; max reductions route the
+  gradient through `[x ≥ max]` (at ties every maximiser receives it). Window
+  reads (convolution inputs, strided pooling) are not index maps: no rule
+  yet. Side conditions (distinct results, float types) are decided when
+  differentiating.
+- `make test-grad`: seven losses (matmul, fan-out, exp/sub/div, max by
+  `reduce` and `mapReduce`, softmax, a two-layer MLP) agree with central
+  differences in the f64 oracle (relative error ~1e-10; swapping the `mul`
+  rule makes six fail), and the emitted gradient programs agree with the
+  oracle on all 149 entries.
+- Found on the way: `--linalg-fuse-elementwise-ops` miscompiles a
+  parallel-only generic that reads its filled output (it accumulates once
+  per fused iteration). Combining ops with no reduction axis are now
+  emitted as maps (`accumulate` in `Signature.Linalg`).
+
+Next: `log` (for cross-entropy; agda-reals has `IsLog`), the convolution
+input gradient (scatter through windows, or a transposed convolution), a
+correctness theorem for `R` (e.g. against forward-mode dual numbers, or
+the reverse derivative axioms), and the SGD training loop in `Prog`.
+
 ### M7 — Performance and reach  *(open-ended)*
 - `transform`-dialect schedules, exposed as rewrites that don't change
   `⟦_⟧ᴿ`.
@@ -541,7 +574,7 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 
 ## 5. Status
 
-**2026-12-12: M0, M1 (skeleton), M2, M3, M4 and M5 done.** M4: effectful programs (`Syntax.Prog`) with loops, branches and scoped files, their reference semantics proven to preserve the Freyd structure, and MLIR via `scf` and `rt_*` calls; `make test-io` matches the reference handler's world exactly. M5: tensor CSV output and input, read at run time (`Testing.TensorIO`), and MLP and CNN inference with weights from disk and their own argmax, checked against the reference world (`Testing.MLP`, `Testing.CNN`) and on MNIST against NumPy (`make mnist`). M3 has: Lin R and index maps as categories; einsum (sized, generic in the sizes) and named ops proven equal to their einsum forms; affine index maps, convolution and pooling with entry theorems; the linalg passes `fuse`, `mfuse` and CSE, each proven; lawful scalars (agda-reals' abstract structures, via the `lib/agda-reals` submodule) with stable softmax and max pooling proven. `make test-linalg`: 1088 output elements of 220 `linalg.generic` ops agree with the oracle. `make bench`: the vectorised matmul reaches 70–85% of single-threaded OpenBLAS at n ≥ 512 (§4). `make profile`: the whole project checks in about 18s, every module in under 1s. Pinned toolchain: Homebrew LLVM 23.1.7
+**2026-12-12: M0, M1 (skeleton), M2, M3, M4 and M5 done; M6 reverse mode done (training next).** M4: effectful programs (`Syntax.Prog`) with loops, branches and scoped files, their reference semantics proven to preserve the Freyd structure, and MLIR via `scf` and `rt_*` calls; `make test-io` matches the reference handler's world exactly. M5: tensor CSV output and input, read at run time (`Testing.TensorIO`), and MLP and CNN inference with weights from disk and their own argmax, checked against the reference world (`Testing.MLP`, `Testing.CNN`) and on MNIST against NumPy (`make mnist`). M3 has: Lin R and index maps as categories; einsum (sized, generic in the sizes) and named ops proven equal to their einsum forms; affine index maps, convolution and pooling with entry theorems; the linalg passes `fuse`, `mfuse` and CSE, each proven; lawful scalars (agda-reals' abstract structures, via the `lib/agda-reals` submodule) with stable softmax and max pooling proven. `make test-linalg`: 1088 output elements of 220 `linalg.generic` ops agree with the oracle. `make bench`: the vectorised matmul reaches 70–85% of single-threaded OpenBLAS at n ≥ 512 (§4). `make profile`: the whole project checks in about 18s, every module in under 1s. Pinned toolchain: Homebrew LLVM 23.1.7
 (MLIR) and Agda 2.7.0.1 with GHC 9.4.8. `make hello poly raw` prints `hello`, `10`, `10`. Everything except
 `Driver.Main` is `--without-K --safe`. `make check` type-checks it all.
 
@@ -624,6 +657,11 @@ can't import it.
 | `Signature.Iota` | (M5) `iota s n`, the index tensor k ↦ k; reference, printer (`linalg.index`), `eqIota` |
 | `NN.Argmax` | (M5) row-wise argmax over `Linalg ⊕ Iota` (first maximum on ties) |
 | `Testing.Argmax` | (M5) argmax on rows with ties, negatives and equal entries, checked by `make test-io` |
+| `Signature.Full` | The full tensor signature `(Body ⊕ Cmp) ⊕ (Linalg ⊕ Iota)`, its printer and generator equality |
+| `AD.Reverse` | (M6) reverse derivative `R f : A × B ⇒ A` of every morphism of a free cartesian category, given base-type zero/plus and generator rules; `grad` seeds the output cotangent |
+| `AD.Body` | (M6) reverse derivatives of scalar bodies (Arith ⊕ Real) |
+| `AD.Full` | (M6) reverse derivatives of `Signature.Full`: linalg cotangents as sum-`mapReduce`s through index maps, max via indicators, casts, comparisons |
+| `Testing.Grad` | (M6) gradients vs central finite differences in the f64 oracle, and the emitted gradient programs vs the oracle (`make test-grad`) |
 | `Examples.MatMul` | (M3) `refl` tests: matmul's affine maps and a concrete product over ℕ |
 | `Linear.Reindex R` | (M3) `Idx` (position maps), `f*` and `f_!` as functors `Pull : Idx^op → Lin` and `Push : Idx → Lin`, `f_! ≈ (f*)ᵀ`, and `f*` is a gather |
 
