@@ -475,8 +475,32 @@ repeated primal is shared) and fused like any program.
   5.3 GB). The option has a space, so scripts expand the pipeline with
   `eval`.
 
-Next (M6 follow-ups): a correctness theorem for `R` (e.g. against
-forward-mode dual numbers, or the reverse-derivative axioms); the
+**Correctness of R (2026-12-12): generic theorem, and scalar bodies.**
+`AD.Reverse.Correct`: for any set-valued semantics, a semiring K and
+inner products on base types, define by recursion on syntax the forward
+derivative `T f x v` (chain rule; generators' derivatives `Tᴳ` are the
+specification) and the domain `Def f x` (every generator met while
+evaluating f at x is in its domain, `Defᴳ`). Theorem `correct`: for every
+f whose `R f` exists, `Def f x → ⟨ R f (x , b) , v ⟩ ≈ ⟨ b , T f x v ⟩`
+(reverse = transpose of forward), given per base type that zero/plus
+denote 0/+, and per generator the same statement. Domain conditions are
+hypotheses, never assumptions. `AD.Body.Correct` discharges every
+obligation for scalar bodies in every `LawfulReal` model at a float type
+s₀ (other scalar types: zero inner product): `div` needs `y # 0`, `log`
+needs `0 < x`; these are exactly where `÷-def` is used (`a ÷ y ≈ a ·
+(1 ÷ y)` only given `y # 0`; for `log`, `0 < x` gives `x # 0`). The
+derivatives of `max`/`ge` are a choice at ties (`max` takes `[x ≥ y]`);
+they are not yet tied to the order laws. Ring identities use stdlib's
+ℕ-coefficient solver (the reflective solver cannot normalise
+coefficients in an abstract ring). Not covered: what makes `Tᴳ` "the"
+derivative (no limits in the abstract field: it is the spec), and the
+tensor rules (`AD.Full`: needs gather/scatter adjointness over fibres).
+
+Next (M6 follow-ups): correctness for tensors (`AD.Full`: the adjoint of
+a gather through an index map is the scatter-sum through it); tie `max`
+and `ge` to the order (away from ties, derivatives as expected); a lemma
+discharging `Def` for the softmax/cross-entropy bodies (denominators
+are sums of exponentials, so positive); the
 convolution input gradient (scatter through windows, or a transposed
 convolution) to train the CNN; speed (88 s: time is in CSV parsing and
 unvectorised loops; a binary reader, vectorisation; gradients with
@@ -688,6 +712,8 @@ can't import it.
 | `AD.Reverse` | (M6) reverse derivative `R f : A × B ⇒ A` of every morphism of a free cartesian category, given base-type zero/plus and generator rules; `grad` seeds the output cotangent |
 | `AD.Body` | (M6) reverse derivatives of scalar bodies (Arith ⊕ Real) |
 | `AD.Full` | (M6) reverse derivatives of `Signature.Full`: linalg cotangents as sum-`mapReduce`s through index maps, max via indicators, casts, comparisons |
+| `AD.Reverse.Correct` | (M6) forward derivative `T`, domains `Def`, inner products on objects; theorem: on its domain, `R f` is the transpose of `T f`, given per-generator obligations |
+| `AD.Body.Correct` | (M6) those obligations for scalar bodies in every `LawfulReal` model (div: `y # 0`, log: `0 < x`) |
 | `Testing.Grad` | (M6) gradients vs central finite differences in the f64 oracle, and the emitted gradient programs vs the oracle (`make test-grad`) |
 | `NN.Loss` | (M6) batch-mean softmax cross-entropy with a stable log-sum-exp |
 | `NN.Train` | (M6) `sgd` update on every float leaf; `step`: one SGD step from a loss via `AD.Full` |

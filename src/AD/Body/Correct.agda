@@ -1,0 +1,262 @@
+{-# OPTIONS --without-K --safe #-}
+
+------------------------------------------------------------------------
+-- Correctness of reverse-mode AD for scalar bodies (AD.Body), in every
+-- lawful model (Semantics.Lawful.LawfulReal at a float type s₀).
+--
+-- Tangents are taken at s₀: the inner product of two s₀ values is their
+-- product, and every other scalar type (and tensors, absent from
+-- bodies) has the zero inner product, i.e. is treated as constant.
+--
+-- Derivatives (the specification T of AD.Reverse.Correct), at (x, y)
+-- along (v, w):
+--   add  v + w            mul  v·y + x·w         const  0
+--   sub  v − w            div  v/y − (x/y)·(w/y)
+--   max  g·v + (w − g·w), g = [x ≥ y]  (a choice at ties)
+--   ge   0                exp  eˣ·v              log    v/x
+-- Domains (Def): div needs y # 0, log needs 0 < x; nothing else.
+-- These hypotheses are where the laws of ÷ are used: a ÷ y is replaced
+-- by a · (1 ÷ y) only given y # 0 (÷≈), and for log 0 < x gives x # 0.
+--
+-- Theorem (correct): for every body f with a reverse derivative,
+--   Def f x  →  ⟨ R f (x , b) , v ⟩ ≈ ⟨ b , T f x v ⟩.
+------------------------------------------------------------------------
+
+open import Algebra.Bundles using (Semiring)
+open import Syntax.Ty using (Scalar)
+open import Signature.Real using (RealOps)
+open import Semantics.Lawful using (LawfulReal)
+
+module AD.Body.Correct {c ℓ ℓ₂} (Rs : Scalar → Semiring c ℓ)
+  (ops : RealOps (λ s → Semiring.rawSemiring (Rs s)))
+  (s₀ : Scalar) (law : LawfulReal Rs ops s₀ ℓ₂) where
+
+open import Algebra.Bundles using (CommutativeRing)
+import Algebra.Properties.Ring as RingProps
+open import Data.Product.Base using (_,_)
+open import Data.Sum.Base using (inj₁; inj₂)
+open import Data.Unit.Polymorphic.Base using (⊤; tt)
+open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl)
+open import Relation.Nullary.Decidable.Core using (Dec; yes; no)
+import Relation.Binary.Reasoning.Setoid as SetoidReasoning
+
+open import Syntax.Ty
+open import Syntax.DecEq using (_≟ˢ_)
+open import Signature.Arith using (add; mul; const)
+open import Signature.Real using (Body; sub; div; max; ge; exp; log)
+open import AD.Body using (zeroᵗ; plusᵗ; Rᴳ)
+
+private
+  Raw : Scalar → _
+  Raw s = Semiring.rawSemiring (Rs s)
+
+open import Semantics.Reference Raw using (⟦_⟧ᵀ; Car)
+open Signature.Real.Reference Raw ops using (⟦_⟧ᴳ; ⟦_⟧ₒ)
+import AD.Reverse.Correct zeroᵗ plusᵗ Rᴳ (Rs s₀) ⟦_⟧ᵀ as RC
+
+private
+  module O = RealOps ops
+  module S s = Semiring (Rs s)
+  open LawfulReal law using (_#_; _<_; -_; isOrderedHeytingField; −-def; ÷-def; field′)
+
+------------------------------------------------------------------------
+-- Inner products, derivatives and domains
+
+dotS : ∀ s → Dec (s ≡ s₀) → Car s → Car s → Car s₀
+dotS s (yes refl) x y = S._*_ s₀ x y
+dotS s (no _)     _ _ = S.0# s₀
+
+dotᵗ : ∀ t → ⟦ t ⟧ᵀ → ⟦ t ⟧ᵀ → Car s₀
+dotᵗ (scalar s)   = dotS s (s ≟ˢ s₀)
+dotᵗ (tensor _ _) = λ _ _ → S.0# s₀
+
+-- A condition on s₀ values, vacuous at other scalar types.
+DefS : ∀ s → Dec (s ≡ s₀) → (Car s₀ → Set ℓ₂) → Car s → Set ℓ₂
+DefS s (yes refl) P x = P x
+DefS s (no _)     P x = ⊤
+
+Tᴳ : ∀ {A B} → Body A B → ⟦ A ⟧ₒ → ⟦ A ⟧ₒ → ⟦ B ⟧ₒ
+Tᴳ (inj₁ (add s))     (x , y) (v , w) = S._+_ s v w
+Tᴳ (inj₁ (mul s))     (x , y) (v , w) = S._+_ s (S._*_ s v y) (S._*_ s x w)
+Tᴳ (inj₁ (const s n)) _       _       = S.0# s
+Tᴳ (inj₂ (sub s))     (x , y) (v , w) = O._−_ s v w
+Tᴳ (inj₂ (div s))     (x , y) (v , w) =
+  O._−_ s (O._÷_ s v y) (S._*_ s (O._÷_ s x y) (O._÷_ s w y))
+Tᴳ (inj₂ (max s))     (x , y) (v , w) =
+  S._+_ s (S._*_ s (O._≥ᶜ_ s x y) v) (O._−_ s w (S._*_ s (O._≥ᶜ_ s x y) w))
+Tᴳ (inj₂ (ge s))      _       _       = S.0# s
+Tᴳ (inj₂ (exp s))     x       v       = S._*_ s (O.e^ s x) v
+Tᴳ (inj₂ (log s))     x       v       = O._÷_ s v x
+
+Defᴳ : ∀ {A B} → Body A B → ⟦ A ⟧ₒ → Set ℓ₂
+Defᴳ (inj₂ (div s)) (x , y) = DefS s (s ≟ˢ s₀) (λ y → y # S.0# s₀) y
+Defᴳ (inj₂ (log s)) x       = DefS s (s ≟ˢ s₀) (λ x → S.0# s₀ < x) x
+Defᴳ _              _       = ⊤
+
+module M = RC.Model ⟦_⟧ᴳ dotᵗ Tᴳ Defᴳ
+open import Syntax.Free Body using (gen)
+
+------------------------------------------------------------------------
+-- Algebra at s₀
+
+private
+  CR : CommutativeRing c ℓ
+  CR = record { isCommutativeRing = IsOrderedHeytingField.isCommutativeRing isOrderedHeytingField }
+    where open import Data.Real.Abstract.Field.Structures using (IsOrderedHeytingField)
+
+  open CommutativeRing CR
+    using (Carrier; _≈_; _+_; _*_; 0#; 1#; sym; trans; setoid;
+           +-cong; +-congˡ; +-congʳ; *-cong; *-congˡ; *-congʳ; *-assoc; *-identityʳ;
+           distribˡ; distribʳ; zeroˡ; zeroʳ; +-identityˡ; +-identityʳ; -‿cong;
+           commutativeSemiring; ring) renaming (refl to ≈refl)
+  open RingProps ring using (-‿distribˡ-*; -‿distribʳ-*)
+  open import Algebra.Solver.Ring.NaturalCoefficients.Default commutativeSemiring
+    using (solve; _:+_; _:*_; _:=_)
+  open import Algebra.Ordered.Lemmas field′ using (pos⇒#0; *-cancelʳ)
+  open SetoidReasoning setoid
+
+  infixl 6 _−_
+  infixl 7 _÷_
+  _÷_ _−_ : Carrier → Carrier → Carrier
+  x ÷ y = O._÷_ s₀ x y
+  x − y = O._−_ s₀ x y
+
+  -- Division by an element apart from 0 is multiplication by 1 ÷ y.
+  ÷≈ : ∀ a {y} → y # 0# → a ÷ y ≈ a * (1# ÷ y)
+  ÷≈ a {y} y#0 = *-cancelʳ y#0 (begin
+    (a ÷ y) * y         ≈⟨ ÷-def a y#0 ⟩
+    a                   ≈⟨ *-identityʳ a ⟨
+    a * 1#              ≈⟨ *-congˡ (÷-def 1# y#0) ⟨
+    a * ((1# ÷ y) * y)  ≈⟨ *-assoc a _ y ⟨
+    (a * (1# ÷ y)) * y  ∎)
+
+  0−≈ : ∀ a → 0# − a ≈ - a
+  0−≈ a = trans (−-def 0# a) (+-identityˡ (- a))
+
+  -- b·R − b·S, from P ≈ b·R and Q ≈ b·S.
+  lin : ∀ {P Q b R S} → P ≈ b * R → Q ≈ b * S → P + - Q ≈ b * (R + - S)
+  lin {P} {Q} {b} {R} {S} p q = begin
+    P + - Q             ≈⟨ +-cong p (-‿cong q) ⟩
+    b * R + - (b * S)   ≈⟨ +-congˡ (-‿distribʳ-* b S) ⟩
+    b * R + b * - S     ≈⟨ distribˡ b R (- S) ⟨
+    b * (R + - S)       ∎
+
+  0+0 : 0# + 0# ≈ 0#
+  0+0 = +-identityˡ 0#
+
+------------------------------------------------------------------------
+-- Obligations: zero, plus, and each generator
+
+zeroOK : ∀ t → M.ZOK (‵ t) (zeroᵗ t)
+zeroOK (scalar s)   = go s (s ≟ˢ s₀)
+  where go : ∀ s e (v : Car s) → dotS s e (S.0# s) v ≈ 0#
+        go s (yes refl) v = zeroˡ v
+        go s (no _)     v = ≈refl
+zeroOK (tensor _ _) = tt
+
+plusOK : ∀ t → M.POK (‵ t) (plusᵗ t)
+plusOK (scalar s)   = go s (s ≟ˢ s₀)
+  where go : ∀ s e (a a′ v : Car s) → dotS s e (S._+_ s a a′) v ≈ dotS s e a v + dotS s e a′ v
+        go s (yes refl) a a′ v = distribʳ v a a′
+        go s (no _)     a a′ v = sym 0+0
+plusOK (tensor _ _) = tt
+
+genOK : ∀ {A B} (σ : Body A B) → M.OK (gen σ) (Rᴳ σ)
+genOK (inj₁ (add s)) = λ { (x , y) b (v , w) _ → go s (s ≟ˢ s₀) b v w }
+  where go : ∀ s e (b v w : Car s) → dotS s e b v + dotS s e b w ≈ dotS s e b (S._+_ s v w)
+        go s (yes refl) b v w = sym (distribˡ b v w)
+        go s (no _)     b v w = 0+0
+genOK (inj₁ (mul s)) = λ { (x , y) b (v , w) _ → go s (s ≟ˢ s₀) x y b v w }
+  where go : ∀ s e (x y b v w : Car s) →
+             dotS s e (S._*_ s b y) v + dotS s e (S._*_ s b x) w
+             ≈ dotS s e b (S._+_ s (S._*_ s v y) (S._*_ s x w))
+        go s (yes refl) x y b v w =
+          solve 5 (λ x y b v w → (b :* y) :* v :+ (b :* x) :* w := b :* (v :* y :+ x :* w)) ≈refl x y b v w
+        go s (no _)     x y b v w = 0+0
+genOK (inj₁ (const s n)) = λ { _ b v _ → go s (s ≟ˢ s₀) b }
+  where go : ∀ s e (b : Car s) → 0# ≈ dotS s e b (S.0# s)
+        go s (yes refl) b = sym (zeroʳ b)
+        go s (no _)     b = ≈refl
+genOK (inj₂ (sub s)) = λ { (x , y) b (v , w) _ → go s (s ≟ˢ s₀) b v w }
+  where go : ∀ s e (b v w : Car s) →
+             dotS s e b v + dotS s e (O._−_ s (S.0# s) b) w ≈ dotS s e b (O._−_ s v w)
+        go s (yes refl) b v w = begin
+          b * v + (0# − b) * w   ≈⟨ +-congˡ (*-congʳ (0−≈ b)) ⟩
+          b * v + - b * w        ≈⟨ +-congˡ (-‿distribˡ-* b w) ⟨
+          b * v + - (b * w)      ≈⟨ lin ≈refl ≈refl ⟩
+          b * (v + - w)          ≈⟨ *-congˡ (−-def v w) ⟨
+          b * (v − w)            ∎
+        go s (no _)     b v w = 0+0
+genOK (inj₂ (div s)) = λ { (x , y) b (v , w) d → go s (s ≟ˢ s₀) x y b v w d }
+  where go : ∀ s e (x y b v w : Car s) → DefS s e (λ y → y # 0#) y →
+             dotS s e (O._÷_ s b y) v
+               + dotS s e (O._−_ s (S.0# s) (O._÷_ s (S._*_ s b (O._÷_ s x y)) y)) w
+             ≈ dotS s e b (O._−_ s (O._÷_ s v y) (S._*_ s (O._÷_ s x y) (O._÷_ s w y)))
+        go s (yes refl) x y b v w y#0 = begin
+          (b ÷ y) * v + (0# − ((b * (x ÷ y)) ÷ y)) * w
+            ≈⟨ +-cong (*-congʳ (÷≈ b y#0)) (*-congʳ (0−≈ _)) ⟩
+          (b * i) * v + - ((b * (x ÷ y)) ÷ y) * w
+            ≈⟨ +-congˡ (-‿distribˡ-* _ w) ⟨
+          (b * i) * v + - (((b * (x ÷ y)) ÷ y) * w)
+            ≈⟨ +-congˡ (-‿cong (*-congʳ (trans (÷≈ _ y#0) (*-congʳ (*-congˡ (÷≈ x y#0)))))) ⟩
+          (b * i) * v + - (((b * (x * i)) * i) * w)
+            ≈⟨ lin (solve 3 (λ b i v → (b :* i) :* v := b :* (v :* i)) ≈refl b i v)
+                   (solve 4 (λ b i x w → ((b :* (x :* i)) :* i) :* w := b :* ((x :* i) :* (w :* i))) ≈refl b i x w) ⟩
+          b * ((v * i) + - ((x * i) * (w * i)))
+            ≈⟨ *-congˡ (+-cong (÷≈ v y#0) (-‿cong (*-cong (÷≈ x y#0) (÷≈ w y#0)))) ⟨
+          b * ((v ÷ y) + - ((x ÷ y) * (w ÷ y)))
+            ≈⟨ *-congˡ (−-def _ _) ⟨
+          b * ((v ÷ y) − ((x ÷ y) * (w ÷ y)))
+            ∎
+          where i = 1# ÷ y
+        go s (no _)     x y b v w _ = 0+0
+genOK (inj₂ (max s)) = λ { (x , y) b (v , w) _ → go s (s ≟ˢ s₀) x y b v w }
+  where go : ∀ s e (x y b v w : Car s) →
+             dotS s e (S._*_ s b (O._≥ᶜ_ s x y)) v
+               + dotS s e (O._−_ s b (S._*_ s b (O._≥ᶜ_ s x y))) w
+             ≈ dotS s e b (S._+_ s (S._*_ s (O._≥ᶜ_ s x y) v) (O._−_ s w (S._*_ s (O._≥ᶜ_ s x y) w)))
+        go s (yes refl) x y b v w = begin
+          (b * g) * v + (b − b * g) * w
+            ≈⟨ +-congˡ (*-congʳ (−-def b _)) ⟩
+          (b * g) * v + (b + - (b * g)) * w
+            ≈⟨ +-congˡ (distribʳ w b _) ⟩
+          (b * g) * v + (b * w + - (b * g) * w)
+            ≈⟨ +-congˡ (+-congˡ (-‿distribˡ-* _ w)) ⟨
+          (b * g) * v + (b * w + - ((b * g) * w))
+            ≈⟨ +-cong (solve 3 (λ b g v → (b :* g) :* v := b :* (g :* v)) ≈refl b g v)
+                      (lin ≈refl (solve 3 (λ b g w → (b :* g) :* w := b :* (g :* w)) ≈refl b g w)) ⟩
+          b * (g * v) + b * (w + - (g * w))
+            ≈⟨ distribˡ b _ _ ⟨
+          b * (g * v + (w + - (g * w)))
+            ≈⟨ *-congˡ (+-congˡ (−-def w _)) ⟨
+          b * (g * v + (w − g * w))
+            ∎
+          where g = O._≥ᶜ_ s₀ x y
+        go s (no _)     x y b v w = 0+0
+genOK (inj₂ (ge s)) = λ { (x , y) b (v , w) _ → go s (s ≟ˢ s₀) b v w }
+  where go : ∀ s e (b v w : Car s) →
+             dotS s e (S.0# s) v + dotS s e (S.0# s) w ≈ dotS s e b (S.0# s)
+        go s (yes refl) b v w = trans (+-cong (zeroˡ v) (zeroˡ w)) (trans 0+0 (sym (zeroʳ b)))
+        go s (no _)     b v w = 0+0
+genOK (inj₂ (exp s)) = λ x b v _ → go s (s ≟ˢ s₀) x b v
+  where go : ∀ s e (x b v : Car s) →
+             dotS s e (S._*_ s b (O.e^ s x)) v ≈ dotS s e b (S._*_ s (O.e^ s x) v)
+        go s (yes refl) x b v = *-assoc b _ v
+        go s (no _)     x b v = ≈refl
+genOK (inj₂ (log s)) = λ x b v d → go s (s ≟ˢ s₀) x b v d
+  where go : ∀ s e (x b v : Car s) → DefS s e (λ x → 0# < x) x →
+             dotS s e (O._÷_ s b x) v ≈ dotS s e b (O._÷_ s v x)
+        go s (yes refl) x b v 0<x = begin
+          (b ÷ x) * v          ≈⟨ *-congʳ (÷≈ b x#0) ⟩
+          (b * i) * v          ≈⟨ solve 3 (λ b i v → (b :* i) :* v := b :* (v :* i)) ≈refl b i v ⟩
+          b * (v * i)          ≈⟨ *-congˡ (÷≈ v x#0) ⟨
+          b * (v ÷ x)          ∎
+          where i = 1# ÷ x
+                x#0 = pos⇒#0 0<x
+        go s (no _)     x b v _ = ≈refl
+
+------------------------------------------------------------------------
+-- The theorem
+
+open M.Proof zeroOK plusOK genOK public using (correct; correct-just)
+open M public using (T; Def; dot; OK)
