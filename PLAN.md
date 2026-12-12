@@ -360,12 +360,17 @@ applied. Matmul is benchmarked against NumPy/BLAS.
   logits and softmax probabilities; `make test-io` checks a 3×6→5→4
   network (written by `test/mlp_data.py`) against the reference world,
   and NumPy agrees.
-- **Next: MNIST.** The reference oracle evaluates tensors as functions,
-  so it is only practical for small networks. At MNIST size, compare
-  with NumPy instead, and measure accuracy. This needs the dataset
-  (downloaded) and trained weights (trained in NumPy until M6 gives AD).
-  An argmax (or a comparison in linalg bodies) is also still missing,
-  so predictions would be taken from the probabilities outside.
+- **MNIST (done).** `make mnist` downloads MNIST into `build/mnist/raw`
+  (once), trains a 784→128→10 MLP in NumPy (`test/mnist_train.py`; 5
+  epochs of SGD, 4 s) and writes the 10000 test images and parameters as
+  CSV. The generated program (`Testing.MLP.mnist`) reads all 7.9M numbers,
+  runs inference and writes logits and probabilities in 2.8 s, using 111 MB.
+  `test/mnist_check.py` compares with NumPy in float32: max logit
+  difference 7.6e-6, identical predictions, test accuracy 96.84%. The
+  reference oracle is too slow at this size; the small network covers it.
+  Predictions are still taken outside (no argmax op yet). Most of the run
+  time is CSV parsing (`rt_fread_f32` via fscanf); a binary format would
+  be the fix if it matters.
 ### M6 — Automatic differentiation as functors  *(3–4 weeks)*
 - **Forward mode:** interpret at the dual-number semiring `R[ε]`. Correctness
   comes from naturality of `⟦_⟧ᴿ` w.r.t. the hom `R[ε] → R`, plus the
@@ -404,9 +409,9 @@ applied. Matmul is benchmarked against NumPy/BLAS.
 
 ## 4. Immediate next steps
 
-1. **M5: neural-network inference.** Tensor I/O, inputs on disk and a
-   small MLP are done. Next, MNIST (data and NumPy-trained weights,
-   checked against NumPy at full size), then a CNN.
+1. **M5: neural-network inference.** Tensor I/O, inputs on disk, a small
+   MLP and MNIST are done. Next, a CNN on MNIST (convolution and pooling
+   from Linear.Index.Affine windows), and an argmax.
 2. Effects follow-ups: a surface syntax for `Prog` (contexts by name
    rather than `π₂ ∘ π₁`), and an effectful block semantics to prove
    the codegen handler correct.
@@ -577,7 +582,7 @@ can't import it.
 | `Testing.IO` | (M4) A program that loops (nested, multi-value state, while), logs to stderr, writes two CSV files and returns an exit code; `expected` = the oracle world. `make test-io` |
 | `Testing.TensorIO` | (M5) Tensor CSV round trips: writes files, reads them as f32 / i32 / rank-0 i64 tensors (mixed separators, negatives), prints them and transpose / matvec results. Run by `make test-io` |
 | `NN.MLP` | (M5) `dense` (matmul + broadcast bias), `relu`, `mlp₂` for any sizes; `dense-entry` |
-| `Testing.MLP` | (M5) MLP inference with inputs and weights read at run time; `expectedIn` (reference world from the files on disk, read by the driver); `small` (3×6→5→4) is checked by `make test-io` |
+| `Testing.MLP` | (M5) MLP inference with inputs and weights read at run time; `expectedIn` (reference world from the files on disk, read by the driver); `small` (3×6→5→4) is checked by `make test-io`; `mnist` (784→128→10, 10000 images) by `make mnist` |
 | `Examples.MatMul` | (M3) `refl` tests: matmul's affine maps and a concrete product over ℕ |
 | `Linear.Reindex R` | (M3) `Idx` (position maps), `f*` and `f_!` as functors `Pull : Idx^op → Lin` and `Push : Idx → Lin`, `f_! ≈ (f*)ᵀ`, and `f*` is a gather |
 

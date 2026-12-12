@@ -28,7 +28,7 @@ LINALG_PIPELINE := --one-shot-bufferize=bufferize-function-boundaries \
   --convert-index-to-llvm --convert-func-to-llvm --convert-cf-to-llvm \
   --reconcile-unrealized-casts
 
-.PHONY: check profile gen hello poly raw test-random test-linalg test-io bench clean
+.PHONY: check profile gen hello poly raw test-random test-linalg test-io mnist bench clean
 .PRECIOUS: $(BUILD)/%.mlir $(BUILD)/%.ll
 
 check:
@@ -75,6 +75,13 @@ test-linalg: $(GEN)
 test-io: $(GEN)
 	MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) \
 	LINALG_PIPELINE="$(LINALG_PIPELINE)" test/io.sh
+
+# M5: MNIST inference.  Downloads MNIST into build/mnist/raw if absent,
+# trains an MLP in NumPy, runs the generated program on the 10000 test
+# images, and compares its logits with NumPy's.
+mnist: $(GEN)
+	MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) \
+	LINALG_PIPELINE="$(LINALG_PIPELINE)" test/mnist.sh
 
 # M3 benchmark: emitted matmul (loops / vectorized) against NumPy.
 bench: $(GEN)

@@ -130,3 +130,8 @@ expectedIn net files = outcome (execIn (world "" "" files []) (program net))
 -- The small network checked by make test-io.
 small : Net
 small = record { b = 3 ; n = 6 ; h = 5 ; m = 4 ; dir = "build/mlp" }
+
+-- MNIST: the 10000 test images through a 784 → 128 → 10 MLP (make
+-- mnist; checked against NumPy, since the oracle is too slow here).
+mnist : Net
+mnist = record { b = 10000 ; n = 784 ; h = 128 ; m = 10 ; dir = "build/mnist" }
