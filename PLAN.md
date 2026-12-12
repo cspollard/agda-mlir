@@ -244,7 +244,10 @@ adds one should add an entry.
   97.45% (with symbolic zeros, more mul/add pairs fuse; without
   contraction the result matches NumPy's to 7e-2 and 97.54%).
 - Fusion, tiling and vectorisation (`runtime/linalg.transform.mlir`)
-  may change the order of floating-point additions.
+  may change the order of floating-point additions. (The matmul,
+  convolution and dense-layer tilings keep each reduction in its
+  original order, accumulating into a register tile; for them only
+  fused multiply-adds, above, change results.)
 - `-mcpu=native`: executables are tuned to the host.
 
 *Testing.*
@@ -656,8 +659,9 @@ to MLIR's dead-code removal).
 4. Smaller items, interleaved: surface syntax for convolution and pooling;
    the fusion follow-ups below.
 5. Performance: single-core work is done (see "Performance (M7, single
-   core)": MNIST training 94 s to 4.3 s). Next: threads, convolution
-   tiling, packing B into contiguous panels, a binary reader.
+   core)": MNIST training 94 s to 2.9 s). Next, as listed there:
+   convolution tiling, reading data once, threads above a size
+   threshold, the small ops between matmuls.
 
 ### Performance (M7, single core)
 
@@ -674,8 +678,7 @@ Single-threaded, Apple M2 Pro, Homebrew LLVM 23.1.7. `make mnist-train`
 | test accuracy | 97.54% | 97.58% (NumPy replay 97.54%; parameters within 2e-2) |
 
 Other runs (`make mnist`, same accuracies 96.84% / 96.88%): MLP inference
-1.9 s to 0.27 s; CNN inference 1.3 s to 0.57 s (its convolution is not
-tiled yet, so that is mostly the remaining scalar loops).
+1.9 s to 0.15 s; CNN inference 1.3 s to 0.19 s (convolutions, below).
 
 How the split was measured: `sample` on the running program (before: one
 8 s window, 76% of samples in the generated loops, the rest in
@@ -736,6 +739,46 @@ deallocation, `convert-linalg-to-loops`, `convert-vector-to-scf=full-unroll`
 test-linalg`, `test-grad`, `test-io`, `mnist`, `mnist-train` (with its NumPy
 replay) pass under it. `make bench` keeps its own pipeline.
 
+**Convolutions** (done; CNN inference 0.45 s, range 0.44-0.56, to 0.19 s,
+median of 5 runs; peak 291 MB unchanged). Timing probes (a scratch
+`rt_tick` between the stages of `build/mnist_cnn.mlir`), before:
+reading the 10000 test images ~60 ms, convolution + fill + bias + ReLU
+~155 ms, pooling ~20 ms, the 10-class dense layer ~158 ms (the
+convolution and the dense layer, scalar loops, were both hot; the
+dense layer is a generic with loops (parallel x2, reduction x3)
+reading the pooled 4-d tensor, which matches no matmul rule). Now
+(same file, still matching by `iterator_types`):
+- (p, p, r, r, r): `(4 x 16) x 1 x 1 x 1` register tiles from
+  `multitile_sizes` on the two parallel loops, the three reduction loops
+  sequential in their original order, vectorised, accumulators hoisted
+  over all three loops (no flattening of the reduction dims was needed;
+  there is no collapse transform op for generics in this LLVM). Dense
+  layer 158 ms to 7.5 ms.
+- (p, p, p, p, r, r, r): `transform.structured.specialize` to
+  `linalg.conv_2d_nhwc_hwcf` (works for this layout, with strides),
+  tiled `1 x 1 x tw x toc` over (n, oh, ow, oc) with kh and kw as
+  loops (tw ~ 8, toc ~ 16 from `multitile_sizes`: 26 x 8 gives two ow
+  tiles, no oc split), `transform.structured.decompose` to
+  `conv_1d_nwc_wcf`, vectorised (in-channel inside the contraction;
+  order kh, kw, ic preserved) and lowered to outer-product FMAs.
+  Generic vectorisation fails on the `d1 + d4` maps, hence the named
+  op. Convolution stage 155 ms to ~42 ms; ow tile targets 4, 8, 13,
+  26 all measure the same, as what is left is mostly memory (the
+  216 MB `10000x26x26x8` output is zero-filled, written, then read by
+  the pooling).
+Not done: pooling (max combiner, 6 loops, ~20 ms, memory bound; it
+would pay only fused with the convolution), fusing the fill and the
+convolution output through bias/ReLU/pool (`tile_using_for` plus
+producer fusion), and the 60 ms of input reading and 216 MB intermediate
+(data handling, item 2). Fragile: the rules match by loop structure
+only, so any generic of those shapes is taken (failures are suppressed
+per op, and a failed convolution stays a named `linalg.conv_*` op,
+which still lowers correctly); the in-channel loop is not tiled
+(unrolled in the vector code; a convolution with hundreds of input
+channels would need tiling it, in the order kh, kw, ic, i.e. as a
+loop inside kw); `tile_using_for` needs the number of loop results
+written out (6 and 5 here), so the sequences are per rank.
+
 Fragile or worth knowing:
 - Orientation: the tiles are chosen by loop position, not by operand
   strides, so a contraction whose output is stored transposed relative to
@@ -752,32 +795,45 @@ Fragile or worth knowing:
   function, same ABI) so such programs link without the MLIR runtime.
 - Failures in the schedule are suppressed per op (`failures(suppress)`):
   an op that cannot be tiled or vectorised stays a plain linalg op.
-- `x + 0.0` is not folded by MLIR (signed zeros), and reverse-mode AD emits
-  many of them (`(a*b + 0.0) + acc`), so the AD contractions are not
-  named matmuls and could not be specialised (`--linalg-specialize-generic-ops`).
-  Dropping the zero terms in `AD.Reverse` (or emitting `fastmath<nsz>`
-  and a pass that uses it) would help, but changes what the AD proof
-  talks about; it was not done.
+- `x + 0.0` is not folded by MLIR (signed zeros). Reverse-mode AD
+  emitted many such terms; since 2026-12-12 it uses symbolic zeros
+  (`AD.Reverse.Rᵒ`, M6), which brought training to 2.9 s.
 - The pass order matters: the schedule needs the canonicalized,
   fused IR, and `hoist_loop_invariant_subsets` must run after the
   vector patterns.
 - `llc -mcpu=native` makes executables host-specific.
 
-What remains: convolution (rank-7 generics, untiled), the
-elementwise/reduction ops (autovectorised, a few percent), reading
-(~1 s: a binary tensor format written once from the CSV would make it
-negligible, but changes the files, not just `rt.c`), the 5x re-read of the
-training set (the program reopens it every epoch), dW1's extra zero adds,
-and packing and cache tiling for matmuls much larger than L2. Next step,
-multithreading: `--convert-linalg-to-parallel-loops` +
-`--convert-scf-to-openmp` (or `scf.forall` from the schedule, tiling m and
-n only). Care: a reduction output (the layer-1 weight gradient, the
-bias gradients) is written by every iteration of its reduction loop, so
-only the parallel (m, n) loops may be distributed, never k, and ops
-whose output is a reduction over a parallel-looking loop (the
-`(reduction, parallel)` sums that scatter into a vector) need either the
-reduction loop sequential inside each parallel tile or per-thread partial
-sums combined afterwards (which reassociates floats).
+**Status 2026-12-12** (after symbolic zeros): training 2.9 s, 8 MB
+peak: ~1.2 s reading (CSV, 5 passes), ~1.7 s compute. NumPy on the same
+loop (data preloaded, OpenBLAS): 1.5 s on one thread, 16 s with its
+default threads (the matrices, 100×784 by 784×128, are too small for
+threads to pay off).
+
+Next, in order:
+1. *Convolutions* (done 2026-12-12): CNN inference 0.45 s to 0.19 s
+   (dense layer 158 ms to 7.5 ms, convolution 155 ms to 42 ms; see
+   "Convolutions" above).
+2. *Read the data once* (~1 s of 2.9 s): the program reopens the
+   training set every epoch. Either keep it in memory (~190 MB peak
+   against 8 MB now: a trade-off) or convert it once to a binary tensor
+   file read with one copy per pass (changes the data files, not just
+   `rt.c`).
+3. *Multithreading*, only above a size threshold (NumPy's threaded run
+   is 10× slower at this size): `--convert-linalg-to-parallel-loops` +
+   `--convert-scf-to-openmp` (or `scf.forall` from the schedule, tiling
+   m and n only). Care: a reduction output (the layer-1 weight
+   gradient, the bias gradients) is written by every iteration of its
+   reduction loop, so only the parallel (m, n) loops may be
+   distributed, never k; ops whose output is a reduction over a
+   parallel-looking loop (the `(reduction, parallel)` sums that scatter
+   into a vector) need either the reduction loop sequential inside each
+   parallel tile or per-thread partial sums combined afterwards (which
+   reassociates floats: add to §1.8).
+4. *The small ops between the matmuls* (softmax, gradient bookkeeping),
+   now a noticeable share: `0 − b` (from `sub`'s rule) as a negation
+   given a `neg` generator, and fusing the remaining elementwise and
+   reduction ops.
+Also: packing and cache tiling for matmuls much larger than L2.
 
 ### Matmul benchmark (M3 exit)
 
