@@ -6,8 +6,8 @@
 --
 --   softmax g = fun₁ λ x →
 --     let′ m ≔ max[ g ] x ⨾
---     let′ e ≔ map₂ id′ g (λ a b → exp (a - b)) x m ⨾
---     map₂ id′ g (λ a t → a / t) e (sum[ g ] e)
+--     let′ e ≔ map₂ id′ (fromⁱ g) (λ a b → exp (a - b)) x m ⨾
+--     map₂ id′ (fromⁱ g) (λ a t → a / t) e (sum[ g ] e)
 --
 -- that is:
 --
@@ -34,6 +34,7 @@ open import Data.Sum.Base using (inj₁; inj₂)
 
 open import Syntax.Ty
 open import Linear.Index hiding (⟦_⟧)
+open import Linear.Index.Affine using (idᵃ; fromⁱ)
 open import Signature.Arith using (S; isFloat)
 open import Signature.Real using (Body)
 import Signature.Real as Re
@@ -55,7 +56,7 @@ module PointFree (s : Scalar) .(fl : True (isFloat s)) where
   softmaxPF : ∀ {Z T} (g : Z ⇒ⁱ T) → .(True (distinct (results g))) →
               Ins (Z ∷ []) s ⇒ Tsr Z s
   softmaxPF {Z} {T} g d =
-    F.gen (map s (idⁱ Z ∷ g ∷ []) divide) F.∘ F.⟨ e , F.⟨ total , F.! ⟩ ⟩
+    F.gen (map s (idᵃ Z ∷ fromⁱ g ∷ []) divide) F.∘ F.⟨ e , F.⟨ total , F.! ⟩ ⟩
     where
       x : Ins (Z ∷ []) s ⇒ Tsr Z s
       x = F.π₁
@@ -67,10 +68,10 @@ module PointFree (s : Scalar) .(fl : True (isFloat s)) where
       shifted = F.⟨ x , F.⟨ m , F.! ⟩ ⟩
 
       e : Ins (Z ∷ []) s ⇒ Tsr Z s
-      e = F.gen (map s (idⁱ Z ∷ g ∷ []) expSub) F.∘ shifted
+      e = F.gen (map s (idᵃ Z ∷ fromⁱ g ∷ []) expSub) F.∘ shifted
 
       total : Ins (Z ∷ []) s ⇒ Tsr T s
-      total = (F.gen (reduce s sumᶜ g {d}) F.∘ F.gen (map s (idⁱ Z ∷ g ∷ []) expSub)) F.∘ shifted
+      total = (F.gen (reduce s sumᶜ g {d}) F.∘ F.gen (map s (idᵃ Z ∷ fromⁱ g ∷ []) expSub)) F.∘ shifted
 
 open PointFree public using (softmaxPF)
 
@@ -86,8 +87,8 @@ module _ (s : Scalar) .(fl : True (isFloat s)) where
   softmax : ∀ {Z T} (g : Z ⇒ⁱ T) → .(True (distinct (results g))) → Tsr Z s ⇒ Tsr Z s
   softmax g d = fun₁ λ x →
     let′ m ≔ max[ g ] {both fl d} x ⨾
-    let′ e ≔ map₂ id′ g (λ a b → exp (a - b)) x m ⨾
-    map₂ id′ g (λ a t → a / t) e (sum[ g ] {d} e)
+    let′ e ≔ map₂ id′ (fromⁱ g) (λ a b → exp (a - b)) x m ⨾
+    map₂ id′ (fromⁱ g) (λ a t → a / t) e (sum[ g ] {d} e)
 
 ------------------------------------------------------------------------
 -- The two agree in every model, by computation.

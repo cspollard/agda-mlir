@@ -29,6 +29,7 @@ open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl; sym; 
 open import Syntax.Ty
 open import Linear.Index using (Prod; P; foldᴾ; foldᴾ-cong; eqᴾ; ⌜_⌝; _⇒ⁱ_)
 import Linear.Index as I
+open import Linear.Index.Affine using (⟦_⟧ᵃ)
 open import Linear.Sum.Base using (∑-cong≡)
 import Linear.Einsum.Base
 open import Signature.Linalg
@@ -69,7 +70,7 @@ gatherAll-resp : ∀ {s Z Ss} (fs : Maps Z Ss) {xs ys : ⟦ Ins Ss s ⟧ₒ} →
                  xs ≋⟨ Ins Ss s ⟩ ys → ∀ z → gatherAll fs xs z ≡ gatherAll fs ys z
 gatherAll-resp []       e         z = refl
 gatherAll-resp (f ∷ fs) {_ , _} {_ , _} (e , es) z =
-  cong₂ _,_ (e (I.⟦ f ⟧ z)) (gatherAll-resp fs es z)
+  cong₂ _,_ (e (⟦ f ⟧ᵃ z)) (gatherAll-resp fs es z)
 
 combine-resp : ∀ s c {Z T} (g : Z ⇒ⁱ T) {v w : P Z → _} → (∀ z → v z ≡ w z) →
                ∀ t → combine s c g v t ≡ combine s c g w t

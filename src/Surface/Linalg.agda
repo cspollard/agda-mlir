@@ -23,7 +23,8 @@ open import Data.Nat.Base using (ℕ)
 open import Data.Sum.Base using (inj₁; inj₂)
 
 open import Syntax.Ty
-open import Linear.Index using (Prod; _⇒ⁱ_; idⁱ)
+open import Linear.Index using (Prod; _⇒ⁱ_)
+open import Linear.Index.Affine using (_⇒ᵃ_; idᵃ)
 open import Signature.Arith as Ar using (S; isFloat)
 open import Signature.Real as Re using (Body)
 open import Signature.Linalg as La using (Linalg; Tsr; Args; Comb; sumᶜ; maxᶜ; validReduce)
@@ -101,14 +102,14 @@ body₃ k = B.fun₃ k BF.∘ BF.⟨ BF.π₁ , BF.⟨ BF.π₁ BF.∘ BF.π₂ 
 
 -- Pointwise maps over the iteration shape Z, each input read through
 -- its index map (so broadcasting is an index map that drops axes).
-map₁ : (f : Z ⇒ⁱ S₁) → Body₁ s → Tm Δ (Tsr S₁ s) → Tm Δ (Tsr Z s)
+map₁ : (f : Z ⇒ᵃ S₁) → Body₁ s → Tm Δ (Tsr S₁ s) → Tm Δ (Tsr Z s)
 map₁ f k x = op (La.map _ (f La.∷ La.[]) (body₁ k)) (x , ⟨⟩)
 
-map₂ : (f₁ : Z ⇒ⁱ S₁) (f₂ : Z ⇒ⁱ S₂) → Body₂ s →
+map₂ : (f₁ : Z ⇒ᵃ S₁) (f₂ : Z ⇒ᵃ S₂) → Body₂ s →
        Tm Δ (Tsr S₁ s) → Tm Δ (Tsr S₂ s) → Tm Δ (Tsr Z s)
 map₂ f₁ f₂ k x y = op (La.map _ (f₁ La.∷ f₂ La.∷ La.[]) (body₂ k)) (x , y , ⟨⟩)
 
-map₃ : (f₁ : Z ⇒ⁱ S₁) (f₂ : Z ⇒ⁱ S₂) (f₃ : Z ⇒ⁱ S₃) → Body₃ s →
+map₃ : (f₁ : Z ⇒ᵃ S₁) (f₂ : Z ⇒ᵃ S₂) (f₃ : Z ⇒ᵃ S₃) → Body₃ s →
        Tm Δ (Tsr S₁ s) → Tm Δ (Tsr S₂ s) → Tm Δ (Tsr S₃ s) → Tm Δ (Tsr Z s)
 map₃ f₁ f₂ f₃ k x y z =
   op (La.map _ (f₁ La.∷ f₂ La.∷ f₃ La.∷ La.[]) (body₃ k)) (x , y , z , ⟨⟩)
@@ -121,8 +122,8 @@ max[_] : (g : Z ⇒ⁱ T) → .{True (validReduce s maxᶜ g)} → Tm Δ (Tsr Z 
 max[ g ] {v} x = op (La.reduce _ maxᶜ g {v}) x
 
 -- The identity index map, for an input read at the iteration point.
-id′ : Z ⇒ⁱ Z
-id′ = idⁱ _
+id′ : Z ⇒ᵃ Z
+id′ = idᵃ _
 
 -- Einsum by named axes: einsum₂ "ij,jk->ik" x y is one generic
 -- (Signature.Linalg.Einsum).  The spec is checked against the shapes

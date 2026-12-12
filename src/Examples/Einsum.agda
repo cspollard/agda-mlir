@@ -15,6 +15,7 @@ open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl)
 
 open import Syntax.Ty
 open import Linear.Index
+open import Linear.Index.Affine using (_⇒ᵃ_; unit; ax; _,_)
 import Linear.Einsum.Spec as Spec
 open import Signature.Linalg using (mapReduce; sumᶜ; mulBody; _∷_; [])
 open import Signature.Linalg.Einsum using (einsum; einsumˢ; Ok; outShapeOf; planOf)

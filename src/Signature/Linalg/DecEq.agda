@@ -13,7 +13,7 @@ open import Data.Product.Base using (Σ; _,_)
 open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl)
 
 open import Linear.Index using (Prod)
-open import Linear.Index.DecEq using (eqIdx)
+open import Linear.Index.DecEq using (eqIdx; eqAff)
 open import Syntax.DecEq using (Dec₂; ⌊_⌋; _≟ˢ_; _≟ᴾ_; uip-O; strip)
 open import Signature.Real using (Body)
 open import Signature.DecEq using (eqBody)
@@ -28,7 +28,7 @@ eqComb _    _    = nothing
 eqMaps : ∀ {Z Ss Ss′} (fs : Maps Z Ss) (gs : Maps Z Ss′) →
          Maybe (_≡_ {A = Σ (List Prod) (Maps Z)} (Ss , fs) (Ss′ , gs))
 eqMaps []       []       = just refl
-eqMaps (f ∷ fs) (g ∷ gs) = eqIdx f g >>= λ { refl → eqMaps fs gs >>= λ { refl → just refl } }
+eqMaps (f ∷ fs) (g ∷ gs) = eqAff f g >>= λ { refl → eqMaps fs gs >>= λ { refl → just refl } }
 eqMaps _        _        = nothing
 
 eqLinalg : Dec₂ Linalg

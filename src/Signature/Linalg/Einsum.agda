@@ -29,6 +29,7 @@ open import Relation.Nullary.Decidable.Core using (Dec; yes; no; isYes)
 open import Syntax.Ty
 open import Syntax.DecEq using (_≟ᴾ_)
 open import Linear.Index using (Prod; _⊗_; π₁ⁱ)
+open import Linear.Index.Affine using (fromⁱ)
 import Linear.Einsum.Spec as Spec
 open Spec using (Sizes; plan; inShapes; outShape; redShape; envOf; outInInputs)
 open import Signature.Arith as Ar using (S)
@@ -38,7 +39,7 @@ import Syntax.Free Body as A
 
 toMaps : ∀ {Z Ss} → Spec.Maps Z Ss → La.Maps Z Ss
 toMaps Spec.[]       = La.[]
-toMaps (f Spec.∷ fs) = f La.∷ toMaps fs
+toMaps (f Spec.∷ fs) = fromⁱ f La.∷ toMaps fs
 
 -- The product of the operands (1 for none).
 prodBody : ∀ s Ss → Args Ss s A.⇒ S s

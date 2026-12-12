@@ -39,6 +39,7 @@ open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl)
 
 open import Syntax.Ty
 open import Linear.Index hiding (⟦_⟧)
+open import Linear.Index.Affine using (_⇒ᵃ_; unit; ax; win; _,_; fromⁱ)
 open import Linear.Shape.Flat using (toFin)
 open import Signature.Linalg
 open import Signature.Linalg.Fuse using (fuse)
@@ -50,6 +51,7 @@ open import NN.Softmax using (softmax; softmaxPF)
 import Surface.Linalg as Su
 open import Signature.Linalg.Einsum using (einsum)
 import Signature.Linalg.Named as N
+import Signature.Linalg.Conv as C
 open import Data.Bool.Base using () renaming (T to True)
 open import Data.Sum.Base using (inj₁; inj₂)
 import Syntax.Free Linalg as L
@@ -107,7 +109,7 @@ module Bodies (s : Scalar) where
 
 open L using (_⇒_; gen; _∘_)
 
-contr : ∀ s {Z S₁ S₂ T} (f₁ : Z ⇒ⁱ S₁) (f₂ : Z ⇒ⁱ S₂) (g : Z ⇒ⁱ T) → .{_ : _} → Case
+contr : ∀ s {Z S₁ S₂ T} (f₁ : Z ⇒ᵃ S₁) (f₂ : Z ⇒ᵃ S₂) (g : Z ⇒ⁱ T) → .{_ : _} → Case
 contr s {S₁ = S₁} {S₂} {T} f₁ f₂ g {v} =
   mkCase s (S₁ ∷ S₂ ∷ []) T (gen (mapReduce s sumᶜ (f₁ ∷ f₂ ∷ []) g (Bodies.mul′ s) {v}))
 
@@ -163,6 +165,16 @@ forScalar s =
   ∷ mkCase s (ι 4 ∷ ι 4 ∷ []) 𝟏 (gen (N.dot s 4))
   ∷ mkCase s (ι 3 ∷ ι 4 ∷ []) (ι 3 ⊗ ι 4) (gen (N.outer s 3 4))
   ∷ mkCase s (ι 4 ⊗ ι 4 ∷ []) 𝟏 (gen (N.trace s 4))
+  -- convolution and pooling (windows; sizes and strides generic)
+  ∷ mkCase s (ι 6 ∷ ι 3 ∷ []) (ι 4) (gen (C.conv1d s 3 2))
+  ∷ mkCase s (ι 2 ⊗ ι 4 ⊗ ι 4 ⊗ ι 2 ∷ ι 2 ⊗ ι 3 ⊗ ι 2 ⊗ ι 3 ∷ []) (ι 2 ⊗ ι 3 ⊗ ι 2 ⊗ ι 3)
+      (gen (C.conv2d s 1 1 {2} {2} {1} {1} {2} {2} {3}))
+  ∷ mkCase s (ι 1 ⊗ ι 4 ⊗ ι 3 ⊗ ι 2 ∷ ι 2 ⊗ ι 1 ⊗ ι 2 ⊗ ι 2 ∷ []) (ι 1 ⊗ ι 2 ⊗ ι 2 ⊗ ι 2)   -- stride 2
+      (gen (C.conv2d s 2 2 {1} {1} {1} {1} {0} {2} {2}))
+  ∷ mkCase s (ι 1 ⊗ ι 4 ⊗ ι 4 ⊗ ι 2 ∷ []) (ι 1 ⊗ ι 2 ⊗ ι 2 ⊗ ι 2)
+      (C.sumPool2d s 2 2 {1} {1} {1} {1} {1} {2} ∘ L.π₁)
+  ∷ mkCase s (ι 1 ⊗ ι 5 ⊗ ι 4 ⊗ ι 1 ∷ []) (ι 1 ⊗ ι 3 ⊗ ι 2 ⊗ ι 1)                    -- 3x3 window, stride 1
+      (C.sumPool2d s 1 1 {1} {2} {1} {2} {2} {1} ∘ L.π₁)
   -- einsum by named axes
   ∷ mkCase s (ι 2 ⊗ ι 3 ∷ []) (ι 3 ⊗ ι 2) (gen (einsum s "ij->ji" _))       -- transpose
   ∷ mkCase s (ι 3 ⊗ ι 3 ∷ []) 𝟏 (gen (einsum s "ii->" _))                     -- trace
@@ -178,6 +190,16 @@ forScalar s =
        ∘ L.⟨ L.π₁ , L.π₁ ∘ L.π₂ ⟩)
   ∷ []
 
+-- A convolutional layer: conv2d (2x2, 2 → 2 channels), a shifted ReLU
+-- max(a - 40, 0), and a 2x2 max pool at stride 2.
+cnn : ∀ s .(fl : True (Ar.isFloat s)) →
+      Ins (ι 1 ⊗ ι 5 ⊗ ι 5 ⊗ ι 2 ∷ ι 2 ⊗ ι 2 ⊗ ι 2 ⊗ ι 2 ∷ []) s L.⇒ Tsr (ι 1 ⊗ ι 2 ⊗ ι 2 ⊗ ι 2) s
+cnn s fl =
+  C.maxPool2d s fl 2 2 {1} {1} {1} {1} {1} {2}
+  ∘ Su.fun₁ (λ x → Su.map₁ Su.id′ (λ a → max (a - Su.lit 40) (Su.lit 0)) x)
+  ∘ gen (C.conv2d s 1 1 {1} {3} {3} {1} {1} {2} {2})
+  where open Su.Float s fl
+
 -- Float-only programs.  softmax is written in the surface syntax
 -- (m and e shared: 4 generics), softmaxPF point-free (6 generics).
 forFloat : (s : Scalar) → .(fl : True (Ar.isFloat s)) → List Case
@@ -189,6 +211,12 @@ forFloat s fl =
   ∷ mkCase s (ι 3 ⊗ ι 5 ∷ []) (ι 3 ⊗ ι 5) (mfuse (fuse (softmaxPF s fl {ι 3 ⊗ ι 5} (ax y0) _)))
   ∷ mkCase s (ι 3 ⊗ ι 4 ∷ []) (ι 4)                                                   -- column max
       (gen (reduce s maxᶜ {ι 3 ⊗ ι 4} (ax y1) {both fl _}) ∘ L.π₁)
+  ∷ mkCase s (ι 1 ⊗ ι 4 ⊗ ι 4 ⊗ ι 2 ∷ []) (ι 1 ⊗ ι 2 ⊗ ι 2 ⊗ ι 2)                  -- 2x2 max pool
+      (C.maxPool2d s fl 2 2 {1} {1} {1} {1} {1} {2} ∘ L.π₁)
+  ∷ mkCase s (ι 1 ⊗ ι 5 ⊗ ι 5 ⊗ ι 2 ∷ ι 2 ⊗ ι 2 ⊗ ι 2 ⊗ ι 2 ∷ []) (ι 1 ⊗ ι 2 ⊗ ι 2 ⊗ ι 2)  -- CNN layer
+      (cnn s fl)
+  ∷ mkCase s (ι 1 ⊗ ι 5 ⊗ ι 5 ⊗ ι 2 ∷ ι 2 ⊗ ι 2 ⊗ ι 2 ⊗ ι 2 ∷ []) (ι 1 ⊗ ι 2 ⊗ ι 2 ⊗ ι 2)
+      (mfuse (cnn s fl))
   ∷ mkCase s (ι 2 ⊗ ι 3 ∷ ι 2 ⊗ ι 3 ∷ []) (ι 2 ⊗ ι 3)                              -- (x - y) / exp y
       (Su.fun₂ (λ x y → Su.map₂ Su.id′ Su.id′ (λ a b → (a - b) / exp b) x y)
         ∘ L.⟨ L.π₁ , L.π₁ ∘ L.π₂ ⟩)

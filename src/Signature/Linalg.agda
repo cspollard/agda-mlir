@@ -21,9 +21,9 @@
 -- (fusion), see Linalg.Laws for this and the other laws.
 --
 -- Side conditions linalg needs (decidable, discharged by tt on closed
--- programs): every axis of Z occurs in some indexing map (loop bounds
--- are inferable), and g uses each axis at most once (the output map is
--- a projected permutation).
+-- programs): every axis of Z occurs as a plain result of some indexing
+-- map (loop bounds are inferable; windows do not count), and g uses
+-- each axis at most once (the output map is a projected permutation).
 ------------------------------------------------------------------------
 
 module Signature.Linalg where
@@ -45,6 +45,7 @@ open import Data.Sum.Base using (inj₁; inj₂)
 open import Syntax.Ty
 open import Syntax.Sig using (Sig)
 open import Linear.Index
+open import Linear.Index.Affine using (_⇒ᵃ_; ⟦_⟧ᵃ; dimsᵃ; affineMapᵃ; idᵃ)
 open import Signature.Arith as Arith using (Arith; S; isFloat)
 open import Signature.Real using (Body; RealOps; printBody; negInf)
 import Syntax.Free Body as A
@@ -69,11 +70,12 @@ Args : List Prod → Scalar → Obj
 Args []       s = 𝟙
 Args (_ ∷ Ss) s = Arith.S s × Args Ss s
 
--- One index map out of Z per input.
+-- One affine index map out of Z per input (Linear.Index.Affine:
+-- projections, and windows for convolution and pooling).
 infixr 5 _∷_
 data Maps (Z : Prod) : List Prod → Set where
   []  : Maps Z []
-  _∷_ : ∀ {S Ss} → Z ⇒ⁱ S → Maps Z Ss → Maps Z (S ∷ Ss)
+  _∷_ : ∀ {S Ss} → Z ⇒ᵃ S → Maps Z Ss → Maps Z (S ∷ Ss)
 
 ------------------------------------------------------------------------
 -- Side conditions
@@ -92,7 +94,7 @@ both {true} {true} _ _ = tt
 
 resultsAll : ∀ {Z Ss} → Maps Z Ss → List ℕ
 resultsAll []       = []
-resultsAll (f ∷ fs) = results f ++ resultsAll fs
+resultsAll (f ∷ fs) = dimsᵃ f ++ resultsAll fs
 
 covers : ∀ {Z} → List ℕ → Bool
 covers {Z} used = all (_∈ᵇ used) (upTo (rank Z))
@@ -147,7 +149,7 @@ module Reference {c ℓ} (R : Scalar → RawSemiring c ℓ) (ops : RealOps R) wh
   -- Gather every input at the iteration point z.
   gatherAll : ∀ {s Z Ss} → Maps Z Ss → ⟦ Ins Ss s ⟧ₒ → P Z → ⟦ Args Ss s ⟧ₒ
   gatherAll []       _        z = lift tt
-  gatherAll (f ∷ fs) (x , xs) z = x (⟦ f ⟧ z) , gatherAll fs xs z
+  gatherAll (f ∷ fs) (x , xs) z = x (⟦ f ⟧ᵃ z) , gatherAll fs xs z
 
   ⟦_⟧ᴳ : Gens
   ⟦ map s fs b           ⟧ᴳ xs z = Ar.⟦ b ⟧ (gatherAll fs xs z)
@@ -177,7 +179,7 @@ private
 
   mapsAll : ∀ {Z Ss} → Maps Z Ss → List String
   mapsAll []       = []
-  mapsAll (f ∷ fs) = affineMap f ∷ mapsAll fs
+  mapsAll (f ∷ fs) = affineMapᵃ f ∷ mapsAll fs
 
   tys : List Prod → Scalar → List String
   tys []       s = []
@@ -193,10 +195,14 @@ private
             (region : List String) → List String
   generic r out sc tO maps iters ins insTys region =
     (r <> " = linalg.generic {indexing_maps = [" <> intersperse ", " maps
-       <> "], iterator_types = [" <> intersperse ", " iters <> "]} ins("
-       <> intersperse ", " ins <> " : " <> intersperse ", " insTys
-       <> ") outs(" <> out <> " : " <> tO <> ") {")
+       <> "], iterator_types = [" <> intersperse ", " iters <> "]}" <> insClause ins insTys
+       <> " outs(" <> out <> " : " <> tO <> ") {")
     ∷ region List.++ ("} -> " <> tO) ∷ []
+    where
+    -- (no clause for no inputs)
+    insClause : List String → List String → String
+    insClause [] _      = ""
+    insClause ins insTys = " ins(" <> intersperse ", " ins <> " : " <> intersperse ", " insTys <> ")"
 
   unitLit : Comb → Scalar → String
   unitLit sumᶜ s = Arith.literal s 0
