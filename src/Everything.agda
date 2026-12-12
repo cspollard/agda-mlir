@@ -65,3 +65,5 @@ import Algebra.Ordered.Field.Properties
 import Linear.Sum.Ordered
 import Semantics.Lawful
 import NN.Softmax.Stable
+import Algebra.Ordered.Max
+import Linear.Prod.Fold

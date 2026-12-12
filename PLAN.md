@@ -382,8 +382,9 @@ fields, lattice operations, an abstract exponential over setoids, kept apart
 from constructions). When agda-reals provides them: replace the two stand-in
 modules by re-exports, add agda-reals to the `.agda-lib` dependencies, and
 instantiate `LawfulReal` with the Bishop reals to show the assumptions have a
-model. Still to add locally: max as a lattice operation (for max-pool and
-max-reduce laws), optionally −∞.
+model. Max lives in `Algebra.Ordered.Max`: with a bottom −∞ for reductions
+(`LawfulMax`), and order-compatible on the field (`IsOrderedMax`, not yet
+used); they are separate because an ordered field has no least element.
 
 ### Later (M3 follow-ups)
 
@@ -456,11 +457,13 @@ can't import it.
 | `Signature.Linalg.Einsum` | (M3) `einsumˢ s spec sizes` (generic in the sizes) and `einsum s spec Ss` (closed shapes, checked): one sum-of-products `mapReduce` with output map `π₁ⁱ`; `planOf` exposes the index maps |
 | `Examples.Einsum` | (M3) Checks by computation: output shapes, the hand-written matmul generator, closed `einsum` = named ops, the affine maps, accepted and rejected specs |
 | `Linear.Index.Affine` | (M3) Affine index maps `_⇒ᵃ_`: projections plus windows `win st a b` reading `st·i + j`, extent `suc (st ⋆ m + q)` computed (exact for symbolic sizes); `fromⁱ`, `_∘ᵃⁱ_` (precompose a projection), `proj?`, printing (`d1 * 2 + d4`). Not a category: windows of windows are not affine maps |
-| `Signature.Linalg.Conv` | (M3) `conv1d`, `conv2d` (NHWC × HWCF, strides), `sumPool2d`, `maxPool2d`, generic in all sizes and strides; pools supply linalg's shape-only window operand; entry theorems over any semiring |
+| `Signature.Linalg.Conv` | (M3) `conv1d`, `conv2d` (NHWC × HWCF, strides), `sumPool2d`, `maxPool2d`, generic in all sizes and strides; pools supply linalg's shape-only window operand; entry theorems for conv and sum pool over any semiring, and for max pool (`MaxLaws`: the max over the window) in any `LawfulMax` model |
 | `Algebra.Ordered.Field` | **Local stand-in for agda-reals** (to be replaced by re-exports when it provides setoid-level abstract structures): `IsOrderedHeytingField` (stdlib `IsHeytingField` + strict order: asymmetric, cotransitive, inducing `#`, `0 < 1`, translation-invariant, positive products), `IsExp` (`exp 0 ≈ 1`, `exp (x + y) ≈ exp x · exp y`, positive, monotone); bundles `OrderedHeytingField`, `Exponential` |
 | `Algebra.Ordered.Field.Properties` | **Local stand-in** (as above): `_≤_ = ¬ (y < x)`, positivity of sums of nonnegatives (via cotransitivity), `pos⇒#0`, `*-cancelʳ` by an element apart from 0 |
+| `Algebra.Ordered.Max` | **Local stand-in** (agda-reals lattice and −∞ items): `IsMaxMonoid ≈ ⊔ ⊥` (max with a bottom: commutative idempotent monoid; floats, extended reals) and `IsOrderedMax` (the bottomless, order-compatible max of an ordered field). Separate because an ordered field has no least element |
+| `Linear.Prod.Fold` | Folds in any monoid: `fold-ε`, `fold-pick` (a fold masked to one position is that value), `fold-π₁` (a fold masked to a fibre of the first projection is a fold over the rest) |
 | `Linear.Sum.Ordered` | Over an ordered Heyting field: `δ-view` (δ a b ≈ 0 or a ≡ b), `δ-refl`, `∑-nonneg`, `∑-pos` (one positive term makes the sum positive) |
-| `Semantics.Lawful` | `LawfulReal Rs ops s`: the model's semiring at a float scalar is an ordered Heyting field, `e^` an exponential, `x − y ≈ x + − y`, `(x ÷ y) · y ≈ x` when `y # 0` (total division otherwise unconstrained, as for floats) |
+| `Semantics.Lawful` | `LawfulMax Rs ops s`: `(⊔, −∞)` is an `IsMaxMonoid`. `LawfulReal Rs ops s`: the model's semiring at a float scalar is an ordered Heyting field, `e^` an exponential, `x − y ≈ x + − y`, `(x ÷ y) · y ≈ x` when `y # 0` (total division otherwise unconstrained, as for floats) |
 | `NN.Softmax.Stable` | `stable`: `softmaxPF` (max-shifted) ≈ `softmaxNaive` entrywise in every lawful model; `core`: any shift constant on fibres cancels |
 | `Signature.Linalg.Named` | (M3) `matmul`, `matvec`, `transpose`, `dot`, `outer`, `trace` as einsums for all sizes; `einsum-sum` (an entry is the sum over reduced letters of the product of the operands) and each op's entry theorem; `matmul-∘`: matmul is composition in Lin |
 | `Surface.Linalg` | (M3) Surface syntax for tensors: `map₁/₂/₃` with bodies as lambdas (`+ * - / exp max lit`), `sum[ g ]`, `max[ g ]`, `einsum₁/₂/₃ "spec"`; float evidence as `True (isFloat s)`, or `open Float s fl` in generic code |

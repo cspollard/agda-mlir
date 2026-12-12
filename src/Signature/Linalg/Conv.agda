@@ -20,7 +20,8 @@
 -- holds by computation (only max pooling asks for a float scalar).
 --
 -- Laws: each entry is the sum over the window (and input channels) of
--- the products, x read at  stride · output index + window index.
+-- the products, x read at  stride · output index + window index; a max
+-- pool's entry is the max over its window (MaxLaws).
 ------------------------------------------------------------------------
 
 module Signature.Linalg.Conv where
@@ -42,6 +43,8 @@ open import Signature.Linalg using (Linalg; Ins; Tsr; Maps; []; _∷_; map; mapR
 import Syntax.Free Signature.Linalg.Linalg as F
 open import Data.Sum.Base using (inj₁)
 open import Signature.Real using (RealOps)
+open import Semantics.Lawful using (LawfulMax)
+open import Linear.Index using (foldᴾ)
 import Syntax.Free Signature.Real.Body as A
 
 ------------------------------------------------------------------------
@@ -165,3 +168,22 @@ module Laws {c ℓ} (Rs : Scalar → Semiring c ℓ) (ops : RealOps (λ s → Se
   sumPool2d-entry s sh sw {n} {oh} {ow} {kh} {kw} {ch} x b i j k =
     Linear.Einsum.scatter-π₁ (Rs s) (Out₄ n oh ow ch) (Win kh kw)
       (λ { ((b′ , i′ , j′ , k′) , (p , q)) → x (b′ , winF sh i′ p , winF sw j′ q , k′) }) (b , i , j , k)
+
+------------------------------------------------------------------------
+-- Max pooling, in every model whose max with −∞ is lawful: an entry is
+-- the max over its window (a fold over Win; only the monoid laws of
+-- (⊔, −∞) are used, Linear.Prod.Fold).
+
+module MaxLaws {c ℓ} (Rs : Scalar → Semiring c ℓ) (ops : RealOps (λ s → Semiring.rawSemiring (Rs s)))
+               (s : Scalar) (Lm : LawfulMax Rs ops s) where
+  open Reference (λ s → Semiring.rawSemiring (Rs s)) ops
+  open Semiring (Rs s) using (_≈_)
+  open RealOps ops using (_⊔_; -∞)
+  open import Linear.Prod.Fold (LawfulMax.monoid Lm) using (fold-π₁)
+
+  maxPool2d-entry : ∀ .(fl : True (isFloat s)) sh sw {n oh ow kh kw ch} x b i j k →
+    ⟦ maxPool2d s fl sh sw {n} {oh} {ow} {kh} {kw} {ch} ⟧ x (b , i , j , k)
+      ≈ foldᴾ (-∞ s) (_⊔_ s) (Win kh kw) (λ { (p , q) → x (b , winF sh i p , winF sw j q , k) })
+  maxPool2d-entry fl sh sw {n} {oh} {ow} {kh} {kw} {ch} x b i j k =
+    fold-π₁ (Out₄ n oh ow ch) (Win kh kw) (b , i , j , k)
+      (λ { ((b′ , i′ , j′ , k′) , (p , q)) → x (b′ , winF sh i′ p , winF sw j′ q , k′) })
