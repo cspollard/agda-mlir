@@ -171,6 +171,12 @@ forScalar s =
       (gen (C.conv2d s 1 1 {2} {2} {1} {1} {2} {2} {3}))
   ∷ mkCase s (ι 1 ⊗ ι 4 ⊗ ι 3 ⊗ ι 2 ∷ ι 2 ⊗ ι 1 ⊗ ι 2 ⊗ ι 2 ∷ []) (ι 1 ⊗ ι 2 ⊗ ι 2 ⊗ ι 2)   -- stride 2
       (gen (C.conv2d s 2 2 {1} {1} {1} {1} {0} {2} {2}))
+  -- many input channels: 40 = 5 chunks of 8, and 19 = 8 + 8 + 3 (the
+  -- schedule cuts the channel loop into chunks of at most 8)
+  ∷ mkCase s (ι 1 ⊗ ι 3 ⊗ ι 3 ⊗ ι 40 ∷ ι 2 ⊗ ι 2 ⊗ ι 40 ⊗ ι 2 ∷ []) (ι 1 ⊗ ι 2 ⊗ ι 2 ⊗ ι 2)
+      (gen (C.conv2d s 1 1 {1} {1} {1} {1} {1} {40} {2}))
+  ∷ mkCase s (ι 1 ⊗ ι 3 ⊗ ι 3 ⊗ ι 19 ∷ ι 2 ⊗ ι 2 ⊗ ι 19 ⊗ ι 2 ∷ []) (ι 1 ⊗ ι 2 ⊗ ι 2 ⊗ ι 2)
+      (gen (C.conv2d s 1 1 {1} {1} {1} {1} {1} {19} {2}))
   ∷ mkCase s (ι 1 ⊗ ι 4 ⊗ ι 4 ⊗ ι 2 ∷ []) (ι 1 ⊗ ι 2 ⊗ ι 2 ⊗ ι 2)
       (C.sumPool2d s 2 2 {1} {1} {1} {1} {1} {2} ∘ L.π₁)
   ∷ mkCase s (ι 1 ⊗ ι 5 ⊗ ι 4 ⊗ ι 1 ∷ []) (ι 1 ⊗ ι 3 ⊗ ι 2 ⊗ ι 1)                    -- 3x3 window, stride 1

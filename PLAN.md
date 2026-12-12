@@ -759,13 +759,47 @@ reading the pooled 4-d tensor, which matches no matmul rule). Now
   tiled `1 x 1 x tw x toc` over (n, oh, ow, oc) with kh and kw as
   loops (tw ~ 8, toc ~ 16 from `multitile_sizes`: 26 x 8 gives two ow
   tiles, no oc split), `transform.structured.decompose` to
-  `conv_1d_nwc_wcf`, vectorised (in-channel inside the contraction;
-  order kh, kw, ic preserved) and lowered to outer-product FMAs.
+  `conv_1d_nwc_wcf`, vectorised (in-channel loop cut into chunks of at
+  most 8 inside kw, see below; order kh, kw, ic preserved) and lowered
+  to outer-product FMAs.
   Generic vectorisation fails on the `d1 + d4` maps, hence the named
   op. Convolution stage 155 ms to ~42 ms; ow tile targets 4, 8, 13,
   26 all measure the same, as what is left is mostly memory (the
   216 MB `10000x26x26x8` output is zero-filled, written, then read by
   the pooling).
+- In-channel chunks (2026-12-12). Before, the whole in-channel extent
+  sat inside the vector contraction, so code size and compile time
+  grew linearly with it. Now, inside the kw loop, the op (extent IC in
+  its ic loop) is cut with `multitile_sizes` (target 8) and `split`
+  into a part of `lo`-sized and a part of `hi`-sized chunks, each
+  tiled by its chunk size (a loop over chunks, in increasing ic) then
+  decomposed and vectorised. The chunks are contiguous, in order, and
+  chained through the accumulator, so the summation order is exactly
+  (kh, kw, ic) as before; IC not divisible by 8 (3, 19, 100) gets
+  static-shaped chunks (e.g. 19 = 8 + 8 + 3), IC <= 8 is one chunk (no
+  loop; the CNN's IC=1 compiles to the same code as before). One
+  standalone conv (input 4x28x28xIC, kernel 3x3xICx16, output
+  4x26x26x16, `opt -O3`, `llc -O3 -mcpu=native -fp-contract=fast`),
+  before -> after, chunk 8 (compile time s / lines of optimised LLVM
+  IR / object bytes):
+
+  | IC  | before              | after (8)         |
+  |-----|---------------------|-------------------|
+  | 1   | 0.12 / 747 / 3.1k   | 0.12 / 747 / 3.1k |
+  | 3   | 0.13 / 765 / 5.0k   | 0.13 / 765 / 5.0k |
+  | 32  | 0.78 / 5521 / 24.7k | 0.21 / 1613 / 6.6k |
+  | 100 | 1.05 / 12870 / 99k  | 0.34 / 2825 / 11.6k |
+  | 128 | 1.29 / 16342 / 96k  | 0.20 / 1613 / 6.6k |
+  | 512 | 9.37 / 63958 / 411k | 0.21 / 1613 / 6.6k |
+
+  Flat in IC (IC = 100 pays for two chunk sizes). Chunk 16 was flat too
+  but with ~1.8x the code (2925 lines); 32 left IC = 32 unchanged. Run
+  time (scratch harness, 100 reps, median of 5, one thread): IC=128
+  0.224 s (44 GF/s) before, 0.189 s (53) after; IC=512 0.738 s (54)
+  before, 0.754 s (53) after: no slower beyond noise (~5%), and the
+  sums of the outputs are identical. Tests: two conv cases (IC = 40 and
+  IC = 19) in `src/Testing/Linalg.agda`, checked against the oracle in
+  `make test-linalg` (all four scalar types).
 Not done: pooling (max combiner, 6 loops, ~20 ms, memory bound; it
 would pay only fused with the convolution), fusing the fill and the
 convolution output through bias/ReLU/pool (`tile_using_for` plus
@@ -773,10 +807,11 @@ producer fusion), and the 60 ms of input reading and 216 MB intermediate
 (data handling, item 2). Fragile: the rules match by loop structure
 only, so any generic of those shapes is taken (failures are suppressed
 per op, and a failed convolution stays a named `linalg.conv_*` op,
-which still lowers correctly); the in-channel loop is not tiled
-(unrolled in the vector code; a convolution with hundreds of input
-channels would need tiling it, in the order kh, kw, ic, i.e. as a
-loop inside kw); `tile_using_for` needs the number of loop results
+which still lowers correctly); the in-channel chunks are static
+(target 8, `multitile_sizes`), so an in-channel extent that is
+prime and large (e.g. 509) is cut into two chunk sizes that may be
+small for the hi part, but never into dynamic shapes, and code size is
+independent of IC; `tile_using_for` needs the number of loop results
 written out (6 and 5 here), so the sequences are per rank.
 
 Fragile or worth knowing:

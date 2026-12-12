@@ -16,8 +16,10 @@
 //   * every generic with loops (p, p, p, p, r, r, r) (a 2-d convolution in
 //     NHWC / HWCF layout) is specialized to linalg.conv_2d_nhwc_hwcf and
 //     cut into 1 x 1 x tw x toc output tiles (about 8 x 16) with kh and kw
-//     as sequential loops, then decomposed to a 1-d convolution and
-//     vectorized (outer-product FMAs, accumulators in registers);
+//     as sequential loops, the in-channel loop inside kw cut into chunks
+//     of at most 8 (code size independent of the channel count), then
+//     decomposed to a 1-d convolution and vectorized (outer-product
+//     FMAs, accumulators in registers);
 //   * every generic with loops (p, p, r, r, r) (a dense layer reading a
 //     4-d tensor) gets (4 x 16) x 1 x 1 x 1 register tiles, the
 //     reduction loops sequential in their original order;
@@ -89,16 +91,43 @@ module attributes {transform.with_named_sequence} {
   // Convolutions (named conv_2d_nhwc_hwcf, loops n, oh, ow, oc, kh, kw, ic):
   // one tile = a 1 x 1 x tw x toc block of the output, with kh and kw
   // as sequential loops (so the accumulator stays in registers across
-  // them) and ic inside the vectorized op.  The reduction order is
-  // that of the original loops (kh, kw, ic).
+  // them).  The in-channel loop is cut, inside the kw loop, into chunks
+  // of at most 8 (@conv_ic): a part of `lo`-sized and a part of
+  // `hi`-sized chunks, taken in increasing ic order, each chunk
+  // vectorized with the output tile as its accumulator.  The reduction
+  // order is therefore still that of the original loops (kh, kw, ic),
+  // and the vector code has a fixed size whatever the channel count.
+  transform.named_sequence @conv_ic(%x: !transform.any_op {transform.consumed},
+                                    %tc: !transform.param<i64> {transform.readonly}) {
+    %t, %l = transform.structured.tile_using_for %x tile_sizes [0, 0, 0, 0, 0, 0, %tc]
+      : (!transform.any_op, !transform.param<i64>)
+      -> (!transform.any_op, !transform.any_op)
+    %d = transform.structured.decompose %t : (!transform.any_op) -> !transform.any_op
+    transform.structured.vectorize %d : !transform.any_op
+    transform.yield
+  }
+
   transform.named_sequence @conv_leaf(%x: !transform.any_op {transform.consumed},
                                       %tw: !transform.param<i64> {transform.readonly},
                                       %toc: !transform.param<i64> {transform.readonly}) {
     %t, %l:6 = transform.structured.tile_using_for %x tile_sizes [1, 1, %tw, %toc, 1, 1]
       : (!transform.any_op, !transform.param<i64>, !transform.param<i64>)
       -> (!transform.any_op, !transform.any_op, !transform.any_op, !transform.any_op, !transform.any_op, !transform.any_op, !transform.any_op)
-    %d = transform.structured.decompose %t : (!transform.any_op) -> !transform.any_op
-    transform.structured.vectorize %d : !transform.any_op
+    %il, %ih, %is = transform.structured.multitile_sizes %t { target_size = 8, divisor = 1, dimension = 6 }
+      : (!transform.any_op) -> !transform.param<i64>
+    %s = transform.structured.split %t after %is { dimension = 6 } : !transform.any_op, !transform.param<i64>
+    %a, %b = transform.split_handle %s { fail_on_payload_too_small = false }
+      : (!transform.any_op) -> (!transform.any_op, !transform.any_op)
+    transform.foreach %a : !transform.any_op {
+    ^bb0(%y: !transform.any_op):
+      transform.include @conv_ic failures(propagate) (%y, %il)
+        : (!transform.any_op, !transform.param<i64>) -> ()
+    }
+    transform.foreach %b : !transform.any_op {
+    ^bb0(%y: !transform.any_op):
+      transform.include @conv_ic failures(propagate) (%y, %ih)
+        : (!transform.any_op, !transform.param<i64>) -> ()
+    }
     transform.yield
   }
 
