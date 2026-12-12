@@ -10,9 +10,9 @@
 -- zero, which is what division by it needs.
 ------------------------------------------------------------------------
 
-open import Algebra.Ordered.Field using (OrderedHeytingField)
+open import Data.Real.Abstract.Field.Bundles using (OrderedHeytingField)
 
-module Linear.Sum.Ordered {c ℓ₁ ℓ₂} (F : OrderedHeytingField c ℓ₁ ℓ₂) where
+module Linear.Sum.Ordered {c ℓ₁ ℓ₂ ℓ₃} (F : OrderedHeytingField c ℓ₁ ℓ₂ ℓ₃) where
 
 open import Data.Fin.Base using (Fin; zero; suc)
 open import Data.Nat.Base using (ℕ; zero; suc)
@@ -23,7 +23,7 @@ open import Function.Base using (_∘_)
 open import Relation.Binary.PropositionalEquality.Core as ≡ using (_≡_)
 
 open OrderedHeytingField F hiding (zero)
-open import Algebra.Ordered.Field.Properties F
+open import Algebra.Ordered.Lemmas F
 open import Linear.Shape
 open import Linear.Sum.Base rawSemiring using (∑; ∑ᶠ; δ; δᶠ)
 

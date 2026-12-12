@@ -1,0 +1,3 @@
+[submodule "lib/agda-reals"]
+	path = lib/agda-reals
+	url = https://github.com/cspollard/agda-reals.git

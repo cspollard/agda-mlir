@@ -193,6 +193,9 @@ record RawOp (ins outs : List Ty) : Set where
   profile`, which prints per-module times from scratch.
 - Core modules are `--without-K --safe`. Only `Driver.Main` (IO) is
   exempt.
+- Libraries: stdlib 2.3, agda-categories, and agda-reals as the submodule
+  `lib/agda-reals` (`git submodule update --init`), found through the
+  generated `build/libraries` rather than `~/.agda/libraries`.
 - There is no agda-float-real. Proofs are over abstract (semi)rings and
   fields, and Float is a lawless oracle. Emitted code is correct only up to
   floating-point effects.
@@ -451,9 +454,8 @@ applied. Matmul is benchmarked against NumPy/BLAS.
 2. Effects follow-ups: a surface syntax for `Prog` (contexts by name
    rather than `π₂ ∘ π₁`), and an effectful block semantics to prove
    the codegen handler correct.
-3. **Swap the agda-reals stand-ins** (now unblocked, see "Lawful scalars"):
-   depend on agda-reals' `Data.Real.Abstract`, delete the stand-ins, and
-   instantiate `LawfulReal` with the Bishop reals.
+3. **agda-reals follow-ups** (see "Lawful scalars"): upstream
+   `Algebra.Ordered.Lemmas`; bump the submodule as agda-reals moves.
 4. Smaller items, interleaved: surface syntax for convolution and pooling;
    the fusion follow-ups below.
 5. Matmul performance, if needed: a transform schedule per op kind
@@ -490,42 +492,41 @@ the two-level schedule's n = 512 build faults on a stack address inside
 
 ### Lawful scalars (agda-reals)
 
-Rewrites that need real-number laws (softmax shift invariance, log-sum-exp,
-max-reduction laws, division) are proven against `Semantics.Lawful`, whose
-structures live in the local stand-ins `Algebra.Ordered.Field{,.Properties}`.
-These mirror a feature request to agda-reals (abstract ordered/Archimedean
-fields, lattice operations, an abstract exponential over setoids, kept apart
-from constructions). When agda-reals provides them: replace the two stand-in
-modules by re-exports, add agda-reals to the `.agda-lib` dependencies, and
-instantiate `LawfulReal` with the Bishop reals to show the assumptions have a
-model. Max lives in `Algebra.Ordered.Max`: with a bottom −∞ for reductions
-(`LawfulMax`), and order-compatible on the field (`IsOrderedMax`, not yet
-used); they are separate because an ordered field has no least element.
+Rewrites that need real-number laws (softmax shift invariance, max-reduction
+laws, division) are proven against `Semantics.Lawful`, whose structures are
+agda-reals' abstract ones (`Data.Real.Abstract`):
 
-**Update (2026-12-12): agda-reals now provides most of this** (its M13a–f,
-under `Data.Real.Abstract`, stdlib 2.3 + agda-categories, like this
-project):
-- `Order.*`: pseudo-orders and apartness pseudo-orders over setoids;
-- `Field.*`: `IsOrderedHeytingField` / `OrderedHeytingField`, with
-  division on apart elements and derived order laws (replaces
-  `Algebra.Ordered.Field{,.Properties}`);
-- `Lattice.*`: pseudo-ordered lattices (⊔, ⊓, `⊔-<-split`), field–lattice
-  compatibility, and a bottom via stdlib's `Add.Infimum` (−∞; covers
-  `Algebra.Ordered.Max`);
-- `Exp.*`: abstract `IsExp` / `IsLog` over ordered Heyting fields, with
-  derived laws including single-term softmax shift invariance
-  (`exp-reflects-<` is an axiom there);
-- `Archimedean`, `Complete`: Archimedean and Cauchy-completeness
-  predicates; Cauchy/Dedekind reals over stdlib ℚ; the Bishop reals as an
-  ordered Heyting field (a model for `LawfulReal`).
-
-So the swap above is now unblocked. Still to check when doing it: that
-field names and levels match what `Semantics.Lawful`, `NN.Softmax.Stable`
-and the max-pool theorem use (the stand-ins' `<-cotrans`, `#⇒<`,
-`*-pos`, `exp-mono` etc. may map to different names or derived lemmas),
-how −∞ via `Add.Infimum` fits `LawfulMax` (whose ⊔ has −∞ as a unit on
-the same carrier), and the cost of adding agda-reals to `make check`
-under the 4 GB cap.
+- **Dependency.** agda-reals is the git submodule `lib/agda-reals`, cloned
+  from the local checkout and pinned (2b4c996, also on GitHub). It is not
+  registered in `~/.agda/libraries`: the Makefile generates
+  `build/libraries` (stdlib and agda-categories copied from
+  `~/.agda/libraries`, plus the submodule) and passes `--library-file`.
+  `agda-mlir.agda-lib` depends on `agda-reals`. Our top module is
+  `AgdaMLIR.Everything` (agda-reals also has an `Everything`).
+- **Done (2026-12-12).** The stand-ins `Algebra.Ordered.Field{,.Properties}`
+  and `Algebra.Ordered.Max` are deleted. `LawfulReal` asks for agda-reals'
+  `IsOrderedHeytingField` and `IsExp` (one level for `#` and `<`) and gives
+  its bundles `OrderedHeytingField` and `OrderedHeytingFieldWithExp`.
+  `LawfulMax` asks for stdlib's `IsIdempotentCommutativeMonoid` (⊔ with −∞;
+  the unused `IsOrderedMax` went, agda-reals' lattices cover it). Five
+  small lemmas agda-reals lacks (`pos⇒#0`, sums of nonnegatives,
+  `*-cancelʳ`) are in `Algebra.Ordered.Lemmas`, candidates to upstream.
+  Note agda-reals' `IsExp` has one more axiom than the stand-in
+  (`exp-reflects-<`) and derives `exp-pos`. `make check`: 18 s, 0.95 GB.
+- **Models: decided (2026-12-12), total division with junk at 0.** The
+  reference semantics interprets generators as total functions (a free
+  cartesian category into sets), so `÷` is total, as on hardware.
+  `÷-def` constrains it only when `y # 0`: no laws at 0 (the Lean/Isabelle
+  convention), and every theorem using division carries an apartness
+  hypothesis. Models: any classical ordered field with exp (pick
+  `x ÷ 0 = 0`), and floats up to rounding (IEEE's `1/0 = ∞` is just a
+  value there). Constructive models such as the Bishop reals are out of
+  scope: a total ℝ → ℝ is continuous, so no total reciprocal exists, and
+  making it total constructively needs ∞ and ⊥ with weakened (wheel)
+  laws, which break the proofs. The principled alternative, a partial-map
+  semantics (division as `y # 0` paired with a value; Kleisli of a
+  partiality monad), is a redesign kept for M8 if ever wanted. The Bishop
+  reals still model the field part (`Data.Real.Bishop.Instances`).
 
 ### Later (M3 follow-ups)
 
@@ -540,7 +541,7 @@ under the 4 GB cap.
 
 ## 5. Status
 
-**2026-12-12: M0, M1 (skeleton), M2, M3, M4 and M5 done.** M4: effectful programs (`Syntax.Prog`) with loops, branches and scoped files, their reference semantics proven to preserve the Freyd structure, and MLIR via `scf` and `rt_*` calls; `make test-io` matches the reference handler's world exactly. M5: tensor CSV output and input, read at run time (`Testing.TensorIO`), and MLP and CNN inference with weights from disk and their own argmax, checked against the reference world (`Testing.MLP`, `Testing.CNN`) and on MNIST against NumPy (`make mnist`). M3 has: Lin R and index maps as categories; einsum (sized, generic in the sizes) and named ops proven equal to their einsum forms; affine index maps, convolution and pooling with entry theorems; the linalg passes `fuse`, `mfuse` and CSE, each proven; lawful scalars (local agda-reals stand-ins) with stable softmax and max pooling proven. `make test-linalg`: 1088 output elements of 220 `linalg.generic` ops agree with the oracle. `make bench`: the vectorised matmul reaches 70–85% of single-threaded OpenBLAS at n ≥ 512 (§4). `make profile`: the whole project checks in about 18s, every module in under 1s. Pinned toolchain: Homebrew LLVM 23.1.7
+**2026-12-12: M0, M1 (skeleton), M2, M3, M4 and M5 done.** M4: effectful programs (`Syntax.Prog`) with loops, branches and scoped files, their reference semantics proven to preserve the Freyd structure, and MLIR via `scf` and `rt_*` calls; `make test-io` matches the reference handler's world exactly. M5: tensor CSV output and input, read at run time (`Testing.TensorIO`), and MLP and CNN inference with weights from disk and their own argmax, checked against the reference world (`Testing.MLP`, `Testing.CNN`) and on MNIST against NumPy (`make mnist`). M3 has: Lin R and index maps as categories; einsum (sized, generic in the sizes) and named ops proven equal to their einsum forms; affine index maps, convolution and pooling with entry theorems; the linalg passes `fuse`, `mfuse` and CSE, each proven; lawful scalars (agda-reals' abstract structures, via the `lib/agda-reals` submodule) with stable softmax and max pooling proven. `make test-linalg`: 1088 output elements of 220 `linalg.generic` ops agree with the oracle. `make bench`: the vectorised matmul reaches 70–85% of single-threaded OpenBLAS at n ≥ 512 (§4). `make profile`: the whole project checks in about 18s, every module in under 1s. Pinned toolchain: Homebrew LLVM 23.1.7
 (MLIR) and Agda 2.7.0.1 with GHC 9.4.8. `make hello poly raw` prints `hello`, `10`, `10`. Everything except
 `Driver.Main` is `--without-K --safe`. `make check` type-checks it all.
 
@@ -599,12 +600,10 @@ can't import it.
 | `Examples.Einsum` | (M3) Checks by computation: output shapes, the hand-written matmul generator, closed `einsum` = named ops, the affine maps, accepted and rejected specs |
 | `Linear.Index.Affine` | (M3) Affine index maps `_⇒ᵃ_`: projections plus windows `win st a b` reading `st·i + j`, extent `suc (st ⋆ m + q)` computed (exact for symbolic sizes); `fromⁱ`, `_∘ᵃⁱ_` (precompose a projection), `proj?`, printing (`d1 * 2 + d4`). Not a category: windows of windows are not affine maps |
 | `Signature.Linalg.Conv` | (M3) `conv1d`, `conv2d` (NHWC × HWCF, strides), `sumPool2d`, `maxPool2d`, generic in all sizes and strides; pools supply linalg's shape-only window operand; entry theorems for conv and sum pool over any semiring, and for max pool (`MaxLaws`: the max over the window) in any `LawfulMax` model |
-| `Algebra.Ordered.Field` | **Local stand-in for agda-reals** (to be replaced by re-exports when it provides setoid-level abstract structures): `IsOrderedHeytingField` (stdlib `IsHeytingField` + strict order: asymmetric, cotransitive, inducing `#`, `0 < 1`, translation-invariant, positive products), `IsExp` (`exp 0 ≈ 1`, `exp (x + y) ≈ exp x · exp y`, positive, monotone); bundles `OrderedHeytingField`, `Exponential` |
-| `Algebra.Ordered.Field.Properties` | **Local stand-in** (as above): `_≤_ = ¬ (y < x)`, positivity of sums of nonnegatives (via cotransitivity), `pos⇒#0`, `*-cancelʳ` by an element apart from 0 |
-| `Algebra.Ordered.Max` | **Local stand-in** (agda-reals lattice and −∞ items): `IsMaxMonoid ≈ ⊔ ⊥` (max with a bottom: commutative idempotent monoid; floats, extended reals) and `IsOrderedMax` (the bottomless, order-compatible max of an ordered field). Separate because an ordered field has no least element |
+| `Algebra.Ordered.Lemmas` | Derived laws of agda-reals' ordered Heyting fields that agda-reals lacks: `pos⇒#0`, `nonneg+pos`, `pos+nonneg`, `nonneg+nonneg`, `*-cancelʳ` (candidates to upstream) |
 | `Linear.Prod.Fold` | Folds in any monoid: `fold-ε`, `fold-pick` (a fold masked to one position is that value), `fold-π₁` (a fold masked to a fibre of the first projection is a fold over the rest) |
 | `Linear.Sum.Ordered` | Over an ordered Heyting field: `δ-view` (δ a b ≈ 0 or a ≡ b), `δ-refl`, `∑-nonneg`, `∑-pos` (one positive term makes the sum positive) |
-| `Semantics.Lawful` | `LawfulMax Rs ops s`: `(⊔, −∞)` is an `IsMaxMonoid`. `LawfulReal Rs ops s`: the model's semiring at a float scalar is an ordered Heyting field, `e^` an exponential, `x − y ≈ x + − y`, `(x ÷ y) · y ≈ x` when `y # 0` (total division otherwise unconstrained, as for floats) |
+| `Semantics.Lawful` | `LawfulMax Rs ops s`: `(⊔, −∞)` is an idempotent commutative monoid (stdlib). `LawfulReal Rs ops s`: the model's semiring at a float scalar is an ordered Heyting field and `e^` an exponential (agda-reals' `Data.Real.Abstract`), `x − y ≈ x + − y`, `(x ÷ y) · y ≈ x` when `y # 0` (total division otherwise unconstrained, as for floats) |
 | `NN.Softmax.Stable` | `stable`: `softmaxPF` (max-shifted) ≈ `softmaxNaive` entrywise in every lawful model; `core`: any shift constant on fibres cancels |
 | `Signature.Linalg.Named` | (M3) `matmul`, `matvec`, `transpose`, `dot`, `outer`, `trace` as einsums for all sizes; `einsum-sum` (an entry is the sum over reduced letters of the product of the operands) and each op's entry theorem; `matmul-∘`: matmul is composition in Lin |
 | `Surface.Linalg` | (M3) Surface syntax for tensors: `map₁/₂/₃` with bodies as lambdas (`+ * - / exp max lit`), `sum[ g ]`, `max[ g ]`, `einsum₁/₂/₃ "spec"`; float evidence as `True (isFloat s)`, or `open Float s fl` in generic code |

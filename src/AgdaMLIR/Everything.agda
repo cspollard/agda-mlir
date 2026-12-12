@@ -1,7 +1,7 @@
 {-# OPTIONS --without-K --safe #-}
 
 -- Every --safe module; `make check` type-checks this.
-module Everything where
+module AgdaMLIR.Everything where
 
 import Syntax.Ty
 import Syntax.Sig
@@ -71,12 +71,10 @@ import Signature.Linalg.MapFuse
 import Signature.Linalg.Named
 import Linear.Index.Affine
 import Signature.Linalg.Conv
-import Algebra.Ordered.Field
-import Algebra.Ordered.Field.Properties
+import Algebra.Ordered.Lemmas
 import Linear.Sum.Ordered
 import Semantics.Lawful
 import NN.Softmax.Stable
-import Algebra.Ordered.Max
 import Linear.Prod.Fold
 import Semantics.IO
 import Signature.Cmp

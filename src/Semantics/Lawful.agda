@@ -17,8 +17,9 @@
 --
 -- Total division is unconstrained at y ≈ 0, as for floats.  Rewrites
 -- proven against a lawful model hold for any such model, e.g. the
--- reals (agda-reals) once it provides these structures; for floats
--- they hold up to rounding.
+-- reals; for floats they hold up to rounding.  The structures are
+-- agda-reals' abstract ones (Data.Real.Abstract, the lib/agda-reals
+-- submodule), with one level for both # and <.
 ------------------------------------------------------------------------
 
 module Semantics.Lawful where
@@ -30,8 +31,12 @@ open import Relation.Binary.Core using (Rel)
 
 open import Syntax.Ty using (Scalar)
 open import Signature.Real using (RealOps)
-open import Algebra.Ordered.Field using (IsOrderedHeytingField; IsExp; OrderedHeytingField; Exponential)
-open import Algebra.Ordered.Max using (IsMaxMonoid)
+open import Algebra.Structures using (IsIdempotentCommutativeMonoid)
+open import Algebra.Bundles using (Monoid)
+open import Data.Real.Abstract.Field.Structures using (IsOrderedHeytingField)
+open import Data.Real.Abstract.Field.Bundles using (OrderedHeytingField)
+open import Data.Real.Abstract.Exp.Structures using (IsExp)
+open import Data.Real.Abstract.Exp.Bundles using (OrderedHeytingFieldWithExp)
 
 record LawfulReal {c ℓ} (Rs : Scalar → Semiring c ℓ)
                   (ops : RealOps (λ s → Semiring.rawSemiring (Rs s)))
@@ -43,16 +48,16 @@ record LawfulReal {c ℓ} (Rs : Scalar → Semiring c ℓ)
   field
     _#_ _<_ : Rel Carrier ℓ₂
     -_      : Op₁ Carrier
-    isOrderedHeytingField : IsOrderedHeytingField _≈_ _#_ _<_ _+_ _*_ -_ 0# 1#
-    isExp   : IsExp _≈_ _<_ _+_ _*_ 0# 1# (O.e^ s)
+    isOrderedHeytingField : IsOrderedHeytingField _≈_ _#_ _+_ _*_ -_ 0# 1# _<_
+    isExp   : IsExp isOrderedHeytingField (O.e^ s)
     −-def   : ∀ x y → O._−_ s x y ≈ x + - y
     ÷-def   : ∀ x {y} → y # 0# → O._÷_ s x y * y ≈ x
 
-  field′ : OrderedHeytingField c ℓ ℓ₂
+  field′ : OrderedHeytingField c ℓ ℓ₂ ℓ₂
   field′ = record { isOrderedHeytingField = isOrderedHeytingField }
 
-  exponential : Exponential field′
-  exponential = record { isExp = isExp }
+  withExp : OrderedHeytingFieldWithExp c ℓ ℓ₂ ℓ₂
+  withExp = record { orderedHeytingField = field′ ; isExp = isExp }
 
 -- Max-reductions: ⊔ with the unit −∞ is a bounded join-semilattice.
 -- (Separate from LawfulReal: an ordered field has no least element, so
@@ -64,6 +69,7 @@ record LawfulMax {c ℓ} (Rs : Scalar → Semiring c ℓ)
   open Semiring (Rs s)
   private module O = RealOps ops
   field
-    isMaxMonoid : IsMaxMonoid _≈_ (O._⊔_ s) (O.-∞ s)
+    isMaxMonoid : IsIdempotentCommutativeMonoid _≈_ (O._⊔_ s) (O.-∞ s)
 
-  open IsMaxMonoid isMaxMonoid public using (monoid)
+  monoid : Monoid c ℓ
+  monoid = record { isMonoid = IsIdempotentCommutativeMonoid.isMonoid isMaxMonoid }
