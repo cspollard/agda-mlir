@@ -14,6 +14,7 @@
 
 module AD.Body where
 
+open import Data.Bool.Base using (Bool; true; false)
 open import Data.Maybe.Base using (Maybe; just; nothing)
 open import Data.Sum.Base using (inj₁; inj₂)
 
@@ -58,4 +59,10 @@ Rᴳ (inj₂ (ge s))      = just ⟨ zeroᴮ s , zeroᴮ s ⟩
 Rᴳ (inj₂ (exp s {fl})) = just (mulᴮ s π₂ (gen (inj₂ (exp s {fl})) ∘ π₁))
 Rᴳ (inj₂ (log s {fl})) = just (gen (inj₂ (div s {fl})) ∘ ⟨ π₂ , π₁ ⟩)
 
-open import AD.Reverse zeroᵗ plusᵗ Rᴳ public
+-- Generators whose derivative is 0 (their rule gives a zero cotangent).
+Zᴳ : ∀ {A B} → Body A B → Bool
+Zᴳ (inj₁ (const s n)) = true
+Zᴳ (inj₂ (ge s))      = true
+Zᴳ _                  = false
+
+open import AD.Reverse zeroᵗ plusᵗ Rᴳ Zᴳ public

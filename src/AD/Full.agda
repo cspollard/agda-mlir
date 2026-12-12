@@ -136,13 +136,13 @@ module Cot {s Z Ps Ss} {X : Obj}
 
 Rᴸ : ∀ {A B} → Linalg A B → Maybe (A × B ⇒ A)
 Rᴸ (map s {Z} fs b) =
-  RB.R b >>= λ Rb →
+  RB.Rᵒ b >>= λ Rb →
   Cot.cots fs (idᵃ Z ∷ []) ⟨ π₂ , ! ⟩ π₁ (A.π₁ A.∘ A.π₁) Rb
 Rᴸ (mapReduce s sumᶜ fs g b) =
-  RB.R b >>= λ Rb →
+  RB.Rᵒ b >>= λ Rb →
   Cot.cots fs (fromⁱ g ∷ []) ⟨ π₂ , ! ⟩ π₁ (A.π₁ A.∘ A.π₁) Rb
 Rᴸ (mapReduce s maxᶜ fs g b {v}) =
-  RB.R b >>= λ Rb → check (isFloat s) >>= λ fl →
+  RB.Rᵒ b >>= λ Rb → check (isFloat s) >>= λ fl →
   Cot.cots fs (fromⁱ g ∷ fromⁱ g ∷ [])
     ⟨ π₂ , ⟨ L (mapReduce s maxᶜ fs g b {v}) ∘ π₁ , ! ⟩ ⟩ π₁
     (mulᴮ s (A.π₁ A.∘ A.π₁)
@@ -185,4 +185,12 @@ plusᵗ (tensor Z s) =
   just (L (map s (idᵃ Z ∷ idᵃ Z ∷ []) (A.gen (inj₁ (add s)) A.∘ A.⟨ A.π₁ , A.π₁ A.∘ A.π₂ ⟩))
         ∘ ⟨ π₁ , ⟨ π₂ , ! ⟩ ⟩)
 
-open import AD.Reverse zeroᵗ plusᵗ Rᴳ public
+-- Generators whose derivative is 0.
+Zᴳ : ∀ {A B} → Σ A B → Bool
+Zᴳ (inj₁ (inj₁ σ))          = RB.Zᴳ σ
+Zᴳ (inj₁ (inj₂ (lt s)))     = true
+Zᴳ (inj₁ (inj₂ (cast s t))) = false
+Zᴳ (inj₂ (inj₁ σ))          = false
+Zᴳ (inj₂ (inj₂ σ))          = true
+
+open import AD.Reverse zeroᵗ plusᵗ Rᴳ Zᴳ public

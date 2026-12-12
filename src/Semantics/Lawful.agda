@@ -24,7 +24,8 @@
 -- proven against a lawful model hold for any such model, e.g. the
 -- reals; for floats they hold up to rounding.  The structures are
 -- agda-reals' abstract ones (Data.Real.Abstract, the lib/agda-reals
--- submodule), with one level for both # and <.
+-- submodule), with one level for both # and <.  Where emitted float
+-- code deviates from these laws is listed in PLAN.md §1.8.
 ------------------------------------------------------------------------
 
 module Semantics.Lawful where

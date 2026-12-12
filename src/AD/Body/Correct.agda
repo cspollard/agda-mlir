@@ -19,7 +19,8 @@
 -- by a · (1 ÷ y) only given y # 0 (÷≈), and for log 0 < x gives x # 0.
 --
 -- Theorem (correct): for every body f with a reverse derivative,
---   Def f x  →  ⟨ R f (x , b) , v ⟩ ≈ ⟨ b , T f x v ⟩.
+--   Def f x  →  ⟨ R f (x , b) , v ⟩ ≈ ⟨ b , T f x v ⟩,
+-- and the same for Rᵒ (symbolic zeros, used by grad): correctᵒ.
 ------------------------------------------------------------------------
 
 open import Algebra.Bundles using (Semiring)
@@ -44,7 +45,7 @@ open import Syntax.Ty
 open import Syntax.DecEq using (_≟ˢ_)
 open import Signature.Arith using (add; mul; const)
 open import Signature.Real using (Body; sub; div; max; ge; exp; log)
-open import AD.Body using (zeroᵗ; plusᵗ; Rᴳ)
+open import AD.Body using (zeroᵗ; plusᵗ; Rᴳ; Zᴳ; Rᵒ)
 
 private
   Raw : Scalar → _
@@ -52,7 +53,7 @@ private
 
 open import Semantics.Reference Raw using (⟦_⟧ᵀ; Car)
 open Signature.Real.Reference Raw ops using (⟦_⟧ᴳ; ⟦_⟧ₒ)
-import AD.Reverse.Correct zeroᵗ plusᵗ Rᴳ (Rs s₀) ⟦_⟧ᵀ as RC
+import AD.Reverse.Correct zeroᵗ plusᵗ Rᴳ Zᴳ (Rs s₀) ⟦_⟧ᵀ as RC
 
 private
   module O = RealOps ops
@@ -255,8 +256,24 @@ genOK (inj₂ (log s)) = λ x b v d → go s (s ≟ˢ s₀) x b v d
                 x#0 = pos⇒#0 0<x
         go s (no _)     x b v _ = ≈refl
 
-------------------------------------------------------------------------
--- The theorem
+-- Constants and [x ≥ y] have null derivatives (Zᴳ).
+dotS-zeroʳ : ∀ s e (b : Car s) → dotS s e b (S.0# s) ≈ 0#
+dotS-zeroʳ s (yes refl) b = zeroʳ b
+dotS-zeroʳ s (no _)     b = ≈refl
 
-open M.Proof zeroOK plusOK genOK public using (correct; correct-just)
+zgOK : ∀ {A B} (σ : Body A B) → M.ZT (Zᴳ σ) σ
+zgOK (inj₁ (add s))     = tt
+zgOK (inj₁ (mul s))     = tt
+zgOK (inj₁ (const s n)) = λ _ _ b → dotS-zeroʳ s (s ≟ˢ s₀) b
+zgOK (inj₂ (sub s))     = tt
+zgOK (inj₂ (div s))     = tt
+zgOK (inj₂ (max s))     = tt
+zgOK (inj₂ (ge s))      = λ _ _ b → dotS-zeroʳ s (s ≟ˢ s₀) b
+zgOK (inj₂ (exp s))     = tt
+zgOK (inj₂ (log s))     = tt
+
+------------------------------------------------------------------------
+-- The theorem: for R, and for Rᵒ (symbolic zeros; used by grad)
+
+open M.Proof zeroOK plusOK genOK zgOK public using (correct; correct-just; correctᵒ)
 open M public using (T; Def; dot; OK)

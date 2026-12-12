@@ -198,7 +198,60 @@ record RawOp (ins outs : List Ty) : Set where
   generated `build/libraries` rather than `~/.agda/libraries`.
 - There is no agda-float-real. Proofs are over abstract (semi)rings and
   fields, and Float is a lawless oracle. Emitted code is correct only up to
-  floating-point effects.
+  floating-point effects. §1.8 lists every place where those effects
+  are known to enter.
+
+### 1.8 Floating point: where we deviate from IEEE 754
+
+Every theorem is stated over abstract lawful scalars (agda-reals'
+ordered Heyting fields, `Semantics.Lawful`); IEEE floats satisfy those
+laws only up to rounding. Beyond that general caveat, these are the
+known, deliberate deviations. Keep this list current: a change that
+adds one should add an entry.
+
+*Partial operations (what the proofs say nothing about).*
+- `÷` is total, and constrained only for divisors apart from 0; `ln`
+  only for positive arguments. IEEE's ±∞ and NaN at 0 or below are
+  outside every theorem. AD correctness carries these as domain
+  hypotheses (`Def`), never as assumptions.
+- `⊔` (emitted `arith.maximumf`) and `[x ≥ y]` (`arith.cmpf uge`) are
+  constrained only away from ties (`LawfulReal`); their behaviour at
+  ties, on ±0 and on NaN is IEEE's and unverified.
+- Proofs know nothing of ±∞, NaN, signed zeros, subnormals or overflow.
+
+*Automatic differentiation.*
+- At ties, `max`'s derivative is a choice: every maximiser gets the
+  cotangent (`[x ≥ y]`), as is `ge`'s derivative 0.
+- Symbolic zeros (`AD.Reverse.Rᵒ`, used by `grad`): a zero cotangent is
+  not propagated through rules, so computations such as `0 · y` are
+  skipped. They are 0 for finite `y` but NaN in IEEE for `y = ±∞` or
+  NaN, so where IEEE gradients would be NaN ours may be finite.
+  Removing `x + 0` itself is exact except for `x = −0` (IEEE gives
+  `+0`). On MNIST, compiled without contraction, training is
+  float-identical to the version with explicit zeros (same parameters
+  as before, 97.54%).
+- The derivatives of primitives (`T`/`Tᴳ`) are specifications, not
+  yet proven to be derivatives (that needs an abstract derivative in
+  agda-reals).
+
+*Compilation (rewrites below the verified layer).*
+- No `fastmath` flags are emitted, so MLIR's own folding respects IEEE
+  (it does not fold `x + 0`).
+- Code is compiled with `llc -fp-contract=fast` (`test/cc.sh`): `a·b + c`
+  becomes a fused multiply-add with one rounding. This changes results
+  in the last bits; for MNIST training it moves the final parameters
+  by up to 0.19 from the NumPy replay and accuracy from 97.54% to
+  97.45% (with symbolic zeros, more mul/add pairs fuse; without
+  contraction the result matches NumPy's to 7e-2 and 97.54%).
+- Fusion, tiling and vectorisation (`runtime/linalg.transform.mlir`)
+  may change the order of floating-point additions.
+- `-mcpu=native`: executables are tuned to the host.
+
+*Testing.*
+- The oracle (`Semantics.Float`) computes f32 programs in double
+  precision, so f32 tests compare with tolerances; data are read with
+  correct rounding (the runtime's fast path agrees with
+  `strtof`/`strtod`).
 
 ## 2. Milestones
 
@@ -530,6 +583,22 @@ inner product (at s₀), so `Def (cast s t)` between floats requires
 `s ≢ s₀` and `t ≢ s₀`; casts between non-float types are constant (T = 0)
 and unrestricted. (The rule is the transpose of the cast; only the model
 cannot say so.) Checks in under 5 s, 1.3 GB.
+
+**Symbolic zeros (2026-12-12).** `AD.Reverse.Rᵒ` (used by `grad`)
+computes the reverse derivative with cotangents that are a known zero,
+a term, or a pair: zeros are never emitted or added, and generators
+with zero derivative (`Zᴳ`: constants, `ge`, `lt`, iota) give a known
+zero. Same theorem, `correctᵒ`, proven once in `AD.Reverse.Correct`
+(pairing a symbolic cotangent with a tangent, 𝟘 ↦ 0) and instantiated
+for bodies and the full signature (`AD.Body.Correct`, `AD.Full.Correct`;
+linalg rules now use the body's `Rᵒ`). MNIST training program: 1306 →
+633 lines of MLIR, 125 → 43 `linalg.generic`, `addf` 210 → 27, zero
+constants 144 → 29; 4.0 s → 2.9 s. Float deviations: §1.8. Not done:
+non-float casts are not flagged (their rule emits one zero constant;
+flagging them needs the cast's derivative to reduce, which a neutral
+`isFloat s ∧ isFloat t` blocks); `0 − b` (from `sub`) would be a
+negation given a `neg` generator; a peephole pass over the emitted SSA
+(x + 0, x · 1, ...) is not needed for now.
 
 Next (M6 follow-ups): tie `max`
 and `ge` to the order (away from ties, derivatives as expected); a lemma
