@@ -47,7 +47,7 @@ open import Signature.Linalg.MapFuse using (mfuse)
 open import Signature.Arith as Ar using (Arith; literal)
 open import Signature.Real using (Body)
 import Syntax.Free Body as A
-open import NN.Softmax using (softmax; softmaxPF)
+open import NN.Softmax using (softmax; softmaxPF; softmaxNaive)
 import Surface.Linalg as Su
 open import Signature.Linalg.Einsum using (einsum)
 import Signature.Linalg.Named as N
@@ -207,6 +207,7 @@ forFloat s fl =
     mkCase s (ι 3 ⊗ ι 5 ∷ []) (ι 3 ⊗ ι 5) (softmax s fl {ι 3 ⊗ ι 5} (ax y0) _ ∘ L.π₁)     -- rows
   ∷ mkCase s (ι 3 ⊗ ι 5 ∷ []) (ι 3 ⊗ ι 5) (softmax s fl {ι 3 ⊗ ι 5} (ax y1) _ ∘ L.π₁)     -- columns
   ∷ mkCase s (ι 3 ⊗ ι 5 ∷ []) (ι 3 ⊗ ι 5) (softmaxPF s fl {ι 3 ⊗ ι 5} (ax y0) _)
+  ∷ mkCase s (ι 3 ⊗ ι 5 ∷ []) (ι 3 ⊗ ι 5) (softmaxNaive s fl {ι 3 ⊗ ι 5} (ax y0) _)   -- no max
   ∷ mkCase s (ι 3 ⊗ ι 5 ∷ []) (ι 3 ⊗ ι 5) (fuse (softmaxPF s fl {ι 3 ⊗ ι 5} (ax y0) _))
   ∷ mkCase s (ι 3 ⊗ ι 5 ∷ []) (ι 3 ⊗ ι 5) (mfuse (fuse (softmaxPF s fl {ι 3 ⊗ ι 5} (ax y0) _)))
   ∷ mkCase s (ι 3 ⊗ ι 4 ∷ []) (ι 4)                                                   -- column max

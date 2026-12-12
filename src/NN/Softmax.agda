@@ -73,7 +73,24 @@ module PointFree (s : Scalar) .(fl : True (isFloat s)) where
       total : Ins (Z ∷ []) s ⇒ Tsr T s
       total = (F.gen (reduce s sumᶜ g {d}) F.∘ F.gen (map s (idᵃ Z ∷ fromⁱ g ∷ []) expSub)) F.∘ shifted
 
-open PointFree public using (softmaxPF)
+  -- The textbook form, without the max: exp x / Σ_fibre exp x.  Equal
+  -- to softmaxPF in every lawful model (NN.Softmax.Stable), but it
+  -- overflows for large x in floats; softmaxPF is the stable form.
+  expB : S s × 𝟙 B.⇒ S s
+  expB = B.gen (inj₂ (Re.exp s {fl})) B.∘ B.π₁
+
+  softmaxNaive : ∀ {Z T} (g : Z ⇒ⁱ T) → .(True (distinct (results g))) →
+                 Ins (Z ∷ []) s ⇒ Tsr Z s
+  softmaxNaive {Z} {T} g d =
+    F.gen (map s (idᵃ Z ∷ fromⁱ g ∷ []) divide) F.∘ F.⟨ e , F.⟨ total , F.! ⟩ ⟩
+    where
+      e : Ins (Z ∷ []) s ⇒ Tsr Z s
+      e = F.gen (map s (idᵃ Z ∷ []) expB)
+
+      total : Ins (Z ∷ []) s ⇒ Tsr T s
+      total = F.gen (reduce s sumᶜ g {d}) F.∘ e
+
+open PointFree public using (softmaxPF; softmaxNaive)
 
 ------------------------------------------------------------------------
 -- In the surface syntax

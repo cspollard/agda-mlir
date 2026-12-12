@@ -60,3 +60,8 @@ import Signature.Linalg.MapFuse
 import Signature.Linalg.Named
 import Linear.Index.Affine
 import Signature.Linalg.Conv
+import Algebra.Ordered.Field
+import Algebra.Ordered.Field.Properties
+import Linear.Sum.Ordered
+import Semantics.Lawful
+import NN.Softmax.Stable

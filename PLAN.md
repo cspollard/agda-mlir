@@ -372,6 +372,19 @@ applied. Matmul is benchmarked against NumPy/BLAS.
 3. M0 end to end, then the M1 universal property on a toy scalar signature,
    before any tensor work.
 
+### Lawful scalars (agda-reals)
+
+Rewrites that need real-number laws (softmax shift invariance, log-sum-exp,
+max-reduction laws, division) are proven against `Semantics.Lawful`, whose
+structures live in the local stand-ins `Algebra.Ordered.Field{,.Properties}`.
+These mirror a feature request to agda-reals (abstract ordered/Archimedean
+fields, lattice operations, an abstract exponential over setoids, kept apart
+from constructions). When agda-reals provides them: replace the two stand-in
+modules by re-exports, add agda-reals to the `.agda-lib` dependencies, and
+instantiate `LawfulReal` with the Bishop reals to show the assumptions have a
+model. Still to add locally: max as a lattice operation (for max-pool and
+max-reduce laws), optionally −∞.
+
 ### Later (M3 follow-ups)
 
 - Map-into-map fusion at any input position (not only the first), and
@@ -444,6 +457,11 @@ can't import it.
 | `Examples.Einsum` | (M3) Checks by computation: output shapes, the hand-written matmul generator, closed `einsum` = named ops, the affine maps, accepted and rejected specs |
 | `Linear.Index.Affine` | (M3) Affine index maps `_⇒ᵃ_`: projections plus windows `win st a b` reading `st·i + j`, extent `suc (st ⋆ m + q)` computed (exact for symbolic sizes); `fromⁱ`, `_∘ᵃⁱ_` (precompose a projection), `proj?`, printing (`d1 * 2 + d4`). Not a category: windows of windows are not affine maps |
 | `Signature.Linalg.Conv` | (M3) `conv1d`, `conv2d` (NHWC × HWCF, strides), `sumPool2d`, `maxPool2d`, generic in all sizes and strides; pools supply linalg's shape-only window operand; entry theorems over any semiring |
+| `Algebra.Ordered.Field` | **Local stand-in for agda-reals** (to be replaced by re-exports when it provides setoid-level abstract structures): `IsOrderedHeytingField` (stdlib `IsHeytingField` + strict order: asymmetric, cotransitive, inducing `#`, `0 < 1`, translation-invariant, positive products), `IsExp` (`exp 0 ≈ 1`, `exp (x + y) ≈ exp x · exp y`, positive, monotone); bundles `OrderedHeytingField`, `Exponential` |
+| `Algebra.Ordered.Field.Properties` | **Local stand-in** (as above): `_≤_ = ¬ (y < x)`, positivity of sums of nonnegatives (via cotransitivity), `pos⇒#0`, `*-cancelʳ` by an element apart from 0 |
+| `Linear.Sum.Ordered` | Over an ordered Heyting field: `δ-view` (δ a b ≈ 0 or a ≡ b), `δ-refl`, `∑-nonneg`, `∑-pos` (one positive term makes the sum positive) |
+| `Semantics.Lawful` | `LawfulReal Rs ops s`: the model's semiring at a float scalar is an ordered Heyting field, `e^` an exponential, `x − y ≈ x + − y`, `(x ÷ y) · y ≈ x` when `y # 0` (total division otherwise unconstrained, as for floats) |
+| `NN.Softmax.Stable` | `stable`: `softmaxPF` (max-shifted) ≈ `softmaxNaive` entrywise in every lawful model; `core`: any shift constant on fibres cancels |
 | `Signature.Linalg.Named` | (M3) `matmul`, `matvec`, `transpose`, `dot`, `outer`, `trace` as einsums for all sizes; `einsum-sum` (an entry is the sum over reduced letters of the product of the operands) and each op's entry theorem; `matmul-∘`: matmul is composition in Lin |
 | `Surface.Linalg` | (M3) Surface syntax for tensors: `map₁/₂/₃` with bodies as lambdas (`+ * - / exp max lit`), `sum[ g ]`, `max[ g ]`, `einsum₁/₂/₃ "spec"`; float evidence as `True (isFloat s)`, or `open Float s fl` in generic code |
 | `NN.Softmax` | (M3) Numerically stable softmax along the fibres of any index map `g`, in the surface syntax (4 generics: m and e shared). `softmaxPF` is the old point-free form (6 generics); `softmax≡softmaxPF` holds by refl in every model |
