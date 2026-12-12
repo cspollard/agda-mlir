@@ -1,7 +1,8 @@
 {-# OPTIONS --without-K --safe #-}
 
 ------------------------------------------------------------------------
--- linalg.generic, in three well-behaved forms.  For inputs on shapes
+-- linalg.generic, in three well-behaved forms (and a fourth, the window
+-- scatter, below).  For inputs on shapes
 -- Ss, index maps fs : Z → Ss (one per input) and a scalar body
 -- b : Args Ss s ⇒ S s over Body = Arith ⊕ Real:
 --
@@ -19,6 +20,25 @@
 -- axes of Z that g drops as reductions.  `mapReduce` is the fused
 -- form: ⟦ reduce g ∘ map fs b ⟧ = ⟦ mapReduce fs g b ⟧ holds by refl
 -- (fusion), see Linalg.Laws for this and the other laws.
+--
+-- Window scatter.  A window read (convolution, pooling) has no
+-- projection as index map, so its adjoint, needed by reverse-mode AD
+-- (AD.Full), is not a mapReduce (output maps are projections).
+--
+--   scatterᵃ s g : tensor Z → tensor T     t ↦ Σ_{z : g z = t} v z
+--
+-- (sum, over any semiring) for an affine map g, windows included.  It
+-- prints as a linalg.generic whose output map is g itself, an affine
+-- map such as (d0, d1, d2) -> (d0 * 2 + d1): iterators are parallel for
+-- the axes g reads plainly and reduction for all others (window
+-- axes, axes g drops), so MLIR accumulates in order.  The output is
+-- always filled with zero first (cells that no z reaches stay 0).
+-- Its gather is `map` with the same g among its index maps.  If g reads
+-- every axis plainly the op has no reduction axis and g is injective:
+-- the body then yields the value without reading the filled output (a
+-- parallel-only generic that reads its output is miscompiled by
+-- --linalg-fuse-elementwise-ops, see `accumulate`); unreached cells
+-- keep their 0.
 --
 -- Side conditions linalg needs (decidable, discharged by tt on closed
 -- programs): every axis of Z occurs as a plain result of some indexing
@@ -125,6 +145,9 @@ data Linalg : Sig where
   mapReduce : ∀ s (c : Comb) {Z Ss T} (fs : Maps Z Ss) (g : Z ⇒ⁱ T)
               (b : Args Ss s A.⇒ Arith.S s) →
               .{True (validMapReduce s c fs g)} → Linalg (Ins Ss s) (Tsr T s)
+  -- Sum over the fibres of an affine map (windows allowed): the adjoint
+  -- of reading through it.  See "Window scatter" above.
+  scatterᵃ  : ∀ s {Z T} (g : Z ⇒ᵃ T) → Linalg (Tsr Z s) (Tsr T s)
 
 -- The product body, and binary contraction as a special case.
 mulBody : ∀ s → Args (𝟏 ∷ 𝟏 ∷ []) s A.⇒ Arith.S s
@@ -155,6 +178,7 @@ module Reference {c ℓ} (R : Scalar → RawSemiring c ℓ) (ops : RealOps R) wh
   ⟦ map s fs b           ⟧ᴳ xs z = Ar.⟦ b ⟧ (gatherAll fs xs z)
   ⟦ reduce s c g         ⟧ᴳ v    = combine s c g v
   ⟦ mapReduce s c fs g b ⟧ᴳ xs   = combine s c g (λ z → Ar.⟦ b ⟧ (gatherAll fs xs z))
+  ⟦ scatterᵃ s g         ⟧ᴳ v    = Linear.Einsum.Base.scatterᶠ (R s) ⟦ g ⟧ᵃ v
 
   open Interpret ⟦_⟧ᴳ public
 
@@ -173,6 +197,11 @@ private
   iterators : ∀ {Z T} → Z ⇒ⁱ T → List String
   iterators {Z} g =
     List.map (λ i → if i ∈ᵇ results g then "\"parallel\"" else "\"reduction\"") (upTo (rank Z))
+
+  -- Parallel exactly for the axes that g reads plainly.
+  iteratorsᵃ : ∀ {Z T} → Z ⇒ᵃ T → List String
+  iteratorsᵃ {Z} g =
+    List.map (λ i → if i ∈ᵇ dimsᵃ g then "\"parallel\"" else "\"reduction\"") (upTo (rank Z))
 
   parallel : ℕ → List String
   parallel n = List.map (λ _ → "\"parallel\"") (upTo n)
@@ -266,6 +295,19 @@ printLinalg (reduce s c {Z} {T} g) (‵ x) (‵ r) =
   generic r out sc tO (affineMap (idⁱ Z) ∷ affineMap g ∷ [])
           (iterators g) (x ∷ []) (showTy (TTy Z s) ∷ [])
           (region (Z ∷ []) s acc r (A.π₁))
+printLinalg (scatterᵃ s {Z} {T} g) (‵ x) (‵ r) =
+  case showScalar s of λ sc →
+  case showTy (TTy T s) of λ tO →
+  zeroFill r sc tO s sumᶜ List.++
+  generic r (r <> "_fill") sc tO (affineMap (idⁱ Z) ∷ affineMapᵃ g ∷ [])
+          (iteratorsᵃ g) (x ∷ []) (showTy (TTy Z s) ∷ [])
+          (region (Z ∷ []) s acc r (A.π₁))
+  where
+    -- With no reduction axis (g reads every axis plainly, so it is
+    -- injective) each cell is written at most once: yield the value
+    -- without reading the filled output (see accumulate).
+    acc : Maybe Comb
+    acc = if covers {Z} (dimsᵃ g) then nothing else just sumᶜ
 printLinalg (mapReduce s c {Z} {Ss} {T} fs g b) xs (‵ r) =
   case showScalar s of λ sc →
   case showTy (TTy T s) of λ tO →

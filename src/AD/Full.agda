@@ -16,10 +16,13 @@
 --   max reductions        c(z) = ȳ(g z) · [b(args z) ≥ y(g z)],
 --                         y the recomputed maximum; at ties every
 --                         maximising z receives the gradient.
--- The result must be a linalg op too, so fᵢ must be an index map with
--- distinct results (a window read, like a convolution's input or a
--- strided pooling window, has no rule: R gives nothing), and the side
--- conditions are decided here.
+-- For an index map fᵢ this is a mapReduce, and the side conditions
+-- are decided here.  A window read (a convolution's input, a pooling
+-- window: affine fᵢ with `win`) is not an index map, so its cotangent
+-- is the scatter, through fᵢ (scatterᵃ), of the tensor on Z of the
+-- contributions c(z)·∂ᵢb(args z):
+--
+--   x̄ᵢ = scatterᵃ fᵢ (map (pre ++ all) (body's component i))
 --
 -- Other generators: comparisons have zero derivative; a cast between
 -- floats casts the cotangent back (other casts: zero); iota is constant.
@@ -28,7 +31,7 @@
 module AD.Full where
 
 open import Data.Bool.Base using (Bool; true; false; _∧_; if_then_else_) renaming (T to True)
-open import Data.List.Base using (List; _++_)
+open import Data.List.Base using (List; _++_) renaming (_∷_ to _∷ˡ_)
 open import Data.Maybe.Base using (Maybe; just; nothing; _>>=_)
 open import Data.Nat.Base using (ℕ)
 open import Data.Sum.Base using (inj₁; inj₂)
@@ -42,7 +45,7 @@ open import Signature.Arith using (S; add; mul; const; isFloat)
 open import Signature.Real using (Body; ge)
 open import Signature.Cmp using (Cmp; lt; cast; castable)
 open import Signature.Linalg
-  using (Linalg; map; reduce; mapReduce; sumᶜ; maxᶜ; Maps; []; _∷_; Ins; Args; Tsr; validMapReduce)
+  using (Linalg; map; reduce; mapReduce; scatterᵃ; sumᶜ; maxᶜ; Maps; []; _∷_; Ins; Args; Tsr; validMapReduce)
 open import Signature.Iota using (Iota; iota)
 open import Signature.Full using (Σ)
 
@@ -120,13 +123,28 @@ module Cot {s Z Ps Ss} {X : Obj}
   body : ∀ {Ss′} → Args Ss s A.⇒ Args Ss′ s → Args (Ps ++ Ss) s A.⇒ Args Ss′ s
   body sel = sel A.∘ Rb A.∘ A.⟨ A.π₂ , cB ⟩ A.∘ splitArgs pre
 
+  -- The cotangent of an input read through f (m = toⁱ f, given as an
+  -- argument).  Through an index map g: the mapReduce above.  Through
+  -- a window (m = nothing): the body's contribution c(z)·∂ᵢb(args z)
+  -- at every iteration point z, a tensor on Z (a map), summed over the
+  -- fibres of f (scatterᵃ f), the adjoint of the window read.
+  cotAux : ∀ {W Ss′} → Z ⇒ᵃ W → Maybe (Z ⇒ⁱ W) → Args Ss s A.⇒ Args (W ∷ˡ Ss′) s →
+           Maybe (X ⇒ Tsr W s)
+  cotAux {W} {Ss′} f (just g) sel =
+    check (validMapReduce s sumᶜ (pre ++ᵐ all) g) >>= λ ok →
+    just (L (mapReduce s sumᶜ (pre ++ᵐ all) g (A.π₁ A.∘ body {W ∷ˡ Ss′} sel) {ok}) ∘ ins)
+  cotAux {W} {Ss′} f nothing sel =
+    just (L (scatterᵃ s f) ∘ (L (map s (pre ++ᵐ all) (A.π₁ A.∘ body {W ∷ˡ Ss′} sel)) ∘ ins))
+
+  cot : ∀ {W Ss′} → Z ⇒ᵃ W → Args Ss s A.⇒ Args (W ∷ˡ Ss′) s → Maybe (X ⇒ Tsr W s)
+  cot f sel = cotAux f (toⁱ f) sel
+
   go : ∀ {Ss′} → Maps Z Ss′ → Args Ss s A.⇒ Args Ss′ s → Maybe (X ⇒ Ins Ss′ s)
   go []       sel = just !
   go {Ss′} (f ∷ fs) sel =
-    toⁱ f >>= λ g →
-    check (validMapReduce s sumᶜ (pre ++ᵐ all) g) >>= λ ok →
+    cot f sel >>= λ c →
     go fs (A.π₂ A.∘ sel) >>= λ rest →
-    just ⟨ L (mapReduce s sumᶜ (pre ++ᵐ all) g (A.π₁ A.∘ body {Ss′} sel) {ok}) ∘ ins , rest ⟩
+    just ⟨ c , rest ⟩
 
   cots : Maybe (X ⇒ Ins Ss s)
   cots = go all A.id
@@ -148,6 +166,9 @@ Rᴸ (mapReduce s maxᶜ fs g b {v}) =
     (mulᴮ s (A.π₁ A.∘ A.π₁)
             (A.gen (inj₂ (ge s {fl})) A.∘ A.⟨ b A.∘ A.π₂ , A.π₁ A.∘ A.π₂ A.∘ A.π₁ ⟩))
     Rb
+-- The gather through g is the adjoint of the scatter: w̄(z) = ȳ(g z).
+Rᴸ (scatterᵃ s {Z} g) =
+  just (L (map s (g ∷ []) A.π₁) ∘ ⟨ π₂ , ! ⟩)
 Rᴸ (reduce s sumᶜ g) =
   just (L (map s (fromⁱ g ∷ []) A.π₁) ∘ ⟨ π₂ , ! ⟩)
 Rᴸ (reduce s maxᶜ {Z} g {v}) =

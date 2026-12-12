@@ -27,7 +27,7 @@ open import Linear.Shape.Flat using (toFin; fromFin)
 open import Signature.Real using (Body)
 import Signature.Real
 open import Signature.Cmp as Cmp using (Cmp)
-open import Signature.Linalg using (Linalg; map; reduce; mapReduce)
+open import Signature.Linalg using (Linalg; map; reduce; mapReduce; scatterᵃ)
 import Signature.Linalg
 open import Signature.Iota using (Iota; iota)
 import Signature.Iota
@@ -61,4 +61,5 @@ memo {S} {s} t = fromTable {S} {s} (tabulate (λ i → t (fromFin ⌜ S ⌝ i)))
 ⟦ inj₂ (inj₁ g@(map s {Z} _ _))               ⟧ᴳ x = memo {Z} {s} (LinR.⟦ g ⟧ᴳ x)
 ⟦ inj₂ (inj₁ g@(reduce s _ {T = T} _))        ⟧ᴳ x = memo {T} {s} (LinR.⟦ g ⟧ᴳ x)
 ⟦ inj₂ (inj₁ g@(mapReduce s _ {T = T} _ _ _)) ⟧ᴳ x = memo {T} {s} (LinR.⟦ g ⟧ᴳ x)
+⟦ inj₂ (inj₁ g@(scatterᵃ s {T = T} _))        ⟧ᴳ x = memo {T} {s} (LinR.⟦ g ⟧ᴳ x)
 ⟦ inj₂ (inj₂ g@(iota s n))                     ⟧ᴳ x = memo {ι n} {s} (IotaR.⟦ g ⟧ᴳ x)

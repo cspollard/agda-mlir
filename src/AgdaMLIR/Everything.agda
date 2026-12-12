@@ -61,6 +61,7 @@ import NN.Loss
 import Testing.Grad
 import NN.Train
 import Testing.Train
+import Testing.TrainCNN
 import Linear.Shape.Flat
 import Linear.Sum
 import Linear.Lin

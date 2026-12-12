@@ -138,3 +138,8 @@ small = record { b = 2 ; c = 2 ; f = 3 ; kh = 1 ; kw = 1 ; ph = 1 ; pw = 2 ; m =
 -- to 13×13, dense to 10.
 mnist : Net
 mnist = record { b = 10000 ; c = 1 ; f = 8 ; kh = 2 ; kw = 2 ; ph = 12 ; pw = 12 ; m = 10 ; dir = "build/mnist" }
+
+-- The same network with parameters trained by Testing.TrainCNN.mnist
+-- (the test images are linked there as x.csv).
+mnistTrained : Net
+mnistTrained = record mnist { dir = "build/mnist/trained_cnn" }

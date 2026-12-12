@@ -17,7 +17,7 @@ open import Linear.Index.DecEq using (eqIdx; eqAff)
 open import Syntax.DecEq using (Dec₂; ⌊_⌋; _≟ˢ_; _≟ᴾ_; uip-O; strip)
 open import Signature.Real using (Body)
 open import Signature.DecEq using (eqBody)
-open import Signature.Linalg using (Linalg; map; reduce; mapReduce; Maps; []; _∷_; Comb; sumᶜ; maxᶜ)
+open import Signature.Linalg using (Linalg; map; reduce; mapReduce; scatterᵃ; Maps; []; _∷_; Comb; sumᶜ; maxᶜ)
 open import Syntax.Free.DecEq Body eqBody using (eqF)
 
 eqComb : (c d : Comb) → Maybe (c ≡ d)
@@ -42,4 +42,7 @@ eqLinalg (mapReduce s c {Z} fs g b) (mapReduce t d {Z′} gs g′ b′) =
   ⌊ s ≟ˢ t ⌋ >>= λ { refl → eqComb c d >>= λ { refl → ⌊ Z ≟ᴾ Z′ ⌋ >>= λ { refl →
   eqMaps fs gs >>= λ { refl → eqIdx g g′ >>= λ { refl →
   eqF b b′ >>= λ e → just (strip uip-O (strip uip-O e)) >>= λ { refl → just refl } } } } } }
+eqLinalg (scatterᵃ s {Z} g) (scatterᵃ t {Z′} g′) =
+  ⌊ s ≟ˢ t ⌋ >>= λ { refl → ⌊ Z ≟ᴾ Z′ ⌋ >>= λ { refl →
+  eqAff g g′ >>= λ { refl → just refl } } }
 eqLinalg _ _ = nothing

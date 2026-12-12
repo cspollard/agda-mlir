@@ -86,6 +86,7 @@ combine-resp s maxᶜ {Z} {T} g {v} {w} e t =
 gen-resp : ∀ (g : Linalg A B) {x y} → x ≋⟨ A ⟩ y → ⟦ g ⟧ᴳ x ≋⟨ B ⟩ ⟦ g ⟧ᴳ y
 gen-resp (map s fs b)           e = λ z → cong Ar.⟦ b ⟧ (gatherAll-resp fs e z)
 gen-resp (reduce s c g)         e = combine-resp s c g e
+gen-resp (scatterᵃ s {Z} g)     e = λ t → ∑-cong≡ (R s) ⌜ Z ⌝ (λ z → cong (RawSemiring._*_ (R s) _) (e z))
 gen-resp (mapReduce s c fs g b) e =
   combine-resp s c g (λ z → cong Ar.⟦ b ⟧ (gatherAll-resp fs e z))
 

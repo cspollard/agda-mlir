@@ -47,7 +47,7 @@ LINALG_PIPELINE := --canonicalize --cse --linalg-fuse-elementwise-ops --canonica
   --convert-index-to-llvm --convert-func-to-llvm --convert-cf-to-llvm --convert-ub-to-llvm \
   --reconcile-unrealized-casts
 
-.PHONY: check profile gen hello poly raw test-random test-linalg test-io test-grad mnist mnist-train bench clean
+.PHONY: check profile gen hello poly raw test-random test-linalg test-io test-grad mnist mnist-train mnist-train-cnn bench clean
 .PRECIOUS: $(BUILD)/%.mlir $(BUILD)/%.ll
 
 check: $(LIBS)
@@ -115,6 +115,11 @@ mnist: $(GEN)
 mnist-train: $(GEN)
 	MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) \
 	LINALG_PIPELINE="$(LINALG_PIPELINE)" test/mnist_train.sh
+
+# M6: train the CNN on MNIST with the generated program (needs `make mnist`).
+mnist-train-cnn: $(GEN)
+	MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) \
+	LINALG_PIPELINE="$(LINALG_PIPELINE)" test/mnist_train_cnn.sh
 
 bench: $(GEN)
 	LLVM_BIN=$(LLVM_BIN) test/bench.sh
