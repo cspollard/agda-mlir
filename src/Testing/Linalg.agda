@@ -185,12 +185,21 @@ forScalar s =
   -- output map is an affine map with windows.  Strides 1, 2 and 3 (at 3 some
   -- outputs are never reached and stay 0), with extra plain axes, a dropped
   -- axis (parallel, parallel, reduction × 3: a loop pattern the schedule
-  -- tiles) and a pooling-shaped map.
+  -- tiles for an ordinary contraction, see the contraction below, but not
+  -- for a scatter, whose output map is not a projection: test/linalg.sh
+  -- checks that it is left alone), a window with four plain axes and a
+  -- dropped one (parallel × 4, reduction × 3, the convolution pattern),
+  -- and a pooling-shaped map.
   ∷ mkCase s (ι 3 ⊗ ι 2 ∷ []) (ι 4) (gen (scatterᵃ s (win 1 y0 y1)) ∘ L.π₁)
   ∷ mkCase s (ι 3 ⊗ ι 2 ∷ []) (ι 6) (gen (scatterᵃ s (win 2 y0 y1)) ∘ L.π₁)
   ∷ mkCase s (ι 2 ⊗ ι 2 ∷ []) (ι 5) (gen (scatterᵃ s (win 3 y0 y1)) ∘ L.π₁)
   ∷ mkCase s (ι 2 ⊗ ι 3 ⊗ ι 2 ⊗ ι 2 ⊗ ι 2 ∷ []) (ι 2 ⊗ ι 3 ⊗ ι 3)
       (gen (scatterᵃ s (ax (left here) , ax (right (left here)) , win 1 (right (right (left here))) (right (right (right (left here)))))) ∘ L.π₁)
+  ∷ mkCase s (ι 2 ⊗ ι 2 ⊗ ι 2 ⊗ ι 2 ⊗ ι 2 ⊗ ι 2 ⊗ ι 2 ∷ []) (ι 2 ⊗ ι 2 ⊗ ι 2 ⊗ ι 2 ⊗ ι 3)
+      (gen (scatterᵃ s (ax (left here) , ax (right (left here)) , ax (right (right (left here)))
+                       , ax (right (right (right (left here))))
+                       , win 1 (right (right (right (right (left here)))))
+                               (right (right (right (right (right (left here)))))))) ∘ L.π₁)
   ∷ mkCase s (ι 2 ⊗ ι 3 ⊗ ι 2 ∷ []) (ι 3 ⊗ ι 2)                                   -- plain axes in any order
       (gen (scatterᵃ s (ax (right (left here)) , ax (left here))) ∘ L.π₁)
   ∷ mkCase s (ι 2 ⊗ ι 3 ∷ ι 2 ⊗ ι 3 ∷ []) (ι 3 ⊗ ι 2)   -- the same (no reduction axis), fed by a fusible map
@@ -200,6 +209,10 @@ forScalar s =
       (gen (scatterᵃ s (ax (left (left here)) , win 2 (left (right (left here))) (right (left here))
                        , win 2 (left (right (right (left here)))) (right (right here))
                        , ax (left (right (right (right here)))))) ∘ L.π₁)
+  -- a contraction with the loop pattern of the scatter above (parallel,
+  -- parallel, reduction × 3): the schedule tiles and vectorizes it
+  ∷ mkCase s (ι 2 ⊗ ι 3 ⊗ ι 2 ⊗ ι 2 ∷ ι 3 ⊗ ι 2 ⊗ ι 2 ⊗ ι 4 ∷ []) (ι 2 ⊗ ι 4)
+      (gen (einsum s "ijkl,jklm->im" _))
   -- einsum by named axes
   ∷ mkCase s (ι 2 ⊗ ι 3 ∷ []) (ι 3 ⊗ ι 2) (gen (einsum s "ij->ji" _))       -- transpose
   ∷ mkCase s (ι 3 ⊗ ι 3 ∷ []) 𝟏 (gen (einsum s "ii->" _))                     -- trace
