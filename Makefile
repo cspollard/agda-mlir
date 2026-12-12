@@ -39,8 +39,9 @@ PIPELINE := --convert-arith-to-llvm --convert-func-to-llvm --reconcile-unrealize
 # (runtime/linalg.transform.mlir), bufferize, lower to loops and vectors,
 # then to LLVM.  Executables are built by test/cc.sh (opt, llc with FMAs).
 SCHEDULE := runtime/linalg.transform.mlir
-LINALG_PIPELINE := --canonicalize --cse --linalg-fuse-elementwise-ops --canonicalize --cse \
-  --transform-preload-library=transform-library-paths=$(SCHEDULE) --transform-interpreter --canonicalize --cse \
+FUSE_PIPELINE := --canonicalize --cse --linalg-fuse-elementwise-ops --canonicalize --cse
+SCHEDULE_PIPELINE := --transform-preload-library=transform-library-paths=$(SCHEDULE) --transform-interpreter --canonicalize --cse
+LINALG_PIPELINE := $(FUSE_PIPELINE) $(SCHEDULE_PIPELINE) \
   '--one-shot-bufferize=bufferize-function-boundaries allow-return-allocs-from-loops' --buffer-deallocation-pipeline \
   --convert-linalg-to-loops --convert-vector-to-scf=full-unroll=true --convert-scf-to-cf --expand-strided-metadata --lower-affine \
   --finalize-memref-to-llvm --convert-vector-to-llvm --convert-math-to-llvm --convert-arith-to-llvm \
@@ -87,6 +88,7 @@ test-random: $(GEN)
 # M3: tensor contractions as linalg.generic agree with the oracle.
 test-linalg: $(GEN)
 	MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) \
+	FUSE_PIPELINE="$(FUSE_PIPELINE)" SCHEDULE_PIPELINE="$(SCHEDULE_PIPELINE)" \
 	LINALG_PIPELINE="$(LINALG_PIPELINE)" test/linalg.sh
 
 # M6: reverse-mode gradients agree with finite differences (oracle, f64).

@@ -696,10 +696,43 @@ agrees with NumPy on every prediction (logits within 2e-5). For
 reference the NumPy-trained CNN of `make mnist` (3 epochs, tie-splitting
 pool gradient) has 96.88%.
 
+**Domain lemma for the softmax and the cross-entropy loss (2026-12-12).**
+`NN.Loss.Def` (new module; no existing API changed) proves, in every
+`LawfulReal` model at the float type s₀ (the models of
+`AD.Full.Correct`), with `lin` the embedding of `Linalg` programs into
+`Signature.Full` that the tests use:
+
+    crossEntropy-Def : ∀ s fl b′ m′ (z y : P (ι (suc b′) ⊗ ι (suc m′)) → Car s) →
+                       Def (lin (crossEntropy s fl (suc b′) (suc m′))) (z , y)
+    softmax-Def      : ∀ s fl {Z T} (g : Z ⇒ⁱ T) d (x : P Z → Car s) →
+                       Def (lin (softmax s fl g d)) x
+
+at every point, for every float type s (at s ≠ s₀ the conditions are
+vacuous by `DefS`). Corollaries: `total-correctᵒ` (if `Def f x` for
+every x and `Rᵒ f ≡ just r`, then `⟨ r (x , b) , v ⟩ ≈ ⟨ b , T f x v ⟩`
+for all x, b, v) and its two instances `loss-correctᵒ` and
+`softmax-correctᵒ`, so the reverse derivative of the loss that `grad`
+returns is correct with no domain hypothesis. What `Def` asked for: for
+softmax the divisor `Σ_{fibre of g} exp (x − m)` is positive, because
+every term is nonnegative and the one at the entry itself is positive
+(`exp-pos`, `Linear.Sum.Ordered.∑-pos`; the fibre of `g z` contains
+`z`, so no size hypothesis); for the loss the argument of `log` is the
+same kind of sum over the fibre of the batch row i (it contains
+`(i , 0)`), and the divisor of `/ lit b` is the literal `fromℕ (suc b′)`,
+positive by induction on its binary form. The only hypotheses are
+`b ≥ 1` and `m ≥ 1` (written `suc b′`, `suc m′`): for `m = 0` the sum
+is empty (0) and the `log` is outside its domain; for `b = 0`, `/ 0`. The
+body of the lemma (a `DefS` dispatches on `s ≟ˢ s₀`, which is stuck on
+the variable s₀, hence the helper `defS` taking the decision as an
+argument) states the exponent exactly as the program computes it
+(`x z − max over the fibre`), so it is checked by conversion with
+`Def`'s own unfolding. Not covered: other losses with a log or a division (none is
+defined), and the point-free `softmaxNaive`/`softmaxPF` (the surface
+`softmax` is the stable form that programs use). The check of the module
+takes about 5 s (`make profile`, below).
+
 Next (M6 follow-ups): tie `max`
-and `ge` to the order (away from ties, derivatives as expected); a lemma
-discharging `Def` for the softmax/cross-entropy bodies (denominators
-are sums of exponentials, so positive); speed (88 s then: CSV parsing and
+and `ge` to the order (away from ties, derivatives as expected); speed (88 s then: CSV parsing and
 unvectorised loops; since M7 single-core work, 4.3 s, see "Performance
 (M7, single core)"; gradients with respect to data are computed and left
 to MLIR's dead-code removal).
@@ -905,7 +938,84 @@ small for the hi part, but never into dynamic shapes, and code size is
 independent of IC; `tile_using_for` needs the number of loop results
 written out (6 and 5 here), so the sequences are per rank.
 
+**Convolution weight gradient, and keeping the schedule off scatters
+(2026-12-12).** Before, the CNN training step's kernel gradient (the
+generic with iterators (r, r, r, p, p, p, p): reduce over batch and
+output pixels (n, oh, ow); parallel over oc, kh, kw, ic; maps `dy (d0,
+d1, d2, d3)`, `x (d0, d1 + d4, d2 + d5, d6)`, out `(d4, d5, d6, d3)`)
+matched no rule and ran as scalar loops. New rule (matched on those
+iterators and that output map): interchange to (oc, kh, kw, ic, n, oh,
+ow); tile `8 x 3 x 3 x 1` over (oc, kh, kw, ic) (`multitile_sizes`
+targets 8 and 3 for oc and for kh, kw, with `split`, so any extent gets
+static shapes; ic is cut to 1) with n, oh, ow as the three sequential
+loops; `apply_patterns.linalg.fold_unit_extent_dims_via_slices` on the
+outermost loop (on the op itself it does nothing) so that the unit
+extents are gone and the vectorizer, which cannot read the `d1 + d4`
+maps, accepts it; vectorize. Summation order per output element is
+unchanged (each accumulator is carried through (n, oh, ow) in order, in
+registers), so nothing new for section 1.8: only the FMA contraction that
+`llc` does already. Measured on the training executable alone
+(`build/mnist_train_cnn.exe`, 5 epochs, one thread, same output): 12.97 s
+(3 runs 12.97-12.98) before, 9.35 s after (5 runs 9.29-9.35), peak 21 MB
+both; with `make mnist-train-cnn` the program's own "5 epochs in" figure
+is 9.5 s (was 13.1 s), test accuracy 97.82% (NumPy replay 97.84%), the
+replay check passes (parameters within 4.9e-2). `sample` (one 9 s
+window) on the executable after: the rest of the time is in `main`,
+one inlined function, in loops that a leaf-frame histogram
+and the disassembly tell apart as: the two dense-layer gradients
+over `13x13x8x10` (the cotangent of the pooled tensor, iterators (p, r, p,
+p, p), and the dense weight gradient, (r, p, p, p, p); about 1.1M
+multiply-adds each per step, scalar `fmadd` loops: about 15% and 12% of
+the samples, matched by no rule), a scalar elementwise loop over
+`100x26x26x8` that applies the ReLU mask to the cotangent (about 27%;
+the channel loop of 8 is unrolled, LLVM does not vectorize the
+`fcmp`/select/`fmul`), `memrefCopy` and `memmove` (about 7% and 6%) and
+the input parsing (a few %). Not done: rules for those two dense
+gradients and the masked elementwise loop (the next 40% or so of the
+run).
+
+*The schedule skips scatterᵃ.* The cotangent of a window read is
+`scatterᵃ`, a generic whose output map has window terms (`d1 * 2 + d4`);
+it has the same loop pattern as an ordinary contraction ((p, p, r, r, r)
+for a convolution-input gradient over a pooled result, or (p, p, p, p,
+r, r, r)) and the rules matched only on `iterator_types`, so they took
+it too and tiled or vectorised it. Every rule now also requires that the
+output map be a plain projection of the loops: an `(d0, d1)`/`(d1, d0)`
+pair for the matmul and the dense layer, `(d0, d1, d2, d3)` for the
+convolution, `(d4, d5, d6, d3)` for the weight gradient (the exact maps
+are listed in the schedule). How it is matched: `transform.match.
+structured.init` ignores its `permutation`/`projected_permutation`
+attributes for outputs in this LLVM (checked: it accepts window maps), and
+`classify_contraction_dims` does not tell them apart either. What works:
+a matcher sequence that reads `init %op[0] : -> !transform.affine_map`,
+`transform.annotate %op "agda.out" = %map` on every `linalg.generic`
+first, then `transform.structured.match ... attributes {iterator_types =
+[...], "agda.out" = affine_map<...>}`, which compares the attribute
+exactly (`transform.alternatives` was rejected: it clones its scope, and
+tagging in the emitter does not survive elementwise fusion). Test:
+`make test-linalg` (`test/linalg.sh`) prints the IR before and after the
+schedule and asserts (i) that the `linalg.generic`s with a window in
+their output map are identical, character for character apart from SSA
+names, before and after (24 of them in the test programs, among them new
+cases with loops (p, p, r, r, r) and (p, p, p, p, r, r, r), which the
+old schedule used to tile); (ii) that for the same two loop patterns
+the ordinary contractions of the test programs (among them the new
+`ijkl,jklm->im` case) are tiled and vectorised (no non-window generic
+of those patterns is left, and there are fewer generics than before). Run with the previous schedule, (i) fails
+(the four `(p, p, r, r, r)` scatters change), so the test sees the
+difference. The two programs' results agree with the oracle at all four
+scalar types as before. Post-schedule IR of every other program (cnn,
+mlp, mnist, mnist_train, mnist_trained, mnist_trained_cnn) is identical
+to the old schedule's.
+
 Fragile or worth knowing:
+- The rules match the output map exactly, so a contraction whose map is
+  a permutation we do not list is left alone (still correct, just
+  scalar); adding a layout means adding its map to the rule. The
+  weight-gradient rule is tied to the emitted shape (r, r, r, p, p, p, p)
+  with out `(d4, d5, d6, d3)`, i.e. NHWC/HWCF with unit strides; another
+  stride changes the input maps (`d1 * 2 + d4`) but not the rule's
+  structure, so check by looking at the IR.
 - Orientation: the tiles are chosen by loop position, not by operand
   strides, so a contraction whose output is stored transposed relative to
   (m, n) is vectorised with transposes of the accumulator (measured:
@@ -920,7 +1030,10 @@ Fragile or worth knowing:
   targets). `runtime/rt.c` defines `memrefCopy` (the MLIR runner-utils
   function, same ABI) so such programs link without the MLIR runtime.
 - Failures in the schedule are suppressed per op (`failures(suppress)`):
-  an op that cannot be tiled or vectorised stays a plain linalg op.
+  an op that cannot be tiled or vectorised stays a plain linalg op. A
+  suppressed failure does not stop the rest of the sequence it is in, so
+  the rules' steps sit in named sequences with `failures(propagate)`,
+  which stop at the first failure.
 - `x + 0.0` is not folded by MLIR (signed zeros). Reverse-mode AD
   emitted many such terms; since 2026-12-12 it uses symbolic zeros
   (`AD.Reverse.Rᵒ`, M6), which brought training to 2.9 s.
