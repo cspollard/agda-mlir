@@ -536,9 +536,10 @@ and `ge` to the order (away from ties, derivatives as expected); a lemma
 discharging `Def` for the softmax/cross-entropy bodies (denominators
 are sums of exponentials, so positive); the
 convolution input gradient (scatter through windows, or a transposed
-convolution) to train the CNN; speed (88 s: time is in CSV parsing and
-unvectorised loops; a binary reader, vectorisation; gradients with
-respect to data are computed and left to MLIR's dead-code removal).
+convolution) to train the CNN; speed (88 s then: CSV parsing and
+unvectorised loops; since M7 single-core work, 4.3 s, see "Performance
+(M7, single core)"; gradients with respect to data are computed and left
+to MLIR's dead-code removal).
 
 ### M7 — Performance and reach  *(open-ended)*
 - `transform`-dialect schedules, exposed as rewrites that don't change
@@ -546,6 +547,15 @@ respect to data are computed and left to MLIR's dead-code removal).
 - Parallelism (`scf.forall`, OpenMP), dynamic shapes (dependent shape
   containers), GPU, a C ABI for Python interop, and reflection-based surface
   syntax.
+- GPU on Apple hardware (possible future direction, 2026-12-12):
+  upstream MLIR has no Metal/MPS backend (its GPU paths are NVVM, ROCDL
+  and SPIR-V/Vulkan, the last only via MoltenVK here). The realistic
+  route is IREE, an MLIR compiler with a Metal HAL backend that consumes
+  linalg on tensors, close to what we emit before bufferization. Since
+  programs are morphisms of a free category, a new target is just
+  another interpretation (functor), so another backend (IREE, a direct
+  Metal/MPSGraph emitter, or a non-MLIR target) needs no change to the
+  syntax, the semantics or the proofs.
 
 ### M8 — Stretch: verified emission
 - A mini denotational model `⟦_⟧ᴹ` of the emitted MLIR subset (`arith`, `func`,
@@ -576,9 +586,129 @@ respect to data are computed and left to MLIR's dead-code removal).
    `Algebra.Ordered.Lemmas`; bump the submodule as agda-reals moves.
 4. Smaller items, interleaved: surface syntax for convolution and pooling;
    the fusion follow-ups below.
-5. Matmul performance, if needed: a transform schedule per op kind
-   (the current one targets `@matmul` only), packing B into
-   contiguous panels, and threads (`scf.forall`).
+5. Performance: single-core work is done (see "Performance (M7, single
+   core)": MNIST training 94 s to 4.3 s). Next: threads, convolution
+   tiling, packing B into contiguous panels, a binary reader.
+
+### Performance (M7, single core)
+
+Single-threaded, Apple M2 Pro, Homebrew LLVM 23.1.7. `make mnist-train`
+(784-128-10 MLP, batch 100, 600 batches x 5 epochs, f32):
+
+| | before | after |
+|---|---|---|
+| wall time | 94 s (88 s in the M6 entry) | 4.3 s |
+| data input (CSV parsing, 5 passes over 47M numbers) | ~27 s | ~1 s |
+| compute (linalg) | ~67 s | ~3.3 s |
+| allocation | < 1% (`memset`/`bzero`; no `malloc` in the profile) | same |
+| peak memory | 10 MB | 10 MB |
+| test accuracy | 97.54% | 97.58% (NumPy replay 97.54%; parameters within 2e-2) |
+
+Other runs (`make mnist`, same accuracies 96.84% / 96.88%): MLP inference
+1.9 s to 0.27 s; CNN inference 1.3 s to 0.57 s (its convolution is not
+tiled yet, so that is mostly the remaining scalar loops).
+
+How the split was measured: `sample` on the running program (before: one
+8 s window, 76% of samples in the generated loops, the rest in
+`fscanf`, its locks and `ungetc`), and the reader alone on `train_x.csv`
+(4.95 s per pass with the old reader, 0.25 s with the new one, 47M
+numbers); after: the same program with the reader replaced by a stub
+(compute only) against the real one. Within the compute, `sample` shows
+two 100x784x128 matmuls (forward, and the weight gradient of layer 1)
+at 85% of the time; the old code ran them at about 1.2 GF/s, the new at
+about 50-65 GF/s (M2 P-core peak is about 110). Dead tensor ops from
+reverse-mode AD cost nothing at run time even before (LLVM removed the
+dead loops), but `--canonicalize --cse` now removes them from the MLIR
+(125 `linalg.generic` ops to 26 in the training step).
+
+What each change bought (full MNIST training, measured in this order: 94 s;
+68.6 s with the new reader; 5.55 s with the schedule added; 4.3 s with
+fused multiply-adds):
+1. **Reader** (`runtime/rt.c`): `fscanf` was ~28% of the run (94 s to 68.6 s).
+   Now each open read handle has a 256 KB private buffer; a token is
+   scanned in memory and parsed by a fast path (a short unsigned integer;
+   else Clinger's: mantissa < 2^53 and |decimal exponent| <= 22, so one
+   IEEE operation is correctly rounded; f32 goes through the double and
+   falls back to `strtof` when the double is outside f32's normal range or
+   exactly halfway between two floats, so the result equals `strtof`'s
+   bit for bit; anything else, `inf`, `nan` and hex included, goes to
+   `strtof`/`strtod`). Checked against `strtof`/`strtod` on 470k tokens
+   (`%.9g`, `%.17g`, halfway cases, edge exponents): identical. Semantics
+   are as before (a missing or malformed number is fatal) except that
+   a token must now be a whole number (`12abc` is an error, was `12`
+   then an error on `abc`). Data input: ~27 s to ~1 s (0.25 s per pass).
+2. **Schedule** (`runtime/linalg.transform.mlir`, run by
+   `--transform-interpreter` between fusion and bufferization): every
+   `linalg.generic` with three loops, one a reduction (the forward
+   matmuls, and the transposed contractions that reverse-mode AD emits)
+   is interchanged to (m, n, k), cut into register tiles of about 4x16
+   (m x n) x 1 with `multitile_sizes` (so any extent gets static tile
+   shapes: the 10-class layers become one 4x10 tile), vectorised
+   (`vector.contract` to outer products), with accumulators kept in
+   registers over the k loop (`hoist_loop_invariant_subsets`). Ops are
+   matched by loop structure (`iterator_types`), not by name. Everything
+   else (maps, reductions, fills) is left to LLVM's loop vectoriser.
+   Total 68.6 s to 5.55 s (compute ~67 s to ~4.1 s).
+3. **Fused multiply-adds** (`test/cc.sh`): clang ignores
+   `-ffp-contract=fast` for IR input, so the vectorised multiply-then-add
+   stayed two instructions. Executables are now `opt -O3`, then `llc -O3
+   -mcpu=native -fp-contract=fast`, then linked with `clang`. Total
+   5.55 s to 4.3 s (compute ~4.1 s to ~3.3 s). A fused multiply-add rounds once, so results move
+   in the last bit (the "up to float precision" of emitted code).
+4. `--canonicalize --cse` around fusion and the schedule: dead ops (above),
+   and folds that the schedule's patterns rely on.
+
+The pipeline (`LINALG_PIPELINE` in the Makefile, one for every test and
+for MNIST): canonicalize, cse, `linalg-fuse-elementwise-ops`, canonicalize,
+cse, the schedule, canonicalize, cse, one-shot-bufferize, buffer
+deallocation, `convert-linalg-to-loops`, `convert-vector-to-scf=full-unroll`
+(required: see the matmul benchmark), then the lowering to LLVM
+(`convert-vector-to-llvm`, `convert-ub-to-llvm` added). All of `make
+test-linalg`, `test-grad`, `test-io`, `mnist`, `mnist-train` (with its NumPy
+replay) pass under it. `make bench` keeps its own pipeline.
+
+Fragile or worth knowing:
+- Orientation: the tiles are chosen by loop position, not by operand
+  strides, so a contraction whose output is stored transposed relative to
+  (m, n) is vectorised with transposes of the accumulator (measured:
+  roughly 2x slower than the right orientation on layer 1's gradient).
+  The schedule interchanges the AD forms to (m, n, k) and, for the
+  matmuls here, that was as fast as any other choice. A more general fix
+  needs operand strides, which `transform.match.structured.init`
+  does not check in this LLVM (its `affine_map` attribute is ignored).
+- Extents with no good factor: 4x16 tiles that do not divide the extents
+  produce two tile shapes and `memref.copy`s of the accumulator tiles,
+  3x slower (still correct, bitwise equal in a test with other tile
+  targets). `runtime/rt.c` defines `memrefCopy` (the MLIR runner-utils
+  function, same ABI) so such programs link without the MLIR runtime.
+- Failures in the schedule are suppressed per op (`failures(suppress)`):
+  an op that cannot be tiled or vectorised stays a plain linalg op.
+- `x + 0.0` is not folded by MLIR (signed zeros), and reverse-mode AD emits
+  many of them (`(a*b + 0.0) + acc`), so the AD contractions are not
+  named matmuls and could not be specialised (`--linalg-specialize-generic-ops`).
+  Dropping the zero terms in `AD.Reverse` (or emitting `fastmath<nsz>`
+  and a pass that uses it) would help, but changes what the AD proof
+  talks about; it was not done.
+- The pass order matters: the schedule needs the canonicalized,
+  fused IR, and `hoist_loop_invariant_subsets` must run after the
+  vector patterns.
+- `llc -mcpu=native` makes executables host-specific.
+
+What remains: convolution (rank-7 generics, untiled), the
+elementwise/reduction ops (autovectorised, a few percent), reading
+(~1 s: a binary tensor format written once from the CSV would make it
+negligible, but changes the files, not just `rt.c`), the 5x re-read of the
+training set (the program reopens it every epoch), dW1's extra zero adds,
+and packing and cache tiling for matmuls much larger than L2. Next step,
+multithreading: `--convert-linalg-to-parallel-loops` +
+`--convert-scf-to-openmp` (or `scf.forall` from the schedule, tiling m and
+n only). Care: a reduction output (the layer-1 weight gradient, the
+bias gradients) is written by every iteration of its reduction loop, so
+only the parallel (m, n) loops may be distributed, never k, and ops
+whose output is a reduction over a parallel-looking loop (the
+`(reduction, parallel)` sums that scatter into a vector) need either the
+reduction loop sequential inside each parallel tile or per-thread partial
+sums combined afterwards (which reassociates floats).
 
 ### Matmul benchmark (M3 exit)
 

@@ -9,7 +9,7 @@ mkdir -p build
 build/agda-mlir-gen linalg          > $B.mlir
 build/agda-mlir-gen linalg-expected > $B.expected
 eval "\"\$MLIR_OPT\" $B.mlir $LINALG_PIPELINE" | "$MLIR_TRANSLATE" --mlir-to-llvmir -o $B.ll
-"$CLANG" -Wno-override-module $B.ll runtime/rt.c -o $B.exe
+test/cc.sh $B.ll $B.exe
 ./$B.exe > $B.actual
 K=$(grep -c 'linalg.generic' $B.mlir)
 paste -d ' ' $B.expected $B.actual | awk -v k="$K" '
