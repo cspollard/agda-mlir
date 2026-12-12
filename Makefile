@@ -34,12 +34,17 @@ lib/agda-reals/agda-reals.agda-lib:
 # Lowering pipeline (M0/M1: scalars + func + llvm only).
 PIPELINE := --convert-arith-to-llvm --convert-func-to-llvm --reconcile-unrealized-casts
 
-# Tensor programs (M3): fuse elementwise maps (one loop, no full-size
-# intermediate), bufferize, linalg to loops, then to LLVM.
-LINALG_PIPELINE := --linalg-fuse-elementwise-ops '--one-shot-bufferize=bufferize-function-boundaries allow-return-allocs-from-loops' --buffer-deallocation-pipeline \
-  --convert-linalg-to-loops --convert-scf-to-cf --expand-strided-metadata \
-  --lower-affine --finalize-memref-to-llvm --convert-math-to-llvm --convert-arith-to-llvm \
-  --convert-index-to-llvm --convert-func-to-llvm --convert-cf-to-llvm \
+# Tensor programs (M3, M7): fuse elementwise maps (one loop, no full-size
+# intermediate), clean up, tile and vectorise the contractions
+# (runtime/linalg.transform.mlir), bufferize, lower to loops and vectors,
+# then to LLVM.  Executables are built by test/cc.sh (opt, llc with FMAs).
+SCHEDULE := runtime/linalg.transform.mlir
+LINALG_PIPELINE := --canonicalize --cse --linalg-fuse-elementwise-ops --canonicalize --cse \
+  --transform-preload-library=transform-library-paths=$(SCHEDULE) --transform-interpreter --canonicalize --cse \
+  '--one-shot-bufferize=bufferize-function-boundaries allow-return-allocs-from-loops' --buffer-deallocation-pipeline \
+  --convert-linalg-to-loops --convert-vector-to-scf=full-unroll=true --convert-scf-to-cf --expand-strided-metadata --lower-affine \
+  --finalize-memref-to-llvm --convert-vector-to-llvm --convert-math-to-llvm --convert-arith-to-llvm \
+  --convert-index-to-llvm --convert-func-to-llvm --convert-cf-to-llvm --convert-ub-to-llvm \
   --reconcile-unrealized-casts
 
 .PHONY: check profile gen hello poly raw test-random test-linalg test-io test-grad mnist mnist-train bench clean

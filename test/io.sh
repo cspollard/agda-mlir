@@ -15,7 +15,7 @@ for P in io tio mlp cnn am train; do
   build/agda-mlir-gen $P            > $B.mlir
   build/agda-mlir-gen $P-expected   > $B.expected
   eval "\"\$MLIR_OPT\" $B.mlir $LINALG_PIPELINE" | "$MLIR_TRANSLATE" --mlir-to-llvmir -o $B.ll
-  "$CLANG" -Wno-override-module $B.ll runtime/rt.c -o $B.exe
+  test/cc.sh $B.ll $B.exe
   set +e
   ./$B.exe > $B.stdout 2> $B.stderr
   code=$?

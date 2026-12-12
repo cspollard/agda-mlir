@@ -14,13 +14,13 @@ D=$B/trained
 E=build/mnist_train
 build/agda-mlir-gen mnist-train > $E.mlir
 eval "\"\$MLIR_OPT\" $E.mlir $LINALG_PIPELINE" | "$MLIR_TRANSLATE" --mlir-to-llvmir -o $E.ll
-"$CLANG" -O2 -Wno-override-module $E.ll runtime/rt.c -o $E.exe
+test/cc.sh $E.ll $E.exe
 rm -f $D/w1.csv
 /usr/bin/time -l ./$E.exe 2> $E.time
 python3 -I test/mnist_train_check.py $D 5 100 0.5 $E.time
 I=build/mnist_trained
 build/agda-mlir-gen mnist-trained > $I.mlir
 eval "\"\$MLIR_OPT\" $I.mlir $LINALG_PIPELINE" | "$MLIR_TRANSLATE" --mlir-to-llvmir -o $I.ll
-"$CLANG" -O2 -Wno-override-module $I.ll runtime/rt.c -o $I.exe
+test/cc.sh $I.ll $I.exe
 /usr/bin/time -l ./$I.exe 2> $I.time
 python3 -I test/mnist_check.py mlp $D $I.time

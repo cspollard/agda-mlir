@@ -24,7 +24,7 @@ for NET in mlp cnn; do
   E=build/mnist_$NET
   build/agda-mlir-gen $CMD > $E.mlir
   eval "\"\$MLIR_OPT\" $E.mlir $LINALG_PIPELINE" | "$MLIR_TRANSLATE" --mlir-to-llvmir -o $E.ll
-  "$CLANG" -O2 -Wno-override-module $E.ll runtime/rt.c -o $E.exe
+  test/cc.sh $E.ll $E.exe
   rm -f $B/$OUT.csv
   /usr/bin/time -l ./$E.exe 2> $E.time
   python3 -I test/mnist_check.py $NET $B $E.time
