@@ -7,14 +7,14 @@
 # handler predicts: the same stdout, stderr, file contents and exit
 # code.  Each program writes its files under build/<name>/.
 set -eu
-for P in io tio mlp cnn am; do
+for P in io tio mlp cnn am train; do
   B=build/$P
   rm -rf $B; mkdir -p $B
   # Programs that read existing files get them first.
   if [ -f test/${P}_data.py ]; then python3 test/${P}_data.py $B; fi
   build/agda-mlir-gen $P            > $B.mlir
   build/agda-mlir-gen $P-expected   > $B.expected
-  "$MLIR_OPT" $B.mlir $LINALG_PIPELINE | "$MLIR_TRANSLATE" --mlir-to-llvmir -o $B.ll
+  eval "\"\$MLIR_OPT\" $B.mlir $LINALG_PIPELINE" | "$MLIR_TRANSLATE" --mlir-to-llvmir -o $B.ll
   "$CLANG" -Wno-override-module $B.ll runtime/rt.c -o $B.exe
   set +e
   ./$B.exe > $B.stdout 2> $B.stderr

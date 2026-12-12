@@ -23,7 +23,7 @@ for NET in mlp cnn; do
   case $NET in mlp) CMD=mnist; OUT=logits;; cnn) CMD=cnn-mnist; OUT=cnn_logits;; esac
   E=build/mnist_$NET
   build/agda-mlir-gen $CMD > $E.mlir
-  "$MLIR_OPT" $E.mlir $LINALG_PIPELINE | "$MLIR_TRANSLATE" --mlir-to-llvmir -o $E.ll
+  eval "\"\$MLIR_OPT\" $E.mlir $LINALG_PIPELINE" | "$MLIR_TRANSLATE" --mlir-to-llvmir -o $E.ll
   "$CLANG" -O2 -Wno-override-module $E.ll runtime/rt.c -o $E.exe
   rm -f $B/$OUT.csv
   /usr/bin/time -l ./$E.exe 2> $E.time

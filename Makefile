@@ -36,13 +36,13 @@ PIPELINE := --convert-arith-to-llvm --convert-func-to-llvm --reconcile-unrealize
 
 # Tensor programs (M3): fuse elementwise maps (one loop, no full-size
 # intermediate), bufferize, linalg to loops, then to LLVM.
-LINALG_PIPELINE := --linalg-fuse-elementwise-ops --one-shot-bufferize=bufferize-function-boundaries \
+LINALG_PIPELINE := --linalg-fuse-elementwise-ops '--one-shot-bufferize=bufferize-function-boundaries allow-return-allocs-from-loops' --buffer-deallocation-pipeline \
   --convert-linalg-to-loops --convert-scf-to-cf --expand-strided-metadata \
   --lower-affine --finalize-memref-to-llvm --convert-math-to-llvm --convert-arith-to-llvm \
   --convert-index-to-llvm --convert-func-to-llvm --convert-cf-to-llvm \
   --reconcile-unrealized-casts
 
-.PHONY: check profile gen hello poly raw test-random test-linalg test-io test-grad mnist bench clean
+.PHONY: check profile gen hello poly raw test-random test-linalg test-io test-grad mnist mnist-train bench clean
 .PRECIOUS: $(BUILD)/%.mlir $(BUILD)/%.ll
 
 check: $(LIBS)
@@ -106,6 +106,11 @@ mnist: $(GEN)
 	LINALG_PIPELINE="$(LINALG_PIPELINE)" test/mnist.sh
 
 # M3 benchmark: emitted matmul (loops / vectorized) against NumPy.
+# M6: train an MLP on MNIST with the generated program (needs `make mnist`).
+mnist-train: $(GEN)
+	MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) \
+	LINALG_PIPELINE="$(LINALG_PIPELINE)" test/mnist_train.sh
+
 bench: $(GEN)
 	LLVM_BIN=$(LLVM_BIN) test/bench.sh
 

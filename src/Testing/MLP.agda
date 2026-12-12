@@ -141,3 +141,7 @@ small = record { b = 3 ; n = 6 ; h = 5 ; m = 4 ; dir = "build/mlp" }
 -- mnist; checked against NumPy, since the oracle is too slow here).
 mnist : Net
 mnist = record { b = 10000 ; n = 784 ; h = 128 ; m = 10 ; dir = "build/mnist" }
+
+-- The same network with parameters trained by Testing.Train.mnist.
+mnistTrained : Net
+mnistTrained = record mnist { dir = "build/mnist/trained" }

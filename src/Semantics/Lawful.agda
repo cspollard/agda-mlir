@@ -8,7 +8,7 @@
 -- float scalar s, a model is lawful when
 --
 --   * its semiring is (the semiring of) an ordered Heyting field,
---   * e^ is an exponential for it,
+--   * e^ is an exponential for it, and ln its inverse on positives,
 --   * x − y ≈ x + (− y), and
 --   * ÷ divides: (x ÷ y) · y ≈ x whenever y # 0;
 --
@@ -35,7 +35,7 @@ open import Algebra.Structures using (IsIdempotentCommutativeMonoid)
 open import Algebra.Bundles using (Monoid)
 open import Data.Real.Abstract.Field.Structures using (IsOrderedHeytingField)
 open import Data.Real.Abstract.Field.Bundles using (OrderedHeytingField)
-open import Data.Real.Abstract.Exp.Structures using (IsExp)
+open import Data.Real.Abstract.Exp.Structures using (IsExp; IsLog)
 open import Data.Real.Abstract.Exp.Bundles using (OrderedHeytingFieldWithExp)
 
 record LawfulReal {c ℓ} (Rs : Scalar → Semiring c ℓ)
@@ -49,9 +49,14 @@ record LawfulReal {c ℓ} (Rs : Scalar → Semiring c ℓ)
     _#_ _<_ : Rel Carrier ℓ₂
     -_      : Op₁ Carrier
     isOrderedHeytingField : IsOrderedHeytingField _≈_ _#_ _+_ _*_ -_ 0# 1# _<_
-    isExp   : IsExp isOrderedHeytingField (O.e^ s)
+    -- e^ an exponential, ln its inverse on positives (total: like ÷,
+    -- unconstrained elsewhere, so it ignores the positivity proof)
+    isLog   : IsLog isOrderedHeytingField (O.e^ s) (λ x _ → O.ln s x)
     −-def   : ∀ x y → O._−_ s x y ≈ x + - y
     ÷-def   : ∀ x {y} → y # 0# → O._÷_ s x y * y ≈ x
+
+  isExp : IsExp isOrderedHeytingField (O.e^ s)
+  isExp = IsLog.isExp isLog
 
   field′ : OrderedHeytingField c ℓ ℓ₂ ℓ₂
   field′ = record { isOrderedHeytingField = isOrderedHeytingField }

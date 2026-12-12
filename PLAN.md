@@ -450,10 +450,37 @@ repeated primal is shared) and fused like any program.
   per fused iteration). Combining ops with no reduction axis are now
   emitted as maps (`accumulate` in `Signature.Linalg`).
 
-Next: `log` (for cross-entropy; agda-reals has `IsLog`), the convolution
-input gradient (scatter through windows, or a transposed convolution), a
-correctness theorem for `R` (e.g. against forward-mode dual numbers, or
-the reverse derivative axioms), and the SGD training loop in `Prog`.
+**Exit met (2026-12-12): MNIST MLP trained from scratch, 97.54%.**
+- `log` added to `Real` (oracle `log`, MLIR `math.log`, rule `b / x`);
+  `LawfulReal` now asks for agda-reals' `IsLog` with the total `ln`
+  (ignoring the positivity proof, as `÷` is total), and derives `isExp`.
+- `NN.Loss.crossEntropy`: batch-mean softmax cross-entropy with a stable
+  log-sum-exp (its gradient checked by `make test-grad`).
+- `NN.Train`: `sgd` (p − (k/d)·g on every float leaf) and `step` (one SGD
+  step from a loss, its gradient by `AD.Full`).
+- `Testing.Train`: the training loop as a `Prog`: read initial
+  parameters; for each epoch open the training inputs and one-hot
+  targets and, for each batch, read the next rows (`readT` streams from
+  an open file) and step; write the trained parameters. `small` (f64)
+  agrees with the reference handler (`make test-io`, case `train`).
+- `make mnist-train` (after `make mnist`): 784→128→10, batch 100, lr
+  0.5, 5 epochs over a fixed shuffle: test accuracy 97.54%, equal to a
+  NumPy replay of the same SGD (parameters within 7e-2 after 3000 steps:
+  rounding is amplified); 88 s, peak 10 MB. The inference program
+  (`Testing.MLP.mnistTrained`) on the trained parameters agrees with
+  NumPy on every prediction.
+- Pipeline: loops that carry tensors need
+  `one-shot-bufferize{... allow-return-allocs-from-loops}` and
+  `--buffer-deallocation-pipeline` (without it, every iteration leaked:
+  5.3 GB). The option has a space, so scripts expand the pipeline with
+  `eval`.
+
+Next (M6 follow-ups): a correctness theorem for `R` (e.g. against
+forward-mode dual numbers, or the reverse-derivative axioms); the
+convolution input gradient (scatter through windows, or a transposed
+convolution) to train the CNN; speed (88 s: time is in CSV parsing and
+unvectorised loops; a binary reader, vectorisation; gradients with
+respect to data are computed and left to MLIR's dead-code removal).
 
 ### M7 — Performance and reach  *(open-ended)*
 - `transform`-dialect schedules, exposed as rewrites that don't change
@@ -574,7 +601,7 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 
 ## 5. Status
 
-**2026-12-12: M0, M1 (skeleton), M2, M3, M4 and M5 done; M6 reverse mode done (training next).** M4: effectful programs (`Syntax.Prog`) with loops, branches and scoped files, their reference semantics proven to preserve the Freyd structure, and MLIR via `scf` and `rt_*` calls; `make test-io` matches the reference handler's world exactly. M5: tensor CSV output and input, read at run time (`Testing.TensorIO`), and MLP and CNN inference with weights from disk and their own argmax, checked against the reference world (`Testing.MLP`, `Testing.CNN`) and on MNIST against NumPy (`make mnist`). M3 has: Lin R and index maps as categories; einsum (sized, generic in the sizes) and named ops proven equal to their einsum forms; affine index maps, convolution and pooling with entry theorems; the linalg passes `fuse`, `mfuse` and CSE, each proven; lawful scalars (agda-reals' abstract structures, via the `lib/agda-reals` submodule) with stable softmax and max pooling proven. `make test-linalg`: 1088 output elements of 220 `linalg.generic` ops agree with the oracle. `make bench`: the vectorised matmul reaches 70–85% of single-threaded OpenBLAS at n ≥ 512 (§4). `make profile`: the whole project checks in about 18s, every module in under 1s. Pinned toolchain: Homebrew LLVM 23.1.7
+**2026-12-12: M0, M1 (skeleton), M2, M3, M4 and M5 done; M6 done (reverse-mode AD; an MNIST MLP trained from scratch to 97.54%).** M4: effectful programs (`Syntax.Prog`) with loops, branches and scoped files, their reference semantics proven to preserve the Freyd structure, and MLIR via `scf` and `rt_*` calls; `make test-io` matches the reference handler's world exactly. M5: tensor CSV output and input, read at run time (`Testing.TensorIO`), and MLP and CNN inference with weights from disk and their own argmax, checked against the reference world (`Testing.MLP`, `Testing.CNN`) and on MNIST against NumPy (`make mnist`). M3 has: Lin R and index maps as categories; einsum (sized, generic in the sizes) and named ops proven equal to their einsum forms; affine index maps, convolution and pooling with entry theorems; the linalg passes `fuse`, `mfuse` and CSE, each proven; lawful scalars (agda-reals' abstract structures, via the `lib/agda-reals` submodule) with stable softmax and max pooling proven. `make test-linalg`: 1088 output elements of 220 `linalg.generic` ops agree with the oracle. `make bench`: the vectorised matmul reaches 70–85% of single-threaded OpenBLAS at n ≥ 512 (§4). `make profile`: the whole project checks in about 18s, every module in under 1s. Pinned toolchain: Homebrew LLVM 23.1.7
 (MLIR) and Agda 2.7.0.1 with GHC 9.4.8. `make hello poly raw` prints `hello`, `10`, `10`. Everything except
 `Driver.Main` is `--without-K --safe`. `make check` type-checks it all.
 
@@ -662,6 +689,9 @@ can't import it.
 | `AD.Body` | (M6) reverse derivatives of scalar bodies (Arith ⊕ Real) |
 | `AD.Full` | (M6) reverse derivatives of `Signature.Full`: linalg cotangents as sum-`mapReduce`s through index maps, max via indicators, casts, comparisons |
 | `Testing.Grad` | (M6) gradients vs central finite differences in the f64 oracle, and the emitted gradient programs vs the oracle (`make test-grad`) |
+| `NN.Loss` | (M6) batch-mean softmax cross-entropy with a stable log-sum-exp |
+| `NN.Train` | (M6) `sgd` update on every float leaf; `step`: one SGD step from a loss via `AD.Full` |
+| `Testing.Train` | (M6) minibatch SGD training of a two-layer MLP as a `Prog` streaming batches from CSV; `small` (reference-checked), `mnist` (`make mnist-train`) |
 | `Examples.MatMul` | (M3) `refl` tests: matmul's affine maps and a concrete product over ℕ |
 | `Linear.Reindex R` | (M3) `Idx` (position maps), `f*` and `f_!` as functors `Pull : Idx^op → Lin` and `Push : Idx → Lin`, `f_! ≈ (f*)ᵀ`, and `f*` is a gather |
 

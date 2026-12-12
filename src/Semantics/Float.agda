@@ -92,6 +92,7 @@ oracleOps = record
   ; _⊔_ = lift₂ (λ x y → if x F.<ᵇ y then y else x)
   ; _≥ᶜ_ = lift₂ (λ x y → if x F.<ᵇ y then 0.0 else 1.0)
   ; e^  = lift₁ F.e^_
+  ; ln  = lift₁ F.log
   ; -∞  = negInf
   }
 
