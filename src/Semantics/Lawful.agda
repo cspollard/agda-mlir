@@ -9,13 +9,18 @@
 --
 --   * its semiring is (the semiring of) an ordered Heyting field,
 --   * e^ is an exponential for it, and ln its inverse on positives,
---   * x − y ≈ x + (− y), and
---   * ÷ divides: (x ÷ y) · y ≈ x whenever y # 0;
+--   * 1 + x ≤ e^x (which makes e^ the exponential: with e^(x+y) =
+--     e^x·e^y it forces e^'(0) = 1; the axioms of IsExp alone also
+--     admit a^x for any a > 1),
+--   * x − y ≈ x + (− y),
+--   * ÷ divides: (x ÷ y) · y ≈ x whenever y # 0, and
+--   * away from ties, x ⊔ y is the larger and [x ≥ y] is 1 or 0;
 --
 -- and its max-reductions are lawful (LawfulMax) when ⊔ with −∞ is a
 -- bounded join-semilattice.
 --
--- Total division is unconstrained at y ≈ 0, as for floats.  Rewrites
+-- Total division is unconstrained at y ≈ 0, as for floats; ⊔ and
+-- [x ≥ y] are unconstrained at ties.  Rewrites
 -- proven against a lawful model hold for any such model, e.g. the
 -- reals; for floats they hold up to rounding.  The structures are
 -- agda-reals' abstract ones (Data.Real.Abstract, the lib/agda-reals
@@ -23,6 +28,8 @@
 ------------------------------------------------------------------------
 
 module Semantics.Lawful where
+
+open import Relation.Nullary.Negation.Core using (¬_)
 
 open import Algebra.Bundles using (Semiring)
 open import Algebra.Core using (Op₁)
@@ -54,6 +61,14 @@ record LawfulReal {c ℓ} (Rs : Scalar → Semiring c ℓ)
     isLog   : IsLog isOrderedHeytingField (O.e^ s) (λ x _ → O.ln s x)
     −-def   : ∀ x y → O._−_ s x y ≈ x + - y
     ÷-def   : ∀ x {y} → y # 0# → O._÷_ s x y * y ≈ x
+    -- 1 + x ≤ e^x: with exp-+ this pins e^ down to the exponential
+    -- (its derivative at 0 is 1), excluding e.g. 2^x.  (≤ is ¬ >.)
+    exp-≥1+ : ∀ x → ¬ (O.e^ s x < 1# + x)
+    -- max and the indicator [x ≥ y] away from ties.
+    ⊔-<     : ∀ {x y} → x < y → O._⊔_ s x y ≈ y
+    ⊔->     : ∀ {x y} → y < x → O._⊔_ s x y ≈ x
+    ≥ᶜ-<    : ∀ {x y} → x < y → O._≥ᶜ_ s x y ≈ 0#
+    ≥ᶜ->    : ∀ {x y} → y < x → O._≥ᶜ_ s x y ≈ 1#
 
   isExp : IsExp isOrderedHeytingField (O.e^ s)
   isExp = IsLog.isExp isLog
