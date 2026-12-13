@@ -1072,6 +1072,22 @@ Next, in order:
    now a noticeable share: `0 − b` (from `sub`'s rule) as a negation
    given a `neg` generator, and fusing the remaining elementwise and
    reduction ops.
+5. *CNN training's remaining scalar loops* (profile 2026-12-12, after
+   the weight-gradient rule; training 9.5 s): the elementwise loop over
+   `100x26x26x8` applying the ReLU mask to the cotangent (~27%;
+   `fcmp`/select/`fmul`, not vectorised); the dense layer's two
+   gradient loops over `13x13x8x10`, iterators (p,r,p,p,p) and
+   (r,p,p,p,p), matched by no rule (~15% and ~12%); `memrefCopy` and
+   `memmove` (~7% and ~6%: accumulator tiles copied where tile sizes do
+   not divide the extents, and buffer copies); and input parsing. Next:
+   rules (by loop structure and exact output map) for those two
+   gradient layouts, making the mask loop vectorise (or fusing it into
+   its producer/consumer), and finding the copies' sources.
+6. *Schedule coverage*: rules match output maps exactly (so scatterᵃ is
+   never scheduled), so a contraction in an unlisted layout stays
+   scalar: correct but slow. A check (or test) that reports
+   contractions left unscheduled in the MNIST programs would catch new
+   layouts early.
 Also: packing and cache tiling for matmuls much larger than L2.
 
 ### Matmul benchmark (M3 exit)
