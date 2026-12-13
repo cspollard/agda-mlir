@@ -219,7 +219,9 @@ adds one should add an entry.
   below 0) are outside every theorem. AD correctness carries these as
   domain hypotheses (`Def`: `sqrt` needs `0 < x`, its derivative
   `1/(2√x)` being undefined at 0), never as assumptions. `sin` and
-  `cos` are unconstrained: no law of them is assumed or needed.
+  `cos` are unconstrained by the transpose theorems; the derivative
+  theorems (`AD.Body.Deriv`) assume agda-reals' `IsTrig` of them, and
+  `√-cong` (`LawfulDeriv`), which floats satisfy up to rounding.
 - `⊔` (emitted `arith.maximumf`) and `[x ≥ y]` (`arith.cmpf uge`) are
   constrained only away from ties (`LawfulReal`); their behaviour at
   ties, on ±0 and on NaN is IEEE's and unverified.
@@ -258,9 +260,16 @@ adds one should add an entry.
   `+0`). On MNIST, compiled without contraction, training is
   float-identical to the version with explicit zeros (same parameters
   as before, 97.54%).
-- The derivatives of primitives (`T`/`Tᴳ`) are specifications, not
-  yet proven to be derivatives (that needs an abstract derivative in
-  agda-reals).
+- For scalar bodies the forward derivative `T` is proven to be the
+  true derivative (`AD.Body.Deriv`, 2026-12-13): along any
+  differentiable path, on an interval where the domain conditions hold
+  uniformly (divisors bounded away from 0, `log`/`sqrt` arguments
+  bounded below by a positive constant) and `max`/`ge` meet no tie, so
+  the reverse derivative computes the true gradient, up to float
+  effects. Outside that: at ties `max`'s and `ge`'s derivatives are the
+  choice above, not derivatives; and for tensor programs (`AD.Full`)
+  `T` is still the specification (pointwise/linear, but not yet proven
+  against `IsDerivative`).
 
 *Elementary functions (`math.*` lowering).*
 - `math.exp`, `math.log`, `math.sin`, `math.cos` and `math.sqrt` are
@@ -602,8 +611,9 @@ exp inequality upstream, and an abstract derivative (Bishop-style, with
 a modulus) with sum/product/quotient/chain rules, so that `T f` can be
 proven to be the derivative of `⟦ f ⟧` on `Def f`. Ring identities use stdlib's
 ℕ-coefficient solver (the reflective solver cannot normalise
-coefficients in an abstract ring). Not covered: what makes `Tᴳ` "the"
-derivative (no limits in the abstract field: it is the spec).
+coefficients in an abstract ring). Not covered then: what makes `Tᴳ` "the"
+derivative (no limits in the abstract field: it was the spec; for bodies
+now proven, "T is the derivative" below).
 
 **Correctness of R for the full signature (2026-12-12).**
 `AD.Full.Correct` instantiates the same theorem for `Signature.Full`
@@ -772,6 +782,73 @@ defined), and the point-free `softmaxNaive`/`softmaxPF` (the surface
 `softmax` is the stable form that programs use). The check of the module
 takes about 5 s (`make profile`, below).
 
+**T is the derivative, for scalar bodies (2026-12-13).** With
+agda-reals' uniform derivatives (`Data.Real.Abstract.Derivative`, pin
+8ef11fb: `IsDerivative l u f f′` on [l, u] with an ℕ modulus, the
+bound-free product/quotient/chain rules, exp′ = exp, log′, √′, sin′,
+cos′), `AD.Body.Deriv` proves that the forward derivative `T` of
+`AD.Body.Correct` is the derivative, so the AD theorems read "the
+reverse derivative computes the true gradient". Statements (A an
+object, f : A ⇒ B a body; s₀ a float type; [l, u] with l < u):
+
+    deriv    : ∀ q q′ → D A q q′ → DI f q →
+               D B (λ t → ⟦ f ⟧ (q t)) (λ t → T f (q t) (q′ t))
+    domain   : ∀ q → DI f q → ∀ t → In t → Def f (q t)
+    reverse-deriv : Rᵒ f ≡ just r → ∀ q q′ → D A q q′ → DI f q →
+               D B (λ t → ⟦ f ⟧ (q t)) (λ t → T f (q t) (q′ t))
+               ∧ (∀ t → In t → ∀ b → dot A (⟦ r ⟧ (q t , b)) (q′ t)
+                                     ≈ dot B b (T f (q t) (q′ t)))
+    gradient : (f : A ⇒ ‵ scalar s₀) → Rᵒ f ≡ just r → ∀ q q′ → D A q q′ → DI f q →
+               IsDerivative l u (λ t → ⟦ f ⟧ (q t)) (λ t → dot A (⟦ r ⟧ (q t , 1#)) (q′ t))
+    gradient-line : … ∀ x v → DI f (line A x v) →
+               IsDerivative l u (λ t → ⟦ f ⟧ (line A x v t))
+                                (λ t → dot A (⟦ r ⟧ (line A x v t , 1#)) v)
+
+(`reverse-derivᴿ` is the same for `R`.) A path q : s₀ → ⟦ A ⟧ₒ has
+derivative q′ (`D A q q′`) when every s₀ component is `IsDerivative l u`
+and every other component (other scalar types, tensors) is constant on
+[l, u], matching the inner product, which treats them as constants.
+`line A x v t` is x + t·v in the s₀ components. The domain along a path
+(`DI f q`) asks, of every generator met and uniformly on [l, u]: `div`
+a divisor with 1/(1+K) ≤ ∣y∣ (`Apart`), `log` and `sqrt` an argument with
+0 < a ≤ x (`Pos`), `max` and `ge` no tie (x < y throughout or y < x
+throughout: `NoTie`). These imply `Def` at every point (`domain`), which
+is how the transpose theorem is applied. Uniform bounds rather than
+pointwise `Def`: constructively a pointwise-positive continuous function
+on a compact interval need not be bounded away from 0 (that needs the
+fan theorem), and agda-reals' quotient and inverse rules ask for the
+bounds. Ties are excluded: there `max` is not differentiable and the
+rule's value is only a choice.
+Structure. `AD.Reverse.Deriv` is generic in the signature: given a
+derivative relation on base-type paths and, per generator, that it maps
+paths with derivatives to paths with derivative `Tᴳ σ (q t) (q′ t)`
+(within its condition `DIᴳ`), `deriv` holds for all morphisms; since `T`
+is defined by the chain rule, composition, pairs and projections are
+definitional (the chain rule is functoriality). `AD.Body.Deriv.Prim`
+proves each primitive at s₀ from agda-reals: add (sum rule), mul (product
+rule, exactly `T`'s form), sub (with `−-def`), div (quotient rule; the
+derivative identity `h′·g² = f′g − fg′` from `÷-def`), exp/sin/cos (chain
+rule on [a, d] around the path's range, from `derivative⇒bounded-f`), log
+(`log-derivative` with the total `ln`), sqrt (`sqrt-derivative` for
+x ↦ √(x ∨ 0), an `IsSqrt`, transported to √ on [a, d] where 0 < a), max/ge
+(`⊔-<`/`≥ᶜ-<` and symmetric: the larger argument / a constant), bit
+operations and `uitofp` (their arguments are integer, hence constant
+paths). Hypotheses added: `Semantics.Lawful.LawfulDeriv law`, a separate
+record over `LawfulReal` so the transpose theorems keep their smaller
+hypotheses: a pseudo-ordered lattice `_∨_`/`_∧_` (agda-reals states ∣x∣
+with it; not the program's `⊔`, which stays free at ties), `IsArchimedean`
+(every rule without explicit bounds, exp′, log′, √′ use it), `IsTrig` for
+sine/cosine, and `√-cong`. No completeness is needed. The module
+parameter `True (isFloat s₀)` excludes bit operations at s₀. Checks:
+`AD.Body.Deriv.Prim` 2.0 s, `AD.Body.Deriv` 2.0 s, `AD.Reverse.Deriv` 0.4 s.
+Not done: the tensor level (`AD.Full`): maps are the body pointwise and
+sum reductions/contractions/gathers/scatters finite sums of products
+(the sum rule over `Linear.Sum`, by induction on shapes), but max
+reductions need a fibre-wise "unique maximiser, strictly, throughout
+[l, u]" condition, and every linalg generator needs its own obligation;
+a separate job (next, if wanted). Also not claimed: derivatives at a
+single point from pointwise `Def` (the theorems are on intervals).
+
 Next (M6 follow-ups): tie `max`
 and `ge` to the order (away from ties, derivatives as expected); speed (88 s then: CSV parsing and
 unvectorised loops; since M7 single-core work, 4.3 s, see "Performance
@@ -808,14 +885,38 @@ to MLIR's dead-code removal).
 | Free-category terms awkward to write | do-style surface with named variables, elaborated to `𝓕 Σ`. Reflection later |
 | Codegen functoriality up to α is fiddly | Use de Bruijn/levels internally, with names only at print time, so α-equivalence becomes equality where possible |
 | Floats aren't a semiring | Raw bundles for `Float`; laws only over abstract structures; no postulates under `--safe` |
-| Indexed free monad ergonomics | Thin smart constructors per command; do-notation via `Effect.Monad` instances |
+| Indexed free monad ergonomics | Thin smart constructors per command; do-notation-like syntax without instances (no `Effect.Monad` instances: explicit binds from a record, or a surface syntax with named variables; see §4, ergonomics) |
 | MLIR churn | Pin LLVM, use the generic op form, golden tests, one `Pipeline` module |
 
 ## 4. Immediate next steps
 
+**Order (decided 2026-12-13):**
+1. *Derivatives proven, not specified* (done for scalar bodies,
+   2026-12-13, `AD.Body.Deriv`; tensor level open, see M6 "T is the
+   derivative"): show that each
+   primitive's tangent `T` is its derivative, using agda-reals'
+   `IsDerivative` (sum/product/quotient/chain rules; exp, log, √, sin,
+   cos), so AD correctness reads "the reverse derivative computes the
+   true gradient, up to float effects" and the §1.8 caveat goes.
+2. *Authoring ergonomics*, next after that: defining networks and
+   training loops should be short and readable. Today they are point-free
+   morphisms or `Surface.Linalg` terms, far more verbose than
+   JAX/PyTorch. Scope to decide: named variables and contexts (also for
+   `Prog`, item 3 below), layers as reusable components with their
+   parameters, a training-loop combinator, and surface syntax for
+   convolution and pooling (item 5). Also, cheap and in scope: a
+   bridge theorem that `Prog` restricted to commands (no scoped
+   operations) is isomorphic to stdlib's
+   `Data.Container.Indexed.FreeMonad` `⋆` at the matching container,
+   with our `>=>` agreeing with its bind there. (`Prog` stays its own
+   family: scoped bodies return to their operation, so stdlib's bind,
+   which substitutes at every leaf, is the wrong composition for them;
+   a full W-type re-encoding would gain little.)
+Dropout is set aside.
+
+Earlier items, still open where marked:
 1. **M5 is done** (tensor I/O, inputs on disk, MLP and CNN with argmax,
-   checked on MNIST). Optional: batching for memory. Next, M6 (AD), so
-   the weights can be trained here instead of in NumPy.
+   checked on MNIST). Optional: batching for memory. M6 (AD) is done.
 2. Effects follow-ups: a surface syntax for `Prog` (contexts by name
    rather than `π₂ ∘ π₁`), and an effectful block semantics to prove
    the codegen handler correct.
@@ -825,8 +926,8 @@ to MLIR's dead-code removal).
    the fusion follow-ups below.
 5. RNG (see "Pseudo-random numbers"; steps 1–4 done, step 4 being
    shuffling: a Feistel permutation, a data-dependent gather, and MNIST
-   training on shuffled batches from an in-memory training set). Next:
-   dropout masks from `bernoulli`, a reverse rule for gather.
+   training on shuffled batches from an in-memory training set). Set
+   aside: dropout; deferred: gather speed, its reverse rule, prime N.
 6. Performance: single-core work is done (see "Performance (M7, single
    core)": MNIST training 94 s to 2.9 s). Next, as listed there:
    convolution tiling, threads above a size threshold, the small ops
@@ -1414,6 +1515,10 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
   `*-cancelʳ`) are in `Algebra.Ordered.Lemmas`, candidates to upstream.
   Note agda-reals' `IsExp` has one more axiom than the stand-in
   (`exp-reflects-<`) and derives `exp-pos`. `make check`: 18 s, 0.95 GB.
+- **Derivatives (2026-12-13).** `LawfulDeriv law` adds what agda-reals'
+  derivatives need beyond `LawfulReal`: a pseudo-ordered lattice (for
+  ∣x∣), `IsArchimedean`, `IsTrig` for sine and cosine, and `√-cong`; used
+  only by `AD.Body.Deriv`.
 - **Models: decided (2026-12-12), total division with junk at 0.** The
   reference semantics interprets generators as total functions (a free
   cartesian category into sets), so `÷` is total, as on hardware.
@@ -1442,7 +1547,7 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 
 ## 5. Status
 
-**2026-12-12: M0, M1 (skeleton), M2, M3, M4 and M5 done; M6 done (reverse-mode AD, with window reads: an MNIST MLP trained from scratch to 97.54%, the CNN to 97.82%).** M4: effectful programs (`Syntax.Prog`) with loops, branches and scoped files, their reference semantics proven to preserve the Freyd structure, and MLIR via `scf` and `rt_*` calls; `make test-io` matches the reference handler's world exactly. M5: tensor CSV output and input, read at run time (`Testing.TensorIO`), and MLP and CNN inference with weights from disk and their own argmax, checked against the reference world (`Testing.MLP`, `Testing.CNN`) and on MNIST against NumPy (`make mnist`). M3 has: Lin R and index maps as categories; einsum (sized, generic in the sizes) and named ops proven equal to their einsum forms; affine index maps, convolution and pooling with entry theorems; the linalg passes `fuse`, `mfuse` and CSE, each proven; lawful scalars (agda-reals' abstract structures, via the `lib/agda-reals` submodule) with stable softmax and max pooling proven. `make test-linalg`: 1564 output elements of 252 `linalg.generic` ops agree with the oracle. `make bench`: the vectorised matmul reaches 70–85% of single-threaded OpenBLAS at n ≥ 512 (§4). `make profile`: the whole project checks in about 30s, every module in under 6s (`AD.Full.Correct` 4.6s). 2026-12-13: pseudo-random numbers, counter-based and pure, as DSL code over lawless integer bit operations (`NN.Random`; `make test-rng` checks them bit for bit; §4 "Pseudo-random numbers"); then `sqrt`/`sin`/`cos` with AD rules (proven, `sqrt` with domain 0 < x), Box–Muller normals, and in-program He initialisation for the MNIST MLP (97.49%) and CNN (97.63%); then shuffling: Feistel permutations as DSL code, a data-dependent `gather` (clamping out of range, §1.8), and training on a shuffled in-memory training set (MLP 97.55% in 2.1 s, CNN 97.42% in 8.1 s; §4 "Pseudo-random numbers", step 4). Pinned toolchain: Homebrew LLVM 23.1.7
+**2026-12-12: M0, M1 (skeleton), M2, M3, M4 and M5 done; M6 done (reverse-mode AD, with window reads: an MNIST MLP trained from scratch to 97.54%, the CNN to 97.82%).** M4: effectful programs (`Syntax.Prog`) with loops, branches and scoped files, their reference semantics proven to preserve the Freyd structure, and MLIR via `scf` and `rt_*` calls; `make test-io` matches the reference handler's world exactly. M5: tensor CSV output and input, read at run time (`Testing.TensorIO`), and MLP and CNN inference with weights from disk and their own argmax, checked against the reference world (`Testing.MLP`, `Testing.CNN`) and on MNIST against NumPy (`make mnist`). M3 has: Lin R and index maps as categories; einsum (sized, generic in the sizes) and named ops proven equal to their einsum forms; affine index maps, convolution and pooling with entry theorems; the linalg passes `fuse`, `mfuse` and CSE, each proven; lawful scalars (agda-reals' abstract structures, via the `lib/agda-reals` submodule) with stable softmax and max pooling proven. `make test-linalg`: 1564 output elements of 252 `linalg.generic` ops agree with the oracle. `make bench`: the vectorised matmul reaches 70–85% of single-threaded OpenBLAS at n ≥ 512 (§4). `make profile`: the whole project checks in about 30s, every module in under 6s (`AD.Full.Correct` 4.6s). 2026-12-13: pseudo-random numbers, counter-based and pure, as DSL code over lawless integer bit operations (`NN.Random`; `make test-rng` checks them bit for bit; §4 "Pseudo-random numbers"); then `sqrt`/`sin`/`cos` with AD rules (proven, `sqrt` with domain 0 < x), Box–Muller normals, and in-program He initialisation for the MNIST MLP (97.49%) and CNN (97.63%); then shuffling: Feistel permutations as DSL code, a data-dependent `gather` (clamping out of range, §1.8), and training on a shuffled in-memory training set (MLP 97.55% in 2.1 s, CNN 97.42% in 8.1 s; §4 "Pseudo-random numbers", step 4); then derivatives proven: for scalar bodies the forward derivative `T` is the true derivative (agda-reals' `IsDerivative`) along paths where the domain holds uniformly and away from ties, so the reverse derivative computes the true gradient (`AD.Body.Deriv`; tensor level open; M6 "T is the derivative"). Pinned toolchain: Homebrew LLVM 23.1.7
 (MLIR) and Agda 2.7.0.1 with GHC 9.4.8. `make hello poly raw` prints `hello`, `10`, `10`. Everything except
 `Driver.Main` is `--without-K --safe`. `make check` type-checks it all.
 
@@ -1504,7 +1609,7 @@ can't import it.
 | `Algebra.Ordered.Lemmas` | Derived laws of agda-reals' ordered Heyting fields that agda-reals lacks: `pos⇒#0`, `nonneg+pos`, `pos+nonneg`, `nonneg+nonneg`, `*-cancelʳ` (candidates to upstream) |
 | `Linear.Prod.Fold` | Folds in any monoid: `fold-ε`, `fold-pick` (a fold masked to one position is that value), `fold-π₁` (a fold masked to a fibre of the first projection is a fold over the rest) |
 | `Linear.Sum.Ordered` | Over an ordered Heyting field: `δ-view` (δ a b ≈ 0 or a ≡ b), `δ-refl`, `∑-nonneg`, `∑-pos` (one positive term makes the sum positive) |
-| `Semantics.Lawful` | `LawfulMax Rs ops s`: `(⊔, −∞)` is an idempotent commutative monoid (stdlib). `LawfulReal Rs ops s`: the model's semiring at a float scalar is an ordered Heyting field and `e^` an exponential (agda-reals' `Data.Real.Abstract`), `x − y ≈ x + − y`, `(x ÷ y) · y ≈ x` when `y # 0` (total division otherwise unconstrained, as for floats), away from ties `⊔`/`[x ≥ y]` as max/indicator, and `√` nonnegative with `√x · √x ≈ x` on `0 ≤ x` (agda-reals' `IsSqrt` fields; `0<√` derived) |
+| `Semantics.Lawful` | `LawfulMax Rs ops s`: `(⊔, −∞)` is an idempotent commutative monoid (stdlib). `LawfulReal Rs ops s`: the model's semiring at a float scalar is an ordered Heyting field and `e^` an exponential (agda-reals' `Data.Real.Abstract`), `x − y ≈ x + − y`, `(x ÷ y) · y ≈ x` when `y # 0` (total division otherwise unconstrained, as for floats), away from ties `⊔`/`[x ≥ y]` as max/indicator, and `√` nonnegative with `√x · √x ≈ x` on `0 ≤ x` (agda-reals' `IsSqrt` fields; `0<√` derived). `LawfulDeriv law`: a pseudo-ordered lattice, `IsArchimedean`, `IsTrig` for sine/cosine, `√-cong` (for `AD.Body.Deriv`) |
 | `NN.Softmax.Stable` | `stable`: `softmaxPF` (max-shifted) ≈ `softmaxNaive` entrywise in every lawful model; `core`: any shift constant on fibres cancels |
 | `Signature.Linalg.Named` | (M3) `matmul`, `matvec`, `transpose`, `dot`, `outer`, `trace` as einsums for all sizes; `einsum-sum` (an entry is the sum over reduced letters of the product of the operands) and each op's entry theorem; `matmul-∘`: matmul is composition in Lin |
 | `Surface.Linalg` | (M3) Surface syntax for tensors: `map₁/₂/₃` with bodies as lambdas (`+ * - / exp max lit`), `sum[ g ]`, `max[ g ]`, `einsum₁/₂/₃ "spec"`; float evidence as `True (isFloat s)`, or `open Float s fl` in generic code |
@@ -1531,6 +1636,9 @@ can't import it.
 | `AD.Full` | (M6) reverse derivatives of `Signature.Full`: linalg cotangents as sum-`mapReduce`s through index maps and, for window reads, as `scatterᵃ` of the per-iteration contributions; max via indicators, casts, comparisons |
 | `AD.Reverse.Correct` | (M6) forward derivative `T`, domains `Def`, inner products on objects; theorem: on its domain, `R f` is the transpose of `T f`, given per-generator obligations |
 | `AD.Body.Correct` | (M6) those obligations for scalar bodies in every `LawfulReal` model (div: `y # 0`, log: `0 < x`) |
+| `AD.Reverse.Deriv` | (M6) generic: `T` is a derivative along paths (`deriv`), given each generator's case; uniform domains `DI` imply `Def` (`domain`) |
+| `AD.Body.Deriv.Prim` | (M6) at s₀ in a `LawfulReal` + `LawfulDeriv` model, on [l, u]: each body primitive maps differentiable paths to differentiable paths with derivative `Tᴳ` (agda-reals' `IsDerivative`); conditions `Apart`, `Pos`, `NoTie` |
+| `AD.Body.Deriv` | (M6) bodies: `deriv`, `domain`, `reverse-deriv` (Rᵒ against the true derivative), `gradient`, `gradient-line` |
 | `AD.Full.Correct` | (M6) the same for `Signature.Full`: tensor zero/plus, `lt`, `cast` (floats ≠ s₀), `iota`, linalg `map`/`reduce`/`mapReduce` with sum and max, `scatterᵃ`, and inputs read through any affine (window) map; domains = the body's at each iteration point |
 | `Linear.Einsum.Adjoint` | (M6) gather and scatter are adjoint: `⟨ a , scatterᶠ φ w ⟩ ≈ Σ_z a (φ z) · w z` for any function φ (index maps: `adjˡ`/`adjʳ`; affine maps with windows: via φ = `⟦ f ⟧ᵃ`) |
 | `Testing.Grad` | (M6) gradients vs central finite differences in the f64 oracle (16 losses, including sqrt/sin/cos, including convolutions, pools and the CNN), and the emitted gradient programs vs the oracle (`make test-grad`) |
