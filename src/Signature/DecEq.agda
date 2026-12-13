@@ -15,7 +15,7 @@ open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl)
 open import Syntax.Sig using (Sig; _⊕_)
 open import Syntax.DecEq using (Dec₂; ⌊_⌋; _≟ˢ_)
 open import Signature.Arith using (Arith; add; mul; const)
-open import Signature.Real using (Real; sub; div; max; ge; exp; log; xori; shrui; shli; remui; uitofp; Body)
+open import Signature.Real using (Real; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp; Body)
 open import Signature.Cmp using (Cmp; lt; cast)
 
 eq⊕ : ∀ {Σ₁ Σ₂ : Sig} → Dec₂ Σ₁ → Dec₂ Σ₂ → Dec₂ (Σ₁ ⊕ Σ₂)
@@ -36,6 +36,9 @@ eqReal (max s) (max t) = ⌊ s ≟ˢ t ⌋ >>= λ { refl → just refl }
 eqReal (ge s)  (ge t)  = ⌊ s ≟ˢ t ⌋ >>= λ { refl → just refl }
 eqReal (exp s) (exp t) = ⌊ s ≟ˢ t ⌋ >>= λ { refl → just refl }
 eqReal (log s) (log t) = ⌊ s ≟ˢ t ⌋ >>= λ { refl → just refl }
+eqReal (sqrt s) (sqrt t) = ⌊ s ≟ˢ t ⌋ >>= λ { refl → just refl }
+eqReal (sin s) (sin t) = ⌊ s ≟ˢ t ⌋ >>= λ { refl → just refl }
+eqReal (cos s) (cos t) = ⌊ s ≟ˢ t ⌋ >>= λ { refl → just refl }
 eqReal (xori s)  (xori t)  = ⌊ s ≟ˢ t ⌋ >>= λ { refl → just refl }
 eqReal (shrui s) (shrui t) = ⌊ s ≟ˢ t ⌋ >>= λ { refl → just refl }
 eqReal (shli s)  (shli t)  = ⌊ s ≟ˢ t ⌋ >>= λ { refl → just refl }

@@ -10,6 +10,7 @@
 --   max  (b·[x≥y], b − b·[x≥y])   (ties: the gradient goes to x)
 --   exp  b · exp x         ge   (0, 0)            (an indicator)
 --   log  b / x
+--   sqrt b / (√x + √x)     sin  b · cos x      cos  0 − b · sin x
 --   xori shrui shli remui  (0, 0)    uitofp  0   (bits: constant)
 ------------------------------------------------------------------------
 
@@ -21,7 +22,7 @@ open import Data.Sum.Base using (inj₁; inj₂)
 
 open import Syntax.Ty
 open import Signature.Arith using (S; add; mul; const)
-open import Signature.Real using (Body; sub; div; max; ge; exp; log; xori; shrui; shli; remui; uitofp)
+open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp)
 open import Syntax.Free Body hiding (Δ)
 
 private
@@ -59,6 +60,11 @@ Rᴳ (inj₂ (max s {fl})) = just ⟨ bg , gen (inj₂ (sub s {fl})) ∘ ⟨ b ,
 Rᴳ (inj₂ (ge s))      = just ⟨ zeroᴮ s , zeroᴮ s ⟩
 Rᴳ (inj₂ (exp s {fl})) = just (mulᴮ s π₂ (gen (inj₂ (exp s {fl})) ∘ π₁))
 Rᴳ (inj₂ (log s {fl})) = just (gen (inj₂ (div s {fl})) ∘ ⟨ π₂ , π₁ ⟩)
+Rᴳ (inj₂ (sqrt s {fl})) = just (gen (inj₂ (div s {fl})) ∘ ⟨ π₂ , addᴮ s r r ⟩)
+  where r = gen (inj₂ (sqrt s {fl})) ∘ π₁
+Rᴳ (inj₂ (sin s {fl})) = just (mulᴮ s π₂ (gen (inj₂ (cos s {fl})) ∘ π₁))
+Rᴳ (inj₂ (cos s {fl})) =
+  just (gen (inj₂ (sub s {fl})) ∘ ⟨ zeroᴮ s , mulᴮ s π₂ (gen (inj₂ (sin s {fl})) ∘ π₁) ⟩)
 Rᴳ (inj₂ (xori s))    = just ⟨ zeroᴮ s , zeroᴮ s ⟩
 Rᴳ (inj₂ (shrui s))   = just ⟨ zeroᴮ s , zeroᴮ s ⟩
 Rᴳ (inj₂ (shli s))    = just ⟨ zeroᴮ s , zeroᴮ s ⟩

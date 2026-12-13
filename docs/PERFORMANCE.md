@@ -136,14 +136,14 @@ item 6).
 
 ## Current numbers
 
-Measured 2026-12-12/13 on an Apple M2 Pro, single thread, LLVM 23.1.7.
+Measured 2026-12-13 on an Apple M2 Pro, single thread, LLVM 23.1.7.
 
 | Run | Time | Peak memory | Accuracy |
 |---|---|---|---|
 | `make mnist`, MLP inference (10000 images) | 0.15 s | 38 MB | 96.84% |
 | `make mnist`, CNN inference | 0.19 s | 291 MB | 96.88% |
-| `make mnist-train`, MLP, 5 epochs | 2.9 s | 8 MB | 97.45% |
-| `make mnist-train-cnn`, CNN, 5 epochs | 9 s | 20 MB | 97.82% |
+| `make mnist-train`, MLP, 5 epochs | 3.0 s | 8 MB | 97.49% |
+| `make mnist-train-cnn`, CNN, 5 epochs | 9 s | 20 MB | 97.63% |
 
 For comparison, NumPy (OpenBLAS) runs the MLP training loop in 1.5 s
 of compute on one thread and 16 s with its default threads. The CNN's

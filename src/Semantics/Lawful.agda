@@ -15,6 +15,10 @@
 --   * x − y ≈ x + (− y),
 --   * ÷ divides: (x ÷ y) · y ≈ x whenever y # 0, and
 --   * away from ties, x ⊔ y is the larger and [x ≥ y] is 1 or 0;
+--   * √ is nonnegative and squares to its argument on 0 ≤ x (the
+--     fields √-nonneg and √-square of agda-reals' IsSqrt, which also
+--     asks for a lattice this record does not have; 0 < x → 0 < √ x
+--     follows, as 0<√ below);
 --
 -- and its max-reductions are lawful (LawfulMax) when ⊔ with −∞ is a
 -- bounded join-semilattice.
@@ -71,6 +75,10 @@ record LawfulReal {c ℓ} (Rs : Scalar → Semiring c ℓ)
     ⊔->     : ∀ {x y} → y < x → O._⊔_ s x y ≈ x
     ≥ᶜ-<    : ∀ {x y} → x < y → O._≥ᶜ_ s x y ≈ 0#
     ≥ᶜ->    : ∀ {x y} → y < x → O._≥ᶜ_ s x y ≈ 1#
+    -- √: IsSqrt's √-nonneg and √-square (0 ≤ x is ¬ x < 0).  Nothing
+    -- is asked of sine and cosine: AD needs no law of them.
+    √-nonneg : ∀ x → ¬ (O.√ s x < 0#)
+    √-square : ∀ {x} → ¬ (x < 0#) → O.√ s x * O.√ s x ≈ x
 
   isExp : IsExp isOrderedHeytingField (O.e^ s)
   isExp = IsLog.isExp isLog
@@ -85,6 +93,19 @@ record LawfulReal {c ℓ} (Rs : Scalar → Semiring c ℓ)
 
   withExp : OrderedHeytingFieldWithExp c ℓ ℓ₂ ℓ₂
   withExp = record { orderedHeytingField = field′ ; isExp = isExp }
+
+-- Square roots of positives are positive (agda-reals' 0<√, from
+-- √-nonneg and √-square alone).
+module _ {c ℓ ℓ₂} {Rs : Scalar → Semiring c ℓ}
+         {ops : RealOps (λ s → Semiring.rawSemiring (Rs s))} {s : Scalar}
+         (law : LawfulReal Rs ops s ℓ₂) where
+  open LawfulReal law
+  open Semiring (Rs s) using (Carrier; 0#; _*_)
+  open IsOrderedHeytingField isOrderedHeytingField using (<⇒≤; <-respʳ-≈; sym)
+  open import Data.Real.Abstract.Field.Properties isOrderedHeytingField using (0<*⇒0<ˡ)
+
+  0<√ : ∀ {x} → 0# < x → 0# < RealOps.√ ops s x
+  0<√ {x} 0<x = 0<*⇒0<ˡ (<-respʳ-≈ (sym (√-square (<⇒≤ 0<x))) 0<x) (√-nonneg x)
 
 -- Max-reductions: ⊔ with the unit −∞ is a bounded join-semilattice.
 -- (Separate from LawfulReal: an ordered field has no least element, so

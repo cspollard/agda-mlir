@@ -1,18 +1,29 @@
 # Replay Testing.Train.mnist in NumPy (float32): the same initial
-# parameters, batches in the same order, the same loss and learning
-# rate; compare its parameters with the program's, and report both
-# test accuracies.  SGD amplifies rounding differences a little over
+# parameters (He initialisation from seed 0, replayed by
+# test/rng_replay.py and checked against the program's init_*.csv to
+# 1e-6: Box-Muller's log and cos are libm's in the program, NumPy's
+# here), batches in the same order, the same loss and learning rate;
+# compare its parameters with the program's, and report both test
+# accuracies.  SGD amplifies rounding differences a little over
 # 3000 steps, so the comparison is loose; accuracy is the exit check.
 #
 #   python3 test/mnist_train_check.py DIR EPOCHS BATCH LR TIMEFILE
-import re, sys
+import os, re, sys
 import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from rng_replay import he, split
 
 d, epochs, batch, lr, timefile = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), np.float32(sys.argv[4]), sys.argv[5]
 L = lambda f: np.loadtxt(f"{d}/{f}", delimiter=",", dtype=np.float32, ndmin=2)
 x = L("train_x.csv") / np.float32(255)
 y = L("train_y.csv")
-w1, b1, w2, b2 = (L(f"init_{n}.csv") for n in ("w1", "b1", "w2", "b2"))
+k1, k2 = split(0)
+w1, w2 = he(np.float32, k1, (784, 128), 784), he(np.float32, k2, (128, 10), 128)
+b1, b2 = np.zeros((1, 128), np.float32), np.zeros((1, 10), np.float32)
+init = max(np.abs(L(f"init_{n}.csv") - a).max() for n, a in (("w1", w1), ("b1", b1), ("w2", w2), ("b2", b2)))
+print(f"init: He initialisation vs NumPy replay: max |diff| {init:.2e}")
+if init > 1e-6:
+    sys.exit(1)
 nb = len(x) // batch
 for _ in range(epochs):
     for i in range(nb):

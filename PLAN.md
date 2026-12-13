@@ -179,6 +179,9 @@ record RawOp (ins outs : List Ty) : Set where
 
 ### 1.7 Engineering constraints
 
+(Expanded, with the pre-commit checklist, in `docs/STYLE.md`; performance
+practice in `docs/PERFORMANCE.md`.)
+
 - Use no `with` or `rewrite` clauses. Use helper functions, `let` on
   records, and explicit `trans`/`cong` proofs instead.
 - Type-checking must fit in 4GB of heap. The Makefile runs Agda with
@@ -211,9 +214,12 @@ adds one should add an entry.
 
 *Partial operations (what the proofs say nothing about).*
 - `÷` is total, and constrained only for divisors apart from 0; `ln`
-  only for positive arguments. IEEE's ±∞ and NaN at 0 or below are
-  outside every theorem. AD correctness carries these as domain
-  hypotheses (`Def`), never as assumptions.
+  only for positive arguments; `√` only for nonnegative arguments
+  (`√-nonneg`, `√-square`). IEEE's ±∞ and NaN at 0 or below (√: NaN
+  below 0) are outside every theorem. AD correctness carries these as
+  domain hypotheses (`Def`: `sqrt` needs `0 < x`, its derivative
+  `1/(2√x)` being undefined at 0), never as assumptions. `sin` and
+  `cos` are unconstrained: no law of them is assumed or needed.
 - `⊔` (emitted `arith.maximumf`) and `[x ≥ y]` (`arith.cmpf uge`) are
   constrained only away from ties (`LawfulReal`); their behaviour at
   ties, on ±0 and on NaN is IEEE's and unverified.
@@ -246,6 +252,26 @@ adds one should add an entry.
 - The derivatives of primitives (`T`/`Tᴳ`) are specifications, not
   yet proven to be derivatives (that needs an abstract derivative in
   agda-reals).
+
+*Elementary functions (`math.*` lowering).*
+- `math.exp`, `math.log`, `math.sin`, `math.cos` and `math.sqrt` are
+  lowered by `--convert-math-to-llvm` to the LLVM intrinsics
+  (`llvm.exp/log/sin/cos/sqrt.f32/f64`; vector forms are scalarised),
+  and `llc` turns them into calls to the platform libm (macOS
+  `libsystem_m`: `expf`/`logf`/`sinf`/`cosf` and the f64 versions)
+  except `sqrt`, which is the `fsqrt` instruction, correctly rounded.
+  No polynomial approximation (`--math-polynomial-approximation`) and
+  no vector library are used. libm's functions are not correctly
+  rounded (Apple documents < 1 ulp, not ≤ 0.5), so results depend on
+  the platform's libm. Measured (`make test-rng`): the oracle (Agda's
+  `Float`, whose functions are GHC's calls into the same libm) agrees
+  with emitted f64 Box–Muller samples bit for bit, and with f32 ones
+  to 4.2e-7 (the oracle computes f32 in double); a NumPy replay (its
+  own f32 `log`/`cos`/`sin`) agrees to 2.4e-7 at f32 and bit for bit
+  at f64. The tests allow 2e-6 at f32 and 1e-13 at f64 (|z| < 9).
+- Box–Muller at f32 takes u₁ on a grid of 2^-24, so normal samples are
+  truncated at |z| ≤ √(48 ln 2) ≈ 5.77 (f64: 8.57); `2π` is the float
+  nearest to it.
 
 *Compilation (rewrites below the verified layer).*
 - No `fastmath` flags are emitted, so MLIR's own folding respects IEEE
@@ -500,7 +526,7 @@ the same signature: the chain rule for `∘`, sums of cotangents for `⟨_,_⟩`
 zero and plus on base types and a rule per generator; a missing rule makes
 `R` nothing. The result is ordinary syntax, so it is emitted, CSE'd (the
 repeated primal is shared) and fused like any program.
-- `AD.Body`: rules for scalar bodies (add, mul, sub, div, max, exp; `ge` 0).
+- `AD.Body`: rules for scalar bodies (add, mul, sub, div, max, exp, log, sqrt, sin, cos; `ge` and bit operations 0).
 - `AD.Full`: rules for `Signature.Full` (the full tensor signature, moved
   out of `Testing.Oracle`). An input's cotangent is a sum-`mapReduce`
   over the op's iteration space, written back through the input's index
@@ -788,9 +814,10 @@ to MLIR's dead-code removal).
    `Algebra.Ordered.Lemmas`; bump the submodule as agda-reals moves.
 4. Smaller items, interleaved: surface syntax for convolution and pooling;
    the fusion follow-ups below.
-5. RNG steps 3–4 (see "Pseudo-random numbers"): Box–Muller with
-   sqrt/sin/cos, in-DSL He initialisation, shuffling by a Feistel
-   bijection and a data-dependent gather.
+5. RNG step 4 (see "Pseudo-random numbers"; step 3, Box–Muller with
+   sqrt/sin/cos and in-DSL He initialisation, is done): shuffling by a
+   Feistel bijection on Z_a × Z_b and a data-dependent gather outside
+   the differentiated step.
 6. Performance: single-core work is done (see "Performance (M7, single
    core)": MNIST training 94 s to 2.9 s). Next, as listed there:
    convolution tiling, reading data once, threads above a size
@@ -847,14 +874,55 @@ statistics.
   errors, chi-square over 16 bins (uniforms; top and low 4 bits) and
   10 bins (integers) between the 0.1% and 99.9% quantiles, lag-1 and
   cross-stream correlations below 5/√n, Bernoulli(0.3) mean.
-- **Next, step 3: normal samples.** Box–Muller needs `sqrt`, `sin`,
-  `cos` generators (agda-reals, now at 8ef11fb, provides `IsSqrt` and
-  `IsTrig` with derivatives, so they can come with laws and AD rules
-  like exp/log). Then in-DSL He initialisation replacing the NumPy
-  initialisation of the MLP and CNN, with the NumPy replay
-  reimplementing the hash (as `test/rng_stats.py` does), and synthetic
-  stochastic data (e.g. a dropout mask from `bernoulli`).
-- **Step 4: shuffling.** A Feistel bijection on Z_a × Z_b (60000 =
+- **Step 3 (done, 2026-12-13): normal samples and He initialisation.**
+  (a) Generators `sqrt`, `sin`, `cos` (float only) in `Signature.Real`,
+  printed as `math.sqrt/sin/cos`, supplied by a model as `√`, `sine`,
+  `cosine` (`RealOps`; the oracle: `Data.Float`'s), with reverse rules
+  in `AD.Body`: `sqrt`: b ÷ (√x + √x) (√x + √x = 2√x exactly in
+  floats), `sin`: b · cos x, `cos`: 0 − b · sin x. In
+  `AD.Body.Correct` their specifications T are v ÷ (√x + √x),
+  cos x · v and 0 − sin x · v; `sqrt` has the domain `Def` 0 < x
+  (like `log`), the only place a law is used: `LawfulReal` gains
+  agda-reals' `IsSqrt` fields `√-nonneg` and `√-square` (not `IsSqrt`
+  itself, which needs a lattice `LawfulReal` lacks; the other fields,
+  `√-cong` and `√-clamp`, are not used), from which
+  `Semantics.Lawful.0<√` gives 0 < √x, hence √x + √x # 0 and the ÷
+  law applies. `sin`/`cos` are pure ring algebra (no `IsTrig` law is
+  needed: T is a specification, as for `exp`). `AD.Full.Correct` only
+  gains the inner-product cases. Gradient test: "sqrt, sin and cos
+  pointwise" (√(x² + 1) · sin y + cos (x y), `make test-grad`).
+  (b) `NN.Random.normal`/`normal′` (Box–Muller, cos and sin partners)
+  at f32 and f64: z = √(0 − (t + t)) · cos (2π u₂), t = ln (1 − u₁),
+  u₁, u₂ the uniforms at counters 2c and 2c + 1 (`uniform32At`,
+  `uniform64At`, generalising `uniform32/64` to a counter body);
+  1 − u₁ ∈ (0, 1] exactly; 2π the nearest float, as the exact dyadic
+  quotient 13176795/2^21 (f32) or 7074237752028440/2^50 (f64). `he Z
+  s n`: normal · √(2/n). (c) `make mnist-train` and `make
+  mnist-train-cnn` generate their initial weights in the program (He,
+  zero biases, seed 0: `split` gives the keys of the two weight
+  tensors; `Config.seed`, `nothing` = read files as before, used by
+  `small`) and write them to `init_*.csv`; the check scripts replay
+  them in NumPy (`test/rng_replay.py`, shared with `rng_stats.py`),
+  require agreement to 1e-6 (measured 3.0e-8), and replay SGD from
+  NumPy's own copy. MLP: 97.49% (NumPy replay 97.51%; was 97.45% with
+  NumPy's `default_rng(0)` initialisation), 2.96 s, 7–11 MB (was 2.93
+  s, 9 MB); CNN: 97.63% (replay 97.63%; was 97.82%, replay 97.84%),
+  9.1 s, 21 MB (was 8.9 s, 21 MB). Inference on the trained parameters
+  agrees with NumPy on every prediction. The CNN's drop is
+  initialisation noise, not a defect: NumPy replays of the CNN from He
+  seeds 1, 2, 3 give 97.41%, 97.95%, 97.94% (seed 0 kept; not tuned).
+- **Tests for step 3 (`make test-rng`).** Normal samples (both
+  partners, f32 and f64) and He weights for the three keys against the
+  oracle (within 2e-6 / 1e-13, §1.8; 1500 values, measured 4.2e-7 /
+  bit for bit); 10^5 of each against a NumPy replay (2.4e-7 / bit for
+  bit) with N(0, 1) statistics: mean, variance, skewness and excess
+  kurtosis within 5 standard errors, chi-square over 14 bins (width
+  0.5 on [−3, 3] and two tails) against the normal CDF between the
+  0.1% and 99.9% quantiles, the range, lag-1 and partner correlations
+  below 5/√n.
+- **Next:** synthetic stochastic data (e.g. a dropout mask from
+  `bernoulli`).
+- **Step 4 (next): shuffling.** A Feistel bijection on Z_a × Z_b (60000 =
   240 × 250) keyed by the hash gives a random permutation of the
   training set as a pure function of (key, epoch); applying it needs a
   data-dependent gather op (indices as data, not an affine map), used
@@ -1246,7 +1314,7 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 
 ## 5. Status
 
-**2026-12-12: M0, M1 (skeleton), M2, M3, M4 and M5 done; M6 done (reverse-mode AD, with window reads: an MNIST MLP trained from scratch to 97.54%, the CNN to 97.82%).** M4: effectful programs (`Syntax.Prog`) with loops, branches and scoped files, their reference semantics proven to preserve the Freyd structure, and MLIR via `scf` and `rt_*` calls; `make test-io` matches the reference handler's world exactly. M5: tensor CSV output and input, read at run time (`Testing.TensorIO`), and MLP and CNN inference with weights from disk and their own argmax, checked against the reference world (`Testing.MLP`, `Testing.CNN`) and on MNIST against NumPy (`make mnist`). M3 has: Lin R and index maps as categories; einsum (sized, generic in the sizes) and named ops proven equal to their einsum forms; affine index maps, convolution and pooling with entry theorems; the linalg passes `fuse`, `mfuse` and CSE, each proven; lawful scalars (agda-reals' abstract structures, via the `lib/agda-reals` submodule) with stable softmax and max pooling proven. `make test-linalg`: 1564 output elements of 252 `linalg.generic` ops agree with the oracle. `make bench`: the vectorised matmul reaches 70–85% of single-threaded OpenBLAS at n ≥ 512 (§4). `make profile`: the whole project checks in about 30s, every module in under 6s (`AD.Full.Correct` 4.6s). 2026-12-13: pseudo-random numbers, counter-based and pure, as DSL code over lawless integer bit operations (`NN.Random`; `make test-rng` checks them bit for bit; §4 "Pseudo-random numbers"). Pinned toolchain: Homebrew LLVM 23.1.7
+**2026-12-12: M0, M1 (skeleton), M2, M3, M4 and M5 done; M6 done (reverse-mode AD, with window reads: an MNIST MLP trained from scratch to 97.54%, the CNN to 97.82%).** M4: effectful programs (`Syntax.Prog`) with loops, branches and scoped files, their reference semantics proven to preserve the Freyd structure, and MLIR via `scf` and `rt_*` calls; `make test-io` matches the reference handler's world exactly. M5: tensor CSV output and input, read at run time (`Testing.TensorIO`), and MLP and CNN inference with weights from disk and their own argmax, checked against the reference world (`Testing.MLP`, `Testing.CNN`) and on MNIST against NumPy (`make mnist`). M3 has: Lin R and index maps as categories; einsum (sized, generic in the sizes) and named ops proven equal to their einsum forms; affine index maps, convolution and pooling with entry theorems; the linalg passes `fuse`, `mfuse` and CSE, each proven; lawful scalars (agda-reals' abstract structures, via the `lib/agda-reals` submodule) with stable softmax and max pooling proven. `make test-linalg`: 1564 output elements of 252 `linalg.generic` ops agree with the oracle. `make bench`: the vectorised matmul reaches 70–85% of single-threaded OpenBLAS at n ≥ 512 (§4). `make profile`: the whole project checks in about 30s, every module in under 6s (`AD.Full.Correct` 4.6s). 2026-12-13: pseudo-random numbers, counter-based and pure, as DSL code over lawless integer bit operations (`NN.Random`; `make test-rng` checks them bit for bit; §4 "Pseudo-random numbers"); then `sqrt`/`sin`/`cos` with AD rules (proven, `sqrt` with domain 0 < x), Box–Muller normals, and in-program He initialisation for the MNIST MLP (97.49%) and CNN (97.63%). Pinned toolchain: Homebrew LLVM 23.1.7
 (MLIR) and Agda 2.7.0.1 with GHC 9.4.8. `make hello poly raw` prints `hello`, `10`, `10`. Everything except
 `Driver.Main` is `--without-K --safe`. `make check` type-checks it all.
 
@@ -1285,7 +1353,7 @@ can't import it.
 | `Linear.Index` | (M3) Index maps as syntax over product shapes `Prod`: each output axis picks an input axis of equal extent. `IndexCC`, the free cartesian category on axes, with a faithful functor `⟦_⟧F : Index → Idx`, and `affineMap` printing |
 | `Linear.Einsum R` | (M3) Binary contraction along a span, `g_! (f₁* x · f₂* y)` (definitions in `Linear.Einsum.Base` over raw semirings). Theorem `MatMul.matmul-∘`: matmul as a contraction is composition in Lin |
 | `Linear.Prod` | (M3) Product shapes `Prod` (`𝟏 ι ⊗`), `P`, `dimsᴾ` (what MLIR sees) and row-major `positions`. `Syntax.Ty`'s `tensor` is indexed by `Prod`, so shapes unify structurally and the semantics needs no encode/decode |
-| `Signature.Real` | (M3) Float-only scalar operations beyond the semiring: `sub`, `div`, `max`, `exp` (`arith.subf/divf/maximumf`, `math.exp`). Models supply them lawlessly as `RealOps R` (the oracle: IEEE `Float`). `Body = Arith ⊕ Real` is the signature of generic bodies |
+| `Signature.Real` | (M3) Float-only scalar operations beyond the semiring: `sub`, `div`, `max`, `ge`, `exp`, `log`, `sqrt`, `sin`, `cos` (`arith.subf/divf/maximumf`, `math.exp/log/sqrt/sin/cos`), and integer bit operations (`xori`, `shrui`, `shli`, `remui`, `uitofp`). Models supply them lawlessly as `RealOps R` (the oracle: IEEE `Float`). `Body = Arith ⊕ Real` is the signature of generic bodies |
 | `Signature.Linalg` | (M3, M6) `linalg.generic` in three forms plus the window scatter `scatterᵃ s g` (sum over the fibres of an affine map, printed with an affine output map, M6), with n inputs and a `Body` printed inline in the region: `map s fs b` (gather plus pointwise), `reduce s c g`, and `mapReduce s c fs g b` (fused, body `acc ⊙ b(…)`). The combiner `c` is `sumᶜ` (`g_!`) or `maxᶜ` (floats, unit −∞). Decidable side conditions. Reference semantics via `Linear.Einsum.Base` and `foldᴾ` Input maps are affine (`Linear.Index.Affine`), output maps projections; a zero-input map prints no `ins` clause. |
 | `Signature.Linalg.Laws` | (M3) Proven rewrites: fusion `reduce c g ∘ map fs b = mapReduce c fs g b` (refl, every model, either combiner); `reduce-id` and `reduce-∘` for sums (any lawful semiring per scalar) |
 | `Signature.Linalg.Fuse` | (M3) A rewrite pass with proof: `fuse` replaces every `reduce ∘ map` by `mapReduce` when the side condition allows; `fuse-sound : ⟦ fuse f ⟧ x ≡ ⟦ f ⟧ x` in every raw-semiring model. Matches through a view, so there are no stuck catch-alls |
@@ -1308,7 +1376,7 @@ can't import it.
 | `Algebra.Ordered.Lemmas` | Derived laws of agda-reals' ordered Heyting fields that agda-reals lacks: `pos⇒#0`, `nonneg+pos`, `pos+nonneg`, `nonneg+nonneg`, `*-cancelʳ` (candidates to upstream) |
 | `Linear.Prod.Fold` | Folds in any monoid: `fold-ε`, `fold-pick` (a fold masked to one position is that value), `fold-π₁` (a fold masked to a fibre of the first projection is a fold over the rest) |
 | `Linear.Sum.Ordered` | Over an ordered Heyting field: `δ-view` (δ a b ≈ 0 or a ≡ b), `δ-refl`, `∑-nonneg`, `∑-pos` (one positive term makes the sum positive) |
-| `Semantics.Lawful` | `LawfulMax Rs ops s`: `(⊔, −∞)` is an idempotent commutative monoid (stdlib). `LawfulReal Rs ops s`: the model's semiring at a float scalar is an ordered Heyting field and `e^` an exponential (agda-reals' `Data.Real.Abstract`), `x − y ≈ x + − y`, `(x ÷ y) · y ≈ x` when `y # 0` (total division otherwise unconstrained, as for floats) |
+| `Semantics.Lawful` | `LawfulMax Rs ops s`: `(⊔, −∞)` is an idempotent commutative monoid (stdlib). `LawfulReal Rs ops s`: the model's semiring at a float scalar is an ordered Heyting field and `e^` an exponential (agda-reals' `Data.Real.Abstract`), `x − y ≈ x + − y`, `(x ÷ y) · y ≈ x` when `y # 0` (total division otherwise unconstrained, as for floats), away from ties `⊔`/`[x ≥ y]` as max/indicator, and `√` nonnegative with `√x · √x ≈ x` on `0 ≤ x` (agda-reals' `IsSqrt` fields; `0<√` derived) |
 | `NN.Softmax.Stable` | `stable`: `softmaxPF` (max-shifted) ≈ `softmaxNaive` entrywise in every lawful model; `core`: any shift constant on fibres cancels |
 | `Signature.Linalg.Named` | (M3) `matmul`, `matvec`, `transpose`, `dot`, `outer`, `trace` as einsums for all sizes; `einsum-sum` (an entry is the sum over reduced letters of the product of the operands) and each op's entry theorem; `matmul-∘`: matmul is composition in Lin |
 | `Surface.Linalg` | (M3) Surface syntax for tensors: `map₁/₂/₃` with bodies as lambdas (`+ * - / exp max lit`), `sum[ g ]`, `max[ g ]`, `einsum₁/₂/₃ "spec"`; float evidence as `True (isFloat s)`, or `open Float s fl` in generic code |
@@ -1337,11 +1405,11 @@ can't import it.
 | `AD.Body.Correct` | (M6) those obligations for scalar bodies in every `LawfulReal` model (div: `y # 0`, log: `0 < x`) |
 | `AD.Full.Correct` | (M6) the same for `Signature.Full`: tensor zero/plus, `lt`, `cast` (floats ≠ s₀), `iota`, linalg `map`/`reduce`/`mapReduce` with sum and max, `scatterᵃ`, and inputs read through any affine (window) map; domains = the body's at each iteration point |
 | `Linear.Einsum.Adjoint` | (M6) gather and scatter are adjoint: `⟨ a , scatterᶠ φ w ⟩ ≈ Σ_z a (φ z) · w z` for any function φ (index maps: `adjˡ`/`adjʳ`; affine maps with windows: via φ = `⟦ f ⟧ᵃ`) |
-| `Testing.Grad` | (M6) gradients vs central finite differences in the f64 oracle (15 losses, including convolutions, pools and the CNN), and the emitted gradient programs vs the oracle (`make test-grad`) |
+| `Testing.Grad` | (M6) gradients vs central finite differences in the f64 oracle (16 losses, including sqrt/sin/cos, including convolutions, pools and the CNN), and the emitted gradient programs vs the oracle (`make test-grad`) |
 | `NN.Loss` | (M6) batch-mean softmax cross-entropy with a stable log-sum-exp |
 | `NN.Train` | (M6) `sgd` update on every float leaf; `step`: one SGD step from a loss via `AD.Full` |
-| `Testing.Train` | (M6) minibatch SGD training of a two-layer MLP as a `Prog` streaming batches from CSV; `small` (reference-checked), `mnist` (`make mnist-train`) |
-| `Testing.TrainCNN` | (M6) the same for `NN.CNN` (window reads differentiated by `scatterᵃ`); `small` (reference-checked, `train-cnn`), `mnist` (`make mnist-train-cnn`, 97.82%) |
+| `Testing.Train` | (M6) minibatch SGD training of a two-layer MLP as a `Prog` streaming batches from CSV; initial parameters read or, given `seed`, generated in the program (He, `NN.Random.he`); `small` (reference-checked), `mnist` (`make mnist-train`, He init, 97.49%) |
+| `Testing.TrainCNN` | (M6) the same for `NN.CNN` (window reads differentiated by `scatterᵃ`); `small` (reference-checked, `train-cnn`), `mnist` (`make mnist-train-cnn`, He init, 97.63%) |
 | `Examples.MatMul` | (M3) `refl` tests: matmul's affine maps and a concrete product over ℕ |
 | `Linear.Reindex R` | (M3) `Idx` (position maps), `f*` and `f_!` as functors `Pull : Idx^op → Lin` and `Push : Idx → Lin`, `f_! ≈ (f*)ᵀ`, and `f*` is a gather |
 

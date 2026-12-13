@@ -16,12 +16,16 @@
 --     operations on scalars (Body generators outside generics);
 --   * random bits on a 3×5 shape, split keys, uniform f32 (4×50),
 --     uniform f64, uniform integers in [0, 10) and Bernoulli(0.3),
---     for the keys 42, 0 and 2^32 − 1.
+--     for the keys 42, 0 and 2^32 − 1;
+--   * normal samples (Box–Muller, both partners) at f32 and f64, and
+--     He-initialised weights (fan-in 784), for the same keys.
 --   Each result goes to build/rng/<name>-<type>.csv; files are
---   compared exactly at their type.
+--   compared exactly at their type, except normal* files (ln, √, cos
+--   and sin are not correctly rounded, and the oracle computes f32 in
+--   double): those within a tolerance.
 -- rng-stats: 10^5 samples of each sampler (no oracle: test/rng_stats.py
---   replays the hash in NumPy, bit for bit, and runs statistical smoke
---   tests).
+--   replays the hash in NumPy, bit for bit (normals: within a
+--   tolerance), and runs statistical smoke tests).
 ------------------------------------------------------------------------
 
 module Testing.RNG where
@@ -164,6 +168,11 @@ private
     out ("u64" ++ tag ++ "-f64") (ι 100) f64 (r (R.uniform64 _) ∘ key) ⨾
     out ("int" ++ tag ++ "-i32") (ι 100) i32 (r (R.uniformInt _ 10) ∘ key) ⨾
     out ("bern" ++ tag ++ "-f32") (ι 100) f32 (r (R.bernoulli _) ∘ ⟨ key , p3 ⟩) ⨾
+    out ("normal" ++ tag ++ "-f32") (ι 4 ⊗ ι 25) f32 (r (R.normal _ f32) ∘ key) ⨾
+    out ("normal2" ++ tag ++ "-f32") (ι 100) f32 (r (R.normal′ _ f32) ∘ key) ⨾
+    out ("normal" ++ tag ++ "-f64") (ι 100) f64 (r (R.normal _ f64) ∘ key) ⨾
+    out ("normal2" ++ tag ++ "-f64") (ι 100) f64 (r (R.normal′ _ f64) ∘ key) ⨾
+    out ("normalhe" ++ tag ++ "-f32") (ι 10 ⊗ ι 10) f32 (r (R.he _ f32 784) ∘ key) ⨾
     skip
     where
       key : Γ ⇒ Key
@@ -195,10 +204,16 @@ stats =
   out′ "u64-f64" Big f64 (r (R.uniform64 Big) ∘ π₂ ∘ r R.split ∘ key) ⨾
   out′ "int-i32" Big i32 (r (R.uniformInt Big 10) ∘ key) ⨾
   out′ "bern-f32" Big f32 (r (R.bernoulli Big) ∘ ⟨ key , p3 ⟩) ⨾
+  out′ "normal-f32" Big f32 (r (R.normal Big f32) ∘ key₂) ⨾
+  out′ "normal2-f32" Big f32 (r (R.normal′ Big f32) ∘ key₂) ⨾
+  out′ "normal-f64" Big f64 (r (R.normal Big f64) ∘ key₃) ⨾
+  out′ "normal2-f64" Big f64 (r (R.normal′ Big f64) ∘ key₃) ⨾
   ret (lit i32 0)
   where
-    key : 𝟙 ⇒ Key
-    key = r (R.key 2024)
+    key key₂ key₃ : 𝟙 ⇒ Key
+    key  = r (R.key 2024)
+    key₂ = r (R.key 2025)
+    key₃ = r (R.key 2026)
     out′ : String → ∀ T s → 𝟙 ⇒ ‵ tensor T s → Prog 0 𝟙 𝟙
     out′ = outIn "build/rng-stats/"
 

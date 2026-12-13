@@ -5,7 +5,11 @@
 --
 -- Like Testing.Train, for the convolutional network: reads initial
 -- parameters (init_k.csv, init_kb.csv, init_w.csv, init_wb.csv:
--- kernel, its bias, dense weights and bias), then for each epoch opens
+-- kernel, its bias, dense weights and bias) or, given a seed, generates
+-- them (He initialisation with fan-ins kh·kw·c and ph·pw·f, NN.Random.he,
+-- kernel from the first key split from the seed, dense weights from the
+-- second; zero biases) and writes them to those files; then for each
+-- epoch opens
 -- the training images (train_x.csv: rows of h·w·c pixel values, read
 -- as b × H × W × c and scaled by 1/255 in the program) and one-hot
 -- targets (train_y.csv), and for each of nb batches reads the next b
@@ -16,8 +20,9 @@
 -- parameters as cnn_k.csv, cnn_kb.csv, cnn_w.csv, cnn_wb.csv, which
 -- the inference program (Testing.CNN) reads.
 --
--- `small` (f64) is checked against the reference handler by
--- make test-io; `mnist` (f32) trains on MNIST (make mnist-train-cnn).
+-- `small` (f64, initial parameters read) is checked against the
+-- reference handler by make test-io; `mnist` (f32, He initialisation
+-- from seed 0) trains on MNIST (make mnist-train-cnn).
 ------------------------------------------------------------------------
 
 module Testing.TrainCNN where
@@ -50,6 +55,10 @@ open import Testing.Oracle using (⟦_⟧ᴳ)
 open import Syntax.Free Σ hiding (Δ)
 open import Syntax.Prog Σ
 open import Syntax.Free.Subst Linalg Σ using (rename)
+open import Data.Nat.Base using (suc) renaming (_*_ to _·_)
+import NN.Random as R
+import Syntax.Free.Subst R.LI Σ as RS
+import Syntax.Free R.LI as F′
 
 record Config : Set where
   field
@@ -60,6 +69,7 @@ record Config : Set where
     nb epochs    : ℕ      -- batches per epoch, epochs
     k d          : ℕ      -- learning rate k/d
     dir          : String
+    seed         : Maybe ℕ  -- He initialisation from this key, or read init_*.csv
 
 module _ (cfg : Config) where
   open Config cfg
@@ -126,18 +136,40 @@ module _ (cfg : Config) where
           (withFile (path "train_y.csv") read (for nb π₂ batch (ret π₂)) (ret π₂))
           (ret π₂)
 
-      train : Prog 0 𝟙 (S i32)
-      train =
+      -- Initial parameters: read, or generated from a seed (and written).
+      start : Maybe ℕ → Prog 0 Ctx (S i32) → Prog 0 𝟙 (S i32)
+      start nothing k =
         readFrom "init_k.csv"  Kernel >>=ᴾ
         readFrom "init_kb.csv" (ι f)  >>=ᴾ
         readFrom "init_w.csv"  Dense  >>=ᴾ
         readFrom "init_wb.csv" (ι m)  >>=ᴾ
-        for epochs params epoch (
+        k
+      start (just sd) k =
+        share (he Kernel (suc kh · suc kw · c) ∘ π₁ ∘ keys) (
+        share (zeros (ι f)) (
+        share (he Dense (suc ph · suc pw · f) ∘ π₂ ∘ keys) (
+        share (zeros (ι m)) (
+        writeTo "init_k.csv"  (π₂ ∘ π₁ ∘ π₁ ∘ π₁) ⨾
+        writeTo "init_kb.csv" (π₂ ∘ π₁ ∘ π₁) ⨾
+        writeTo "init_w.csv"  (π₂ ∘ π₁) ⨾
+        writeTo "init_wb.csv" π₂ ⨾
+        k))))
+        where
+          keys : ∀ {Γ} → Γ ⇒ R.Key × R.Key
+          keys = RS.rename inj₂ (R.split F′.∘ R.key sd)
+          he : ∀ Q → ℕ → R.Key ⇒ T Q
+          he Q fanIn = RS.rename inj₂ (R.he Q s {fl} fanIn)
+          zeros : ∀ {Γ} Q → Γ ⇒ T Q
+          zeros Q = lin (FL.gen (map s [] (B.gen (inj₁ (const s 0))))) ∘ !
+
+      train : Prog 0 𝟙 (S i32)
+      train =
+        start seed (for epochs params epoch (
         writeTo "cnn_k.csv"  (π₁ ∘ π₁ ∘ π₂) ⨾
         writeTo "cnn_kb.csv" (π₂ ∘ π₁ ∘ π₂) ⨾
         writeTo "cnn_w.csv"  (π₁ ∘ π₂ ∘ π₂) ⨾
         writeTo "cnn_wb.csv" (π₂ ∘ π₂ ∘ π₂) ⨾
-        ret (gen (inj₁ (inj₁ (inj₁ (const i32 0)))) ∘ !))
+        ret (gen (inj₁ (inj₁ (inj₁ (const i32 0)))) ∘ !)))
 
   -- The program, if the loss has a gradient.
   program : Maybe (Prog 0 𝟙 (S i32))
@@ -163,10 +195,10 @@ expectedIn cfg files =
 -- (conv 4×4), pooled to 2×2, dense to 3 classes; 2 batches, 2 epochs.
 small : Config
 small = record { s = f64 ; fl = tt ; b = 2 ; c = 1 ; f = 2 ; kh = 1 ; kw = 1 ; ph = 1 ; pw = 1 ; m = 3
-               ; nb = 2 ; epochs = 2 ; k = 1 ; d = 4 ; dir = "build/train-cnn" }
+               ; nb = 2 ; epochs = 2 ; k = 1 ; d = 4 ; dir = "build/train-cnn" ; seed = nothing }
 
 -- MNIST: 28×28 images, 3×3 kernel with 8 filters (conv 26×26), pooled
 -- to 13×13, dense to 10 classes; batch 100, 600 batches per epoch.
 mnist : Config
 mnist = record { s = f32 ; fl = tt ; b = 100 ; c = 1 ; f = 8 ; kh = 2 ; kw = 2 ; ph = 12 ; pw = 12 ; m = 10
-               ; nb = 600 ; epochs = 5 ; k = 1 ; d = 5 ; dir = "build/mnist/trained_cnn" }
+               ; nb = 600 ; epochs = 5 ; k = 1 ; d = 5 ; dir = "build/mnist/trained_cnn" ; seed = just 0 }

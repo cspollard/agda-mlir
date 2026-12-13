@@ -33,8 +33,8 @@ open import Linear.Shape using (size)
 open import Linear.Shape.Flat using (fromFin)
 open import Linear.Index using (𝟏; ι; _⊗_; unit; idⁱ; π₁ⁱ)
 open import Linear.Index.Affine using (idᵃ; fromⁱ)
-open import Signature.Arith using (S; mul; const)
-open import Signature.Real using (Body; exp; sub; div)
+open import Signature.Arith using (S; add; mul; const)
+open import Signature.Real using (Body; exp; sub; div; sqrt; sin; cos)
 open import Signature.Linalg
   using (Linalg; map; reduce; mapReduce; sumᶜ; maxᶜ; []; _∷_; Tsr; Ins; mulBody)
 import Signature.Linalg.Named as N
@@ -91,6 +91,17 @@ mixB = B.gen (inj₂ (sub f64)) B.∘
   where x = B.π₁
         y = B.π₁ B.∘ B.π₂
 
+-- Pointwise  √(x·x + 1) · sin y + cos (x·y)  (√ of a positive).
+trigB : S f64 × (S f64 × 𝟙) B.⇒ S f64
+trigB = add′ (mul′ (B.gen (inj₂ (sqrt f64)) B.∘ add′ (mul′ x x) (B.gen (inj₁ (const f64 1)) B.∘ B.!))
+                   (B.gen (inj₂ (sin f64)) B.∘ y))
+             (B.gen (inj₂ (cos f64)) B.∘ mul′ x y)
+  where x = B.π₁
+        y = B.π₁ B.∘ B.π₂
+        add′ mul′ : ∀ {A} → A B.⇒ S f64 → A B.⇒ S f64 → A B.⇒ S f64
+        add′ f g = B.gen (inj₁ (add f64)) B.∘ B.⟨ f , g ⟩
+        mul′ f g = B.gen (inj₁ (mul f64)) B.∘ B.⟨ f , g ⟩
+
 -- Row maxima of x ⊙ y (mapReduce max) and of x (reduce max).
 rowMaxProd : Tsr (ι 3 ⊗ ι 4) f64 × Tsr (ι 3 ⊗ ι 4) f64 ⇒ Tsr (ι 3) f64
 rowMaxProd = L (mapReduce f64 maxᶜ (idᵃ _ ∷ idᵃ _ ∷ []) π₁ⁱ (mulBody f64)) ∘ ⟨ π₁ , ⟨ π₂ , ! ⟩ ⟩
@@ -132,6 +143,8 @@ cases =
       (total ∘ L (map f64 (idᵃ _ ∷ idᵃ _ ∷ []) (mulBody f64)) ∘ ⟨ matmul , ⟨ matmul , ! ⟩ ⟩)
   ∷ case "exp, sub and div pointwise" (Tsr (ι 2 ⊗ ι 3) f64 × Tsr (ι 2 ⊗ ι 3) f64)
       (total ∘ L (map f64 (idᵃ _ ∷ idᵃ _ ∷ []) mixB) ∘ ⟨ π₁ , ⟨ π₂ , ! ⟩ ⟩)
+  ∷ case "sqrt, sin and cos pointwise" (Tsr (ι 2 ⊗ ι 3) f64 × Tsr (ι 2 ⊗ ι 3) f64)
+      (total ∘ L (map f64 (idᵃ _ ∷ idᵃ _ ∷ []) trigB) ∘ ⟨ π₁ , ⟨ π₂ , ! ⟩ ⟩)
   ∷ case "row max (reduce)" _ (total ∘ sq ∘ rowMax)
   ∷ case "row max of a product (mapReduce)" _ (total ∘ sq ∘ rowMaxProd)
   ∷ case "softmax along rows" _

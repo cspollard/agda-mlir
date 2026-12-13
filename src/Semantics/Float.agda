@@ -166,6 +166,9 @@ oracleOps = record
   ; e^  = lift₁ F.e^_
   ; ln  = lift₁ F.log
   ; -∞  = negInf
+  ; √   = lift₁ F.sqrt
+  ; sine = lift₁ F.sin
+  ; cosine = lift₁ F.cos
   ; bits = oracleBits
   }
 
