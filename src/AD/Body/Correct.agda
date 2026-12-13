@@ -8,8 +8,9 @@
 -- product, and every other scalar type (and tensors, absent from
 -- bodies) has the zero inner product, i.e. is treated as constant.
 --
--- Derivatives (the specification T of AD.Reverse.Correct), at (x, y)
--- along (v, w):
+-- Derivatives (the forward derivative T of AD.Reverse.Correct; that
+-- they are the true derivatives, away from ties and on uniform domains,
+-- is AD.Body.Deriv), at (x, y) along (v, w):
 --   add  v + w            mul  v·y + x·w         const  0
 --   sub  v − w            div  v/y − (x/y)·(w/y)
 --   max  g·v + (w − g·w), g = [x ≥ y]  (a choice at ties)

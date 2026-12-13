@@ -37,7 +37,7 @@ module Semantics.Lawful where
 open import Relation.Nullary.Negation.Core using (¬_)
 
 open import Algebra.Bundles using (Semiring)
-open import Algebra.Core using (Op₁)
+open import Algebra.Core using (Op₁; Op₂)
 open import Level using (_⊔_; suc)
 open import Relation.Binary.Core using (Rel)
 
@@ -50,6 +50,9 @@ open import Data.Real.Abstract.Field.Bundles using (OrderedHeytingField)
 open import Data.Real.Abstract.Exp.Structures using (IsExp; IsLog)
 open import Data.Real.Abstract.Exp.Bundles using (OrderedHeytingFieldWithExp)
 open import Data.Real.Abstract.Exp.Natural using (IsNaturalExp)
+open import Data.Real.Abstract.Lattice.Structures using (IsPseudoOrderedLattice)
+open import Data.Real.Abstract.Archimedean using (IsArchimedean)
+open import Data.Real.Abstract.Trig.Structures using (IsTrig)
 
 record LawfulReal {c ℓ} (Rs : Scalar → Semiring c ℓ)
                   (ops : RealOps (λ s → Semiring.rawSemiring (Rs s)))
@@ -76,7 +79,8 @@ record LawfulReal {c ℓ} (Rs : Scalar → Semiring c ℓ)
     ≥ᶜ-<    : ∀ {x y} → x < y → O._≥ᶜ_ s x y ≈ 0#
     ≥ᶜ->    : ∀ {x y} → y < x → O._≥ᶜ_ s x y ≈ 1#
     -- √: IsSqrt's √-nonneg and √-square (0 ≤ x is ¬ x < 0).  Nothing
-    -- is asked of sine and cosine: AD needs no law of them.
+    -- is asked of sine and cosine here: the transpose theorems need no
+    -- law of them (the derivative theorems do: LawfulDeriv below).
     √-nonneg : ∀ x → ¬ (O.√ s x < 0#)
     √-square : ∀ {x} → ¬ (x < 0#) → O.√ s x * O.√ s x ≈ x
 
@@ -106,6 +110,39 @@ module _ {c ℓ ℓ₂} {Rs : Scalar → Semiring c ℓ}
 
   0<√ : ∀ {x} → 0# < x → 0# < RealOps.√ ops s x
   0<√ {x} 0<x = 0<*⇒0<ˡ (<-respʳ-≈ (sym (√-square (<⇒≤ 0<x))) 0<x) (√-nonneg x)
+
+-- What the derivative theorems (AD.Body.Deriv) ask of a lawful model
+-- in addition, beyond the laws that the transpose theorems use:
+--
+--   * a pseudo-ordered lattice on the scalars (agda-reals'
+--     IsPseudoOrderedLattice), for the absolute value ∣ x ∣ = x ∨ - x
+--     in which agda-reals states derivatives (Derivative.Base).  It is
+--     not the program's max ⊔, which stays unconstrained at ties; joins
+--     are unique (least upper bounds), so any choice gives the same ∣ ∣;
+--   * the Archimedean property (agda-reals' IsArchimedean): the rules of
+--     differentiation without bound hypotheses, exp′ = exp, log′ and √′
+--     all use it;
+--   * sine and cosine form an IsTrig (addition formulas, sin² + cos² = 1
+--     and the small-angle bounds that pin them down, as 1 + x ≤ e^x
+--     pins down e^), which gives sin′ = cos and cos′ = − sin;
+--   * √ is a congruence.  With √-nonneg and √-square it makes
+--     x ↦ √ (x ∨ 0) an agda-reals IsSqrt (√-clamp included), whose
+--     derivative is 1/(2√x) on [a, b] with 0 < a; √ itself stays
+--     unconstrained below 0, as for floats.
+record LawfulDeriv {c ℓ ℓ₂} {Rs : Scalar → Semiring c ℓ}
+                   {ops : RealOps (λ s → Semiring.rawSemiring (Rs s))} {s : Scalar}
+                   (law : LawfulReal Rs ops s ℓ₂) : Set (c ⊔ ℓ ⊔ ℓ₂) where
+  open Semiring (Rs s)
+  open LawfulReal law
+  private module O = RealOps ops
+  infixr 6 _∨_
+  infixr 7 _∧_
+  field
+    _∨_ _∧_       : Op₂ Carrier
+    isLattice     : IsPseudoOrderedLattice _≈_ _<_ _∨_ _∧_
+    isArchimedean : IsArchimedean isOrderedHeytingField
+    isTrig        : IsTrig isOrderedHeytingField isLattice (O.sine s) (O.cosine s)
+    √-cong        : ∀ {x y} → x ≈ y → O.√ s x ≈ O.√ s y
 
 -- Max-reductions: ⊔ with the unit −∞ is a bounded join-semilattice.
 -- (Separate from LawfulReal: an ordered field has no least element, so
