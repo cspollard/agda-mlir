@@ -49,3 +49,22 @@ def he(ty, k, shape, fan_in):
     """NN.Random.he: normal * sqrt(2 / fan_in), row-major on shape."""
     z = box_muller(ty, k, int(np.prod(shape)))[0]
     return (z * np.sqrt(ty(2) / ty(fan_in))).astype(ty).reshape(shape)
+
+def feistel(k, a, b, r, i, j):
+    """NN.Random.feistel: sigma_k(i*b + j) for (i, j) in Z_a x Z_b, r rounds
+    (L, R) -> (R, (L + h(k_t, R) mod m) mod m), m = a, b, a, ..., k_t = h(k, t)."""
+    L, R = np.asarray(i, dtype=np.uint32), np.asarray(j, dtype=np.uint32)
+    m, m2 = np.uint32(a), np.uint32(b)
+    for t in range(r):
+        kt = int(h(k, t))
+        L, R = R, (L + h(kt, R) % m) % m
+        m, m2 = m2, m
+    return L.astype(np.int64) * int(m2) + R.astype(np.int64)
+
+def permutation(k, a, b, r=8):
+    """NN.Random.permutation as a flat array: position p = i*b + j holds sigma_k(p)."""
+    i, j = np.divmod(np.arange(a * b, dtype=np.int64), b)
+    return feistel(k, a, b, r, i, j)
+
+def foldin(k, n):
+    return int(h(k, n))

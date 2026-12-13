@@ -97,6 +97,9 @@ private
 open import Data.Nat.Base using (zero; suc; _<ᵇ_; _≡ᵇ_)
 open import Data.Bool.Base using (_∨_; _∧_)
 open import Linear.NatDiv using (_/′_)
+open import Data.Fin.Base using (Fin; fromℕ; inject≤)
+open import Data.Nat.Base using (_⊓_; s≤s)
+open import Data.Nat.Properties using (m⊓n≤n)
 
 -- The low b bits of x xor y.
 xorℕ : ℕ → ℕ → ℕ → ℕ
@@ -148,6 +151,11 @@ private
   toFloat i64   n = n %′ (2 ^ 64)
   toFloat index n = n %′ (2 ^ 64)
 
+-- An integer as a position of [0, n]: min (k, n) (clamping, as the
+-- emitted gather does with arith.minui).
+clampFin : ∀ n → ℕ → Fin (suc n)
+clampFin n k = inject≤ (fromℕ (k ⊓ n)) (s≤s (m⊓n≤n k n))
+
 oracleBits : BitOps oracle
 oracleBits = record
   { xorᵇ    = bin xorℕ
@@ -155,6 +163,7 @@ oracleBits = record
   ; shlᵇ    = bin shlℕ
   ; remᵇ    = bin (λ _ x y → x %′ y)
   ; uitofpᵇ = λ s t x → toFloat t (unsigned s x)
+  ; clampᵇ  = λ s n x → clampFin n (unsigned s x)
   }
 
 oracleOps : RealOps oracle

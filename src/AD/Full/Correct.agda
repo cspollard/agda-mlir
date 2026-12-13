@@ -16,6 +16,9 @@
 --   lt                 0
 --   cast s t           cast v between floats, else 0
 --   iota, uitofpᵀ      0
+--   scalarᵀ            0 (integers only)
+--   gather             the same gather of the tangent (no reverse rule,
+--                      so nothing to prove)
 --   map fs b           z ↦ T b (args z) (tangent args z)
 --   reduce sum g       the same reduction of the tangent
 --   mapReduce sum      the same reduction of the body's tangent
@@ -89,7 +92,7 @@ open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; 
 open import Signature.Cmp using (Cmp; lt; cast; castable)
 open import Signature.Linalg
   using (Linalg; map; reduce; mapReduce; scatterᵃ; sumᶜ; maxᶜ; Maps; []; _∷_; Ins; Args; Tsr; validMapReduce)
-open import Signature.Iota using (Iota; iota; uitofpᵀ)
+open import Signature.Iota using (Iota; iota; uitofpᵀ; scalarᵀ; gather)
 open import Signature.Full using (Σ)
 import Syntax.Free Body as A
 open import Syntax.Free Σ hiding (Δ; _≈_)
@@ -207,6 +210,9 @@ Tᴳ (inj₂ (inj₁ (mapReduce s maxᶜ fs g b {v}))) xs vs =
                     (BC.T b (gatherAll fs xs z) (gatherAll fs vs z)))
 Tᴳ (inj₂ (inj₂ (iota s n)))              _ _ _ = Sm.0# s
 Tᴳ (inj₂ (inj₂ (uitofpᵀ s t Z)))         _ _ _ = Sm.0# t
+Tᴳ (inj₂ (inj₂ (scalarᵀ s)))             _ _ _ = Sm.0# s
+Tᴳ (inj₂ (inj₂ (gather s t n Y Z)))      (_ , i) (vx , _) (y , z) =
+  vx (Signature.Real.BitOps.clampᵇ (RealOps.bits ops) t n (i y) , z)
 
 Defᴳ : ∀ {A B} → Σ A B → ⟦ A ⟧ₒ → Set ℓ₂
 Defᴳ (inj₁ (inj₁ g))                       = BC.Defᴳ g
@@ -396,6 +402,10 @@ iotaAll s n = λ x b v _ → sym (dotTE-zeroʳ s (I.ι n) (s ≟ˢ s₀) b)
 uitofpAll : ∀ s t Z .{w} → AllM (Qσ (inj₂ (inj₂ (uitofpᵀ s t Z {w})))) (AF.Rᴵ (uitofpᵀ s t Z {w}))
 uitofpAll s t Z = λ x b v _ →
   trans (dotTE-zeroˡ s Z (s ≟ˢ s₀) v) (sym (dotTE-zeroʳ t Z (t ≟ˢ s₀) b))
+
+scalarAll : ∀ s .{w} → AllM (Qσ (inj₂ (inj₂ (scalarᵀ s {w})))) (AF.Rᴵ (scalarᵀ s {w}))
+scalarAll s = λ x b v _ →
+  trans (dotS-zeroˡ s (s ≟ˢ s₀) v) (sym (dotTE-zeroʳ s I.𝟏 (s ≟ˢ s₀) b))
 
 ------------------------------------------------------------------------
 -- Linalg: the cotangents of the inputs (AD.Full.Cot)
@@ -821,6 +831,8 @@ genOK σ@(inj₁ (inj₂ (cast s t {p})))   = fromAll σ (Rᴳ σ) (castAll s t 
 genOK σ@(inj₂ (inj₁ σ′))               = fromAll σ (Rᴳ σ) (linAll σ′)
 genOK σ@(inj₂ (inj₂ (iota s n)))       = fromAll σ (Rᴳ σ) (iotaAll s n)
 genOK σ@(inj₂ (inj₂ (uitofpᵀ s t Z {w}))) = fromAll σ (Rᴳ σ) (uitofpAll s t Z {w})
+genOK σ@(inj₂ (inj₂ (scalarᵀ s {w})))      = fromAll σ (Rᴳ σ) (scalarAll s {w})
+genOK σ@(inj₂ (inj₂ (gather s t n Y Z)))   = fromAll σ (Rᴳ σ) tt
 
 -- Generators flagged by Zᴳ have null derivatives.
 zgOK : ∀ {A B} (σ : Σ A B) → M.ZT (Zᴳ σ) σ
@@ -846,6 +858,8 @@ zgOK (inj₁ (inj₂ (cast s t)))         = tt
 zgOK (inj₂ (inj₁ σ))                  = tt
 zgOK (inj₂ (inj₂ (iota s n)))         = λ _ _ b → dotTE-zeroʳ s _ (s ≟ˢ s₀) b
 zgOK (inj₂ (inj₂ (uitofpᵀ s t Z)))    = λ _ _ b → dotTE-zeroʳ t Z (t ≟ˢ s₀) b
+zgOK (inj₂ (inj₂ (scalarᵀ s)))        = λ _ _ b → dotTE-zeroʳ s I.𝟏 (s ≟ˢ s₀) b
+zgOK (inj₂ (inj₂ (gather s t n Y Z))) = tt
 
 open M.Proof zeroOK plusOK genOK zgOK public using (correct; correct-just; correctᵒ)
 open M public using (T; Def; dot; OK)

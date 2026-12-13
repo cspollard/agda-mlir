@@ -97,3 +97,4 @@ import Semantics.Prog
 import Codegen.Prog
 import NN.Random
 import Testing.RNG
+import Testing.Perm

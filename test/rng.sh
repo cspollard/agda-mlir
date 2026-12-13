@@ -6,6 +6,7 @@
 #  2. rng-stats: 10^5 samples of each sampler, replayed in NumPy bit for
 #     bit (normals: within a tolerance; test/rng_replay.py), and
 #     statistical smoke tests (test/rng_stats.py).
+#  3. perm, 4. perm-big: Feistel permutations and the gather (below).
 set -eu
 B=build/rng
 rm -rf $B; mkdir -p $B
@@ -28,3 +29,36 @@ test/cc.sh $S.ll $S.exe
 ./$S.exe > /dev/null
 echo "rng-stats:"
 python3 test/rng_stats.py $S
+
+# 3. perm: Feistel permutations (NN.Random.permutation, permutationRow),
+#    foldInT, scalarT and the data-dependent gather (Testing.Perm):
+#    the executable's files must equal the reference handler's bit for
+#    bit, and every permutation must list each index exactly once and
+#    equal the NumPy replay (test/perm_check.py).
+P=build/perm
+rm -rf $P; mkdir -p $P
+build/agda-mlir-gen perm          > $P.mlir
+build/agda-mlir-gen perm-expected > $P.expected
+eval "\"\$MLIR_OPT\" $P.mlir $LINALG_PIPELINE" | "$MLIR_TRANSLATE" --mlir-to-llvmir -o $P.ll
+test/cc.sh $P.ll $P.exe
+set +e
+./$P.exe > $P.stdout 2> $P.stderr
+code=$?
+set -e
+printf "perm: "
+python3 test/rng_compare.py $P.expected $P.stdout $P.stderr $code
+python3 test/perm_check.py $P
+
+# 4. perm-big: the 60000-element permutations (240x250, 600x100; three
+#    keys and the MNIST epoch keys), too big for the oracle: bijections
+#    equal to the NumPy replay (test/perm_check.py) and statistical
+#    smoke tests (test/perm_stats.py).
+Q=build/perm-big
+rm -rf $Q; mkdir -p $Q
+build/agda-mlir-gen perm-big > $Q.mlir
+eval "\"\$MLIR_OPT\" $Q.mlir $LINALG_PIPELINE" | "$MLIR_TRANSLATE" --mlir-to-llvmir -o $Q.ll
+test/cc.sh $Q.ll $Q.exe
+./$Q.exe > /dev/null
+python3 test/perm_check.py $Q
+echo "perm-big:"
+python3 test/perm_stats.py $Q

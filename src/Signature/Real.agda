@@ -29,12 +29,19 @@
 -- and shifts cannot be defined: a model supplies them as `BitOps`, a
 -- field of RealOps, with no laws at all (the oracle: wrap-around on
 -- 32/64 bits, Semantics.Float).  They have derivative 0 (AD.Body).
+--
+-- For the same reason an integer value cannot be read as a position:
+-- BitOps.clampᵇ s n x is the position of [0, n] that the integer x
+-- stands for, used by the data-dependent gather (Signature.Iota); the
+-- oracle and the emitted code clamp, min (unsigned x, n).
 ------------------------------------------------------------------------
 
 module Signature.Real where
 
 open import Algebra.Bundles.Raw using (RawSemiring)
 open import Data.Bool.Base using (_∧_) renaming (T to True)
+open import Data.Fin.Base using (Fin)
+open import Data.Nat.Base using (suc)
 open import Data.List.Base using (List; []; _∷_)
 open import Data.Product.Base using (_,_)
 open import Data.String.Base using (String; _++_)
@@ -60,7 +67,8 @@ Body = Arith ⊕ Real
 
 -- Bit operations on the word types, lawless.  Shifts by at least the
 -- width and remainder by 0 are poison/undefined in MLIR: a model may
--- give them any value.
+-- give them any value.  clampᵇ reads an integer as a position of
+-- [0, n] (out of range: what the model says; emitted code clamps).
 record BitOps {c ℓ} (R : Scalar → RawSemiring c ℓ) : Set c where
   private
     Car : Scalar → Set c
@@ -68,6 +76,7 @@ record BitOps {c ℓ} (R : Scalar → RawSemiring c ℓ) : Set c where
   field
     xorᵇ shrᵇ shlᵇ remᵇ : ∀ s → Car s → Car s → Car s
     uitofpᵇ             : ∀ s t → Car s → Car t
+    clampᵇ              : ∀ s n → Car s → Fin (suc n)
 
 record RealOps {c ℓ} (R : Scalar → RawSemiring c ℓ) : Set c where
   private

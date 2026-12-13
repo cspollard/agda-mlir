@@ -34,6 +34,10 @@
 --   normal, normal′  N(0, 1) at f32 or f64 by Box–Muller (below)
 --   he Z s n   normal · √(2 / n): He initialisation for fan-in n
 --
+-- Permutations (shuffling), below: σ_k, a pseudo-random bijection of
+-- [0, a·b) by a Feistel network on Z_a × Z_b, as a table
+-- (permutation) or one row of it at a time (permutationRow).
+--
 -- RNG has no laws: nothing here is proven beyond typing; the tests
 -- (Testing.RNG, test/rng.sh) check the emitted code bit for bit against
 -- the oracle and a NumPy replay, plus statistical smoke tests.
@@ -42,7 +46,8 @@
 module NN.Random where
 
 open import Data.Bool.Base using () renaming (T to True)
-open import Data.Nat.Base using (ℕ)
+open import Data.List.Base using (List; replicate)
+open import Data.Nat.Base using (ℕ; zero; suc)
 open import Data.Nat.ListAction using (product)
 open import Data.Sum.Base using (inj₁; inj₂)
 
@@ -53,7 +58,7 @@ open import Linear.Index.Affine using (idᵃ; fromⁱ)
 open import Signature.Arith using (S; add; mul; const)
 open import Signature.Real using (Body)
 import Signature.Real as Re
-open import Signature.Linalg using (Linalg; Tsr; map; []; _∷_)
+open import Signature.Linalg using (Linalg; Tsr; map; []; _∷_; Maps; Ins; Args)
 open import Signature.Iota using (Iota; iota; uitofpᵀ)
 import Syntax.Free Body as B
 
@@ -255,3 +260,87 @@ he : ∀ Z s .{fl : True (Signature.Arith.isFloat s)} → ℕ → Key ⇒ Tsr Z 
 he Z s {fl} fanIn =
   L (map s (idᵃ Z ∷ []) (mul′ a₀ (B.gen (inj₂ (Re.sqrt s {fl})) B.∘ B.gen (inj₂ (Re.div s {fl})) B.∘ B.⟨ lit 2 , lit fanIn ⟩)))
   F.∘ one F.∘ normal Z s {fl}
+
+------------------------------------------------------------------------
+-- Pseudo-random permutations: a Feistel network on Z_a × Z_b
+--
+-- σ_k is a bijection of [0, a·b), written as pairs: p = i·b + j with
+-- (i , j) ∈ Z_a × Z_b.  Round t (t < r) maps
+--
+--   (L , R) ↦ (R , (L + (hash (k_t , R) mod m)) mod m)
+--
+-- with m the modulus of L: a in even rounds, b in odd ones, so the
+-- halves alternate between Z_a and Z_b (Z_a × Z_b → Z_b × Z_a →
+-- Z_a × Z_b …), and k_t = foldIn t k.  Each round is a bijection for
+-- any round function: given (R , L′), L = (L′ − F R) mod m.  The
+-- arithmetic is exact in i32: L < m and F R mod m < m, so the sum is
+-- below 2m ≤ 2^32 (a, b < 2^31).  After r rounds the pair is flattened
+-- (L·b + R when r is even), so σ_k is a bijection for every key.
+--
+-- r = 8 rounds (four double rounds).  Two rounds already make every
+-- output depend on every input; Luby–Rackoff/Patarin bounds for
+-- pseudo-randomness need 3–4 rounds for large halves but more as the
+-- halves get small (here a few hundred values each, and the whole
+-- domain is used); 8 is what FF3-1 (format-preserving encryption over
+-- small domains) uses, and costs 8 hashes per index (60000 indices: a
+-- fraction of a millisecond).  Nothing statistical is proven: the
+-- tests check the bijection on every index and run smoke statistics
+-- (test/perm_stats.py).  The integer operations are lawless (BitOps),
+-- so the bijection cannot be proved in the abstract semantics; it is
+-- tested exhaustively.  For prime a·b there is no useful
+-- factorisation (a = 1 makes σ_k a rotation); cycle walking would be
+-- needed and is not done.
+
+private
+  keysFrom : ℕ → ∀ r → Key ⇒ Ins (replicate r 𝟏) i32
+  keysFrom t zero    = F.!
+  keysFrom t (suc r) = F.⟨ foldIn t , keysFrom (suc t) r ⟩
+
+  unitMaps : ∀ {Z} r → Maps Z (replicate r 𝟏)
+  unitMaps zero    = []
+  unitMaps (suc r) = fromⁱ unit ∷ unitMaps r
+
+  -- One round, modulus m, consuming its key: (L , R , k , ks) ↦ (R , L′ , ks).
+  round : ∀ {K} → ℕ → S i32 × (S i32 × (S i32 × K)) B.⇒ S i32 × (S i32 × K)
+  round m =
+    B.⟨ a₁ , B.⟨ rem (add′ a₀ (rem (hash (B.π₁ B.∘ B.π₂ B.∘ B.π₂) a₁) (lit m))) (lit m)
+               , B.π₂ B.∘ B.π₂ B.∘ B.π₂ ⟩ ⟩
+
+  rounds : ℕ → ℕ → ∀ r → S i32 × (S i32 × Args (replicate r 𝟏) i32) B.⇒ S i32 × (S i32 × 𝟙)
+  rounds m m′ zero    = B.id
+  rounds m m′ (suc r) = rounds m′ m r B.∘ round m
+
+  -- The modulus of R after r rounds: b after an even number.
+  lastMod : ℕ → ℕ → ℕ → ℕ
+  lastMod a b zero    = b
+  lastMod a b (suc r) = lastMod b a r
+
+-- The scalar body: (i , j , k₀ , … , k_{r−1}) ↦ σ (i·b + j).
+feistel : ∀ a b r → Args (replicate (suc (suc r)) 𝟏) i32 B.⇒ S i32
+feistel a b r = add′ (mul′ a₀ (lit (lastMod a b r))) a₁ B.∘ rounds a b r
+
+-- The round keys k_t = foldIn t k, t < r.
+roundKeys : ∀ r → Key ⇒ Ins (replicate r 𝟏) i32
+roundKeys = keysFrom 0
+
+-- σ_k as a table: (i , j) ↦ σ_k (i·b + j).  As a flat vector of length
+-- a·b it lists the permuted order: position p holds σ_k p.
+permutation : ∀ a b r → Key ⇒ Tsr (ι a ⊗ ι b) i32
+permutation a b r =
+  L (map i32 (fromⁱ π₁ⁱ ∷ fromⁱ π₂ⁱ ∷ unitMaps r) (feistel a b r))
+  F.∘ F.⟨ I (iota i32 a) F.∘ F.! , F.⟨ I (iota i32 b) F.∘ F.! , roundKeys r ⟩ ⟩
+
+-- Row j of the table (j < a, a rank-0 tensor): σ_k (j·b + i), i < b;
+-- with a batches of b, the indices of batch j.
+permutationRow : ∀ a b r → Key × Tsr 𝟏 i32 ⇒ Tsr (ι b) i32
+permutationRow a b r =
+  L (map i32 (fromⁱ unit ∷ idᵃ (ι b) ∷ unitMaps r) (feistel a b r))
+  F.∘ F.⟨ F.π₂ , F.⟨ I (iota i32 b) F.∘ F.! , roundKeys r F.∘ F.π₁ ⟩ ⟩
+
+-- foldIn with the counter as data: (k , n) ↦ hash (k , n).
+foldInᵀ : Key × Tsr 𝟏 i32 ⇒ Key
+foldInᵀ = L (map i32 (fromⁱ unit ∷ fromⁱ unit ∷ []) (hash a₀ a₁)) F.∘ F.⟨ F.π₁ , F.⟨ F.π₂ , F.! ⟩ ⟩
+
+-- The number of rounds used for shuffling.
+shuffleRounds : ℕ
+shuffleRounds = 8

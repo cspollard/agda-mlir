@@ -140,15 +140,16 @@ make test-io
 make test-random N=50 SEED=31
 make test-rng
 make mnist                   # MLP 96.84%, CNN 96.88%, 100% agreement with NumPy
-make mnist-train             # 97.49%, init and replay checks pass
-make mnist-train-cnn         # 97.63%, init and replay checks pass
+make mnist-train             # 97.55%, init and replay checks pass
+make mnist-train-cnn         # 97.42%, init and replay checks pass
 ```
 
 Then grep the changed Agda files for `with`, `rewrite`, `instance`,
 `postulate` and holes (`{!`, `?`).
 
 The MNIST accuracies are the current reference values. A change that
-moves them must say why, for example new initial weights or a new
-float deviation. (Training starts from in-DSL He initialisation with
-seed 0; other seeds move the CNN's accuracy between about 97.4% and
-97.95%.)
+moves them must say why, for example new initial weights, a new batch
+order or a new float deviation. (Training starts from in-DSL He
+initialisation with seed 0 and shuffles the training set every epoch
+with shuffle seed 0; other initialisation seeds move the CNN's
+accuracy between about 97.4% and 97.95%.)

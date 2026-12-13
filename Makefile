@@ -108,7 +108,9 @@ test-io: $(GEN)
 # Pseudo-random numbers (NN.Random) and integer bit operations: the
 # emitted code agrees with the oracle bit for bit (Box-Muller normals:
 # within a tolerance, libm), and 10^5 samples per sampler agree with a
-# NumPy replay and pass statistical smoke tests.
+# NumPy replay and pass statistical smoke tests.  Feistel permutations
+# and the data-dependent gather (Testing.Perm): bit for bit against the
+# oracle, bijections equal to a NumPy replay, smoke statistics.
 test-rng: $(GEN)
 	MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) \
 	LINALG_PIPELINE="$(LINALG_PIPELINE)" test/rng.sh
