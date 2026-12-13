@@ -85,7 +85,7 @@ import Linear.Index.Affine as Af
 open import Linear.Index using (Prod; P; ⌜_⌝; _⇒ⁱ_)
 open import Linear.Index.Affine using (_⇒ᵃ_; ⟦_⟧ᵃ; fromⁱ; idᵃ; ⟦⟧-fromⁱ)
 open import Signature.Arith using (S; add; mul; const; isFloat)
-open import Signature.Real using (Body; sub; div; max; ge; exp; log; xori; shrui; shli; remui; uitofp)
+open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp)
 open import Signature.Cmp using (Cmp; lt; cast; castable)
 open import Signature.Linalg
   using (Linalg; map; reduce; mapReduce; scatterᵃ; sumᶜ; maxᶜ; Maps; []; _∷_; Ins; Args; Tsr; validMapReduce)
@@ -370,6 +370,9 @@ bodyDot (inj₂ (max s))     = d2 s , d1 s
 bodyDot (inj₂ (ge s))      = d2 s , d1 s
 bodyDot (inj₂ (exp s))     = d1 s , d1 s
 bodyDot (inj₂ (log s))     = d1 s , d1 s
+bodyDot (inj₂ (sqrt s))    = d1 s , d1 s
+bodyDot (inj₂ (sin s))     = d1 s , d1 s
+bodyDot (inj₂ (cos s))     = d1 s , d1 s
 bodyDot (inj₂ (xori s))    = d2 s , d1 s
 bodyDot (inj₂ (shrui s))   = d2 s , d1 s
 bodyDot (inj₂ (shli s))    = d2 s , d1 s
@@ -830,6 +833,9 @@ zgOK (inj₁ (inj₁ (inj₂ (max s))))     = tt
 zgOK (inj₁ (inj₁ (inj₂ (ge s))))      = λ _ _ b → dotS-zeroʳ s (s ≟ˢ s₀) b
 zgOK (inj₁ (inj₁ (inj₂ (exp s))))     = tt
 zgOK (inj₁ (inj₁ (inj₂ (log s))))     = tt
+zgOK (inj₁ (inj₁ (inj₂ (sqrt s))))    = tt
+zgOK (inj₁ (inj₁ (inj₂ (sin s))))     = tt
+zgOK (inj₁ (inj₁ (inj₂ (cos s))))     = tt
 zgOK (inj₁ (inj₁ (inj₂ (xori s))))    = λ _ _ b → dotS-zeroʳ s (s ≟ˢ s₀) b
 zgOK (inj₁ (inj₁ (inj₂ (shrui s))))   = λ _ _ b → dotS-zeroʳ s (s ≟ˢ s₀) b
 zgOK (inj₁ (inj₁ (inj₂ (shli s))))    = λ _ _ b → dotS-zeroʳ s (s ≟ˢ s₀) b

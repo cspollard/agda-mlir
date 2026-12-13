@@ -13,6 +13,12 @@
 --
 -- Body = Arith ⊕ Real is the signature of scalar bodies of generics.
 --
+-- Elementary functions (Box–Muller sampling, NN.Random), float only:
+--
+--   sqrt sin cos s : s → s   (math.sqrt, math.sin, math.cos)
+--
+-- supplied by a model as √, sine, cosine (unconstrained for √ at < 0).
+--
 -- Integer bit operations (for pseudo-random numbers, NN.Random), at
 -- the word types i32 and i64 only:
 --
@@ -41,6 +47,7 @@ open import Signature.Arith as Arith using (Arith; S; isFloat; isWord; printArit
 data Real : Sig where
   sub div max ge : (s : Scalar) → .{True (isFloat s)} → Real (S s × S s) (S s)
   exp log     : (s : Scalar) → .{True (isFloat s)} → Real (S s) (S s)
+  sqrt sin cos : (s : Scalar) → .{True (isFloat s)} → Real (S s) (S s)
   xori shrui shli remui : (s : Scalar) → .{True (isWord s)} → Real (S s × S s) (S s)
   uitofp      : (s t : Scalar) → .{True (isWord s ∧ isFloat t)} → Real (S s) (S t)
 
@@ -72,6 +79,8 @@ record RealOps {c ℓ} (R : Scalar → RawSemiring c ℓ) : Set c where
     e^          : ∀ s → Car s → Car s
     ln          : ∀ s → Car s → Car s   -- natural log (unconstrained at ≤ 0)
     -∞          : ∀ s → Car s          -- the unit of max
+    √           : ∀ s → Car s → Car s   -- square root (unconstrained at < 0)
+    sine cosine : ∀ s → Car s → Car s
     bits        : BitOps R             -- integer bit operations
 
 module Reference {c ℓ} (R : Scalar → RawSemiring c ℓ) (ops : RealOps R) where
@@ -89,6 +98,9 @@ module Reference {c ℓ} (R : Scalar → RawSemiring c ℓ) (ops : RealOps R) wh
   ⟦ inj₂ (ge s)   ⟧ᴳ (x , y) = _≥ᶜ_ s x y
   ⟦ inj₂ (exp s)  ⟧ᴳ x       = e^ s x
   ⟦ inj₂ (log s)  ⟧ᴳ x       = ln s x
+  ⟦ inj₂ (sqrt s) ⟧ᴳ x       = √ s x
+  ⟦ inj₂ (sin s)  ⟧ᴳ x       = sine s x
+  ⟦ inj₂ (cos s)  ⟧ᴳ x       = cosine s x
   ⟦ inj₂ (xori s)  ⟧ᴳ (x , y) = BitOps.xorᵇ bits s x y
   ⟦ inj₂ (shrui s) ⟧ᴳ (x , y) = BitOps.shrᵇ bits s x y
   ⟦ inj₂ (shli s)  ⟧ᴳ (x , y) = BitOps.shlᵇ bits s x y
@@ -116,6 +128,9 @@ printReal (ge s)  (‵ x , ‵ y) (‵ r) =
   ∷ (r ++ " = arith.uitofp " ++ r ++ "_c : i1 to " ++ showScalar s) ∷ []
 printReal (exp s) (‵ x)       (‵ r) = (r ++ " = math.exp " ++ x ++ " : " ++ showScalar s) ∷ []
 printReal (log s) (‵ x)       (‵ r) = (r ++ " = math.log " ++ x ++ " : " ++ showScalar s) ∷ []
+printReal (sqrt s) (‵ x)      (‵ r) = (r ++ " = math.sqrt " ++ x ++ " : " ++ showScalar s) ∷ []
+printReal (sin s) (‵ x)       (‵ r) = (r ++ " = math.sin " ++ x ++ " : " ++ showScalar s) ∷ []
+printReal (cos s) (‵ x)       (‵ r) = (r ++ " = math.cos " ++ x ++ " : " ++ showScalar s) ∷ []
 printReal (xori s)  (‵ x , ‵ y) (‵ r) = bin "xori" s r x y ∷ []
 printReal (shrui s) (‵ x , ‵ y) (‵ r) = bin "shrui" s r x y ∷ []
 printReal (shli s)  (‵ x , ‵ y) (‵ r) = bin "shli" s r x y ∷ []

@@ -106,8 +106,9 @@ test-io: $(GEN)
 	LINALG_PIPELINE="$(LINALG_PIPELINE)" test/io.sh
 
 # Pseudo-random numbers (NN.Random) and integer bit operations: the
-# emitted code agrees with the oracle bit for bit, and 10^5 samples per
-# sampler agree with a NumPy replay and pass statistical smoke tests.
+# emitted code agrees with the oracle bit for bit (Box-Muller normals:
+# within a tolerance, libm), and 10^5 samples per sampler agree with a
+# NumPy replay and pass statistical smoke tests.
 test-rng: $(GEN)
 	MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) \
 	LINALG_PIPELINE="$(LINALG_PIPELINE)" test/rng.sh

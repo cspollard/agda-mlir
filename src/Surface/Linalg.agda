@@ -9,7 +9,7 @@
 --     map₂ id g (λ a t → a / t) e (sum[ g ] e)
 --
 -- Scalar bodies are terms too (Syntax.Term over Body), written as Agda
--- lambdas with + * - / exp max and literals.  Float-only operations
+-- lambdas with + * - / exp log sqrt sin cos max and literals.  Float-only operations
 -- take the evidence True (isFloat s) as an implicit (see Float).  Side
 -- conditions of reductions are irrelevant implicit arguments, solved
 -- automatically for closed index maps.
@@ -72,6 +72,11 @@ module Float (s : Scalar) .(fl : True (isFloat s)) where
   log : B.Tm Γ (S s) → B.Tm Γ (S s)
   log x = B.op (inj₂ (Re.log s {fl})) x
 
+  sqrt sin cos : B.Tm Γ (S s) → B.Tm Γ (S s)
+  sqrt x = B.op (inj₂ (Re.sqrt s {fl})) x
+  sin x  = B.op (inj₂ (Re.sin s {fl})) x
+  cos x  = B.op (inj₂ (Re.cos s {fl})) x
+
 _-_ _/_ max : .{fl : True (isFloat s)} → B.Tm Γ (S s) → B.Tm Γ (S s) → B.Tm Γ (S s)
 _-_ {fl = fl} = Float._-_ _ fl
 _/_ {fl = fl} = Float._/_ _ fl
@@ -82,6 +87,11 @@ exp {fl = fl} = Float.exp _ fl
 
 log : .{fl : True (isFloat s)} → B.Tm Γ (S s) → B.Tm Γ (S s)
 log {fl = fl} = Float.log _ fl
+
+sqrt sin cos : .{fl : True (isFloat s)} → B.Tm Γ (S s) → B.Tm Γ (S s)
+sqrt {fl = fl} = Float.sqrt _ fl
+sin {fl = fl}  = Float.sin _ fl
+cos {fl = fl}  = Float.cos _ fl
 
 lit : ∀ {s} → ℕ → B.Tm Γ (S s)
 lit {s = s} n = B.op (inj₁ (Ar.const s n)) B.⟨⟩

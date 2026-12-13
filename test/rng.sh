@@ -2,9 +2,10 @@
 # Pseudo-random numbers (NN.Random) and integer bit operations.
 #  1. rng: bit operations on edge values and the samplers on small
 #     shapes; the executable's files must equal the reference handler's
-#     bit for bit (test/rng_compare.py).
+#     bit for bit, normal samples within a tolerance (test/rng_compare.py).
 #  2. rng-stats: 10^5 samples of each sampler, replayed in NumPy bit for
-#     bit, and statistical smoke tests (test/rng_stats.py).
+#     bit (normals: within a tolerance; test/rng_replay.py), and
+#     statistical smoke tests (test/rng_stats.py).
 set -eu
 B=build/rng
 rm -rf $B; mkdir -p $B

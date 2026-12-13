@@ -1,5 +1,7 @@
 # Replay Testing.TrainCNN.mnist in NumPy (float32): the same initial
-# parameters, batches in the same order, the same loss and learning
+# parameters (He initialisation from seed 0, replayed by
+# test/rng_replay.py and checked against the program's init_*.csv to
+# 1e-6), batches in the same order, the same loss and learning
 # rate; compare its parameters with the program's, and report both test
 # accuracies.  The gradient follows the program's choices at ties: a
 # max-pool gives its cotangent to every maximiser (no splitting), and
@@ -12,6 +14,7 @@ import os, re, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cnn_ref import logits
+from rng_replay import he, split
 
 d, epochs, batch = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 lr = np.float32(int(sys.argv[4])) / np.float32(int(sys.argv[5]))
@@ -22,11 +25,19 @@ F, M = 8, 10
 def patches(x):  # (B, 28, 28) -> (B, 26, 26, 9)
     return np.stack([x[:, p:p + 26, q:q + 26] for p in range(3) for q in range(3)], -1)
 
+k1, k2 = split(0)
+init = (he(np.float32, k1, (9, F), 9), np.zeros(F, np.float32),
+        he(np.float32, k2, (13 * 13 * F, M), 13 * 13 * F), np.zeros(M, np.float32))
+if len(sys.argv) <= 7:
+    dev = max(np.abs(L(f"init_{n}.csv").reshape(a.shape) - a).max() for n, a in zip(("k", "kb", "w", "wb"), init))
+    print(f"init: He initialisation vs NumPy replay: max |diff| {dev:.2e}")
+    if dev > 1e-6:
+        sys.exit(1)
+
 def replay():
     x = np.loadtxt(f"{d}/train_x.csv", delimiter=",", dtype=np.float32).reshape(-1, 28, 28) / np.float32(255)
     y = L("train_y.csv")
-    k, kb, w, wb = (L(f"init_{n}.csv") for n in ("k", "kb", "w", "wb"))
-    kb, wb = kb[0].copy(), wb[0].copy()
+    k, kb, w, wb = init
     nb = len(x) // batch
     for _ in range(epochs):
         for i in range(nb):

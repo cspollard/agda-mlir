@@ -14,10 +14,13 @@
 --   sub  v − w            div  v/y − (x/y)·(w/y)
 --   max  g·v + (w − g·w), g = [x ≥ y]  (a choice at ties)
 --   ge   0                exp  eˣ·v              log    v/x
+--   sqrt v/(√x + √x)       sin  cos x · v         cos    0 − sin x · v
 --   xori shrui shli remui uitofp  0  (integer bit operations, lawless)
--- Domains (Def): div needs y # 0, log needs 0 < x; nothing else.
--- These hypotheses are where the laws of ÷ are used: a ÷ y is replaced
--- by a · (1 ÷ y) only given y # 0 (÷≈), and for log 0 < x gives x # 0.
+-- Domains (Def): div needs y # 0, log and sqrt need 0 < x; nothing
+-- else.  These hypotheses are where the laws of ÷ are used: a ÷ y is
+-- replaced by a · (1 ÷ y) only given y # 0 (÷≈); for log 0 < x gives
+-- x # 0, and for sqrt 0 < √x (Semantics.Lawful.0<√: the laws of √)
+-- gives √x + √x # 0.  sin and cos need no law.
 --
 -- Theorem (correct): for every body f with a reverse derivative,
 --   Def f x  →  ⟨ R f (x , b) , v ⟩ ≈ ⟨ b , T f x v ⟩,
@@ -27,7 +30,7 @@
 open import Algebra.Bundles using (Semiring)
 open import Syntax.Ty using (Scalar)
 open import Signature.Real using (RealOps)
-open import Semantics.Lawful using (LawfulReal)
+open import Semantics.Lawful using (LawfulReal; 0<√)
 
 module AD.Body.Correct {c ℓ ℓ₂} (Rs : Scalar → Semiring c ℓ)
   (ops : RealOps (λ s → Semiring.rawSemiring (Rs s)))
@@ -45,7 +48,7 @@ import Relation.Binary.Reasoning.Setoid as SetoidReasoning
 open import Syntax.Ty
 open import Syntax.DecEq using (_≟ˢ_)
 open import Signature.Arith using (add; mul; const)
-open import Signature.Real using (Body; sub; div; max; ge; exp; log; xori; shrui; shli; remui; uitofp)
+open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp)
 open import AD.Body using (zeroᵗ; plusᵗ; Rᴳ; Zᴳ; Rᵒ)
 
 private
@@ -89,6 +92,9 @@ Tᴳ (inj₂ (max s))     (x , y) (v , w) =
 Tᴳ (inj₂ (ge s))      _       _       = S.0# s
 Tᴳ (inj₂ (exp s))     x       v       = S._*_ s (O.e^ s x) v
 Tᴳ (inj₂ (log s))     x       v       = O._÷_ s v x
+Tᴳ (inj₂ (sqrt s))    x       v       = O._÷_ s v (S._+_ s (O.√ s x) (O.√ s x))
+Tᴳ (inj₂ (sin s))     x       v       = S._*_ s (O.cosine s x) v
+Tᴳ (inj₂ (cos s))     x       v       = O._−_ s (S.0# s) (S._*_ s (O.sine s x) v)
 Tᴳ (inj₂ (xori s))    _       _       = S.0# s
 Tᴳ (inj₂ (shrui s))   _       _       = S.0# s
 Tᴳ (inj₂ (shli s))    _       _       = S.0# s
@@ -98,6 +104,7 @@ Tᴳ (inj₂ (uitofp s t)) _      _       = S.0# t
 Defᴳ : ∀ {A B} → Body A B → ⟦ A ⟧ₒ → Set ℓ₂
 Defᴳ (inj₂ (div s)) (x , y) = DefS s (s ≟ˢ s₀) (λ y → y # S.0# s₀) y
 Defᴳ (inj₂ (log s)) x       = DefS s (s ≟ˢ s₀) (λ x → S.0# s₀ < x) x
+Defᴳ (inj₂ (sqrt s)) x      = DefS s (s ≟ˢ s₀) (λ x → S.0# s₀ < x) x
 Defᴳ _              _       = ⊤
 
 module M = RC.Model ⟦_⟧ᴳ dotᵗ Tᴳ Defᴳ
@@ -120,6 +127,7 @@ private
   open import Algebra.Solver.Ring.NaturalCoefficients.Default commutativeSemiring
     using (solve; _:+_; _:*_; _:=_)
   open import Algebra.Ordered.Lemmas field′ using (pos⇒#0; *-cancelʳ)
+  open import Data.Real.Abstract.Field.Properties isOrderedHeytingField using (0<+0<)
   open SetoidReasoning setoid
 
   infixl 6 _−_
@@ -277,6 +285,39 @@ genOK (inj₂ (log s)) = λ x b v d → go s (s ≟ˢ s₀) x b v d
           where i = 1# ÷ x
                 x#0 = pos⇒#0 0<x
         go s (no _)     x b v _ = ≈refl
+genOK (inj₂ (sqrt s)) = λ x b v d → go s (s ≟ˢ s₀) x b v d
+  where go : ∀ s e (x b v : Car s) → DefS s e (λ x → 0# < x) x →
+             dotS s e (O._÷_ s b (S._+_ s (O.√ s x) (O.√ s x))) v
+             ≈ dotS s e b (O._÷_ s v (S._+_ s (O.√ s x) (O.√ s x)))
+        go s (yes refl) x b v 0<x = begin
+          (b ÷ r) * v          ≈⟨ *-congʳ (÷≈ b r#0) ⟩
+          (b * i) * v          ≈⟨ solve 3 (λ b i v → (b :* i) :* v := b :* (v :* i)) ≈refl b i v ⟩
+          b * (v * i)          ≈⟨ *-congˡ (÷≈ v r#0) ⟨
+          b * (v ÷ r)          ∎
+          where q = O.√ s₀ x
+                r = q + q
+                i = 1# ÷ r
+                0<q = 0<√ law 0<x
+                r#0 = pos⇒#0 (0<+0< 0<q 0<q)
+        go s (no _)     x b v _ = ≈refl
+genOK (inj₂ (sin s)) = λ x b v _ → go s (s ≟ˢ s₀) x b v
+  where go : ∀ s e (x b v : Car s) →
+             dotS s e (S._*_ s b (O.cosine s x)) v ≈ dotS s e b (S._*_ s (O.cosine s x) v)
+        go s (yes refl) x b v = *-assoc b _ v
+        go s (no _)     x b v = ≈refl
+genOK (inj₂ (cos s)) = λ x b v _ → go s (s ≟ˢ s₀) x b v
+  where go : ∀ s e (x b v : Car s) →
+             dotS s e (O._−_ s (S.0# s) (S._*_ s b (O.sine s x))) v
+             ≈ dotS s e b (O._−_ s (S.0# s) (S._*_ s (O.sine s x) v))
+        go s (yes refl) x b v = begin
+          (0# − b * sx) * v     ≈⟨ *-congʳ (0−≈ _) ⟩
+          - (b * sx) * v        ≈⟨ -‿distribˡ-* _ v ⟨
+          - ((b * sx) * v)      ≈⟨ -‿cong (*-assoc b sx v) ⟩
+          - (b * (sx * v))      ≈⟨ -‿distribʳ-* b _ ⟩
+          b * - (sx * v)        ≈⟨ *-congˡ (0−≈ _) ⟨
+          b * (0# − sx * v)     ∎
+          where sx = O.sine s₀ x
+        go s (no _)     x b v = ≈refl
 
 -- Constants, [x ≥ y] and the bit operations have null derivatives (Zᴳ).
 zgOK : ∀ {A B} (σ : Body A B) → M.ZT (Zᴳ σ) σ
@@ -289,6 +330,9 @@ zgOK (inj₂ (max s))     = tt
 zgOK (inj₂ (ge s))      = λ _ _ b → dotS-zeroʳ s (s ≟ˢ s₀) b
 zgOK (inj₂ (exp s))     = tt
 zgOK (inj₂ (log s))     = tt
+zgOK (inj₂ (sqrt s))    = tt
+zgOK (inj₂ (sin s))     = tt
+zgOK (inj₂ (cos s))     = tt
 zgOK (inj₂ (xori s))    = λ _ _ b → dotS-zeroʳ s (s ≟ˢ s₀) b
 zgOK (inj₂ (shrui s))   = λ _ _ b → dotS-zeroʳ s (s ≟ˢ s₀) b
 zgOK (inj₂ (shli s))    = λ _ _ b → dotS-zeroʳ s (s ≟ˢ s₀) b

@@ -4,7 +4,10 @@
 -- Training a two-layer MLP with minibatch SGD (M6), as a Prog.
 --
 -- The program reads initial parameters (init_w1.csv, init_b1.csv,
--- init_w2.csv, init_b2.csv), then for each epoch opens the training
+-- init_w2.csv, init_b2.csv) or, given a seed, generates them (He
+-- initialisation, NN.Random.he, from the keys split from the seed:
+-- w1 from the first, w2 from the second; zero biases) and writes them
+-- to those files; then for each epoch opens the training
 -- inputs (train_x.csv: pixel values, scaled by 1/255 in the program)
 -- and one-hot targets (train_y.csv), and for each of nb batches reads
 -- the next b rows of each and takes one SGD step on the batch's mean
@@ -12,8 +15,9 @@
 -- writes the trained parameters as w1.csv, b1.csv, w2.csv, b2.csv,
 -- which the inference program (Testing.MLP) reads.
 --
--- `small` (f64) is checked against the reference handler by
--- make test-io; `mnist` (f32) trains on MNIST (make mnist-train).
+-- `small` (f64, initial parameters read) is checked against the
+-- reference handler by make test-io; `mnist` (f32, He initialisation
+-- from seed 0) trains on MNIST (make mnist-train).
 ------------------------------------------------------------------------
 
 module Testing.Train where
@@ -46,6 +50,9 @@ open import Testing.Oracle using (⟦_⟧ᴳ)
 open import Syntax.Free Σ hiding (Δ)
 open import Syntax.Prog Σ
 open import Syntax.Free.Subst Linalg Σ using (rename)
+import NN.Random as R
+import Syntax.Free.Subst R.LI Σ as RS
+import Syntax.Free R.LI as F′
 
 record Config : Set where
   field
@@ -55,6 +62,7 @@ record Config : Set where
     nb epochs    : ℕ      -- batches per epoch, epochs
     k d          : ℕ      -- learning rate k/d
     dir          : String
+    seed         : Maybe ℕ  -- He initialisation from this key, or read init_*.csv
 
 module _ (cfg : Config) where
   open Config cfg
@@ -120,18 +128,40 @@ module _ (cfg : Config) where
           (withFile (path "train_y.csv") read (for nb π₂ batch (ret π₂)) (ret π₂))
           (ret π₂)
 
-      train : Prog 0 𝟙 (S i32)
-      train =
+      -- Initial parameters: read, or generated from a seed (and written).
+      start : Maybe ℕ → Prog 0 Ctx (S i32) → Prog 0 𝟙 (S i32)
+      start nothing k =
         readFrom "init_w1.csv" (ι n ⊗ ι h) >>=ᴾ
         readFrom "init_b1.csv" (ι h)       >>=ᴾ
         readFrom "init_w2.csv" (ι h ⊗ ι m) >>=ᴾ
         readFrom "init_b2.csv" (ι m)       >>=ᴾ
-        for epochs params epoch (
+        k
+      start (just sd) k =
+        share (he (ι n ⊗ ι h) n ∘ π₁ ∘ keys) (
+        share (zeros (ι h)) (
+        share (he (ι h ⊗ ι m) h ∘ π₂ ∘ keys) (
+        share (zeros (ι m)) (
+        writeTo "init_w1.csv" (π₂ ∘ π₁ ∘ π₁ ∘ π₁) ⨾
+        writeTo "init_b1.csv" (π₂ ∘ π₁ ∘ π₁) ⨾
+        writeTo "init_w2.csv" (π₂ ∘ π₁) ⨾
+        writeTo "init_b2.csv" π₂ ⨾
+        k))))
+        where
+          keys : ∀ {Γ} → Γ ⇒ R.Key × R.Key
+          keys = RS.rename inj₂ (R.split F′.∘ R.key sd)
+          he : ∀ Q → ℕ → R.Key ⇒ T Q
+          he Q fanIn = RS.rename inj₂ (R.he Q s {fl} fanIn)
+          zeros : ∀ {Γ} Q → Γ ⇒ T Q
+          zeros Q = lin (FL.gen (map s [] (B.gen (inj₁ (const s 0))))) ∘ !
+
+      train : Prog 0 𝟙 (S i32)
+      train =
+        start seed (for epochs params epoch (
         writeTo "w1.csv" (π₁ ∘ π₁ ∘ π₂) ⨾
         writeTo "b1.csv" (π₂ ∘ π₁ ∘ π₂) ⨾
         writeTo "w2.csv" (π₁ ∘ π₂ ∘ π₂) ⨾
         writeTo "b2.csv" (π₂ ∘ π₂ ∘ π₂) ⨾
-        ret (gen (inj₁ (inj₁ (inj₁ (const i32 0)))) ∘ !))
+        ret (gen (inj₁ (inj₁ (inj₁ (const i32 0)))) ∘ !)))
 
   -- The program, if the loss has a gradient.
   program : Maybe (Prog 0 𝟙 (S i32))
@@ -155,8 +185,8 @@ expectedIn cfg files =
 
 small : Config
 small = record { s = f64 ; fl = tt ; b = 2 ; n = 6 ; h = 5 ; m = 3 ; nb = 3 ; epochs = 2
-               ; k = 1 ; d = 2 ; dir = "build/train" }
+               ; k = 1 ; d = 2 ; dir = "build/train" ; seed = nothing }
 
 mnist : Config
 mnist = record { s = f32 ; fl = tt ; b = 100 ; n = 784 ; h = 128 ; m = 10 ; nb = 600 ; epochs = 5
-               ; k = 1 ; d = 2 ; dir = "build/mnist/trained" }
+               ; k = 1 ; d = 2 ; dir = "build/mnist/trained" ; seed = just 0 }
