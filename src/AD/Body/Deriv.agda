@@ -10,8 +10,10 @@
 -- inputs of a body is q : s₀ → ⟦ A ⟧ₒ.  Its derivative q′ (D A q q′) is
 -- agda-reals' uniform derivative on [l, u] (Derivative.Base: with a
 -- modulus) in every s₀ component; components of other scalar types,
--- and tensors, must be constant on [l, u] (they are treated as
--- constants, as by the inner product of AD.Body.Correct).  The domain
+-- must be constant on [l, u] (they are treated as constants, as by
+-- the inner product of AD.Body.Correct); a tensor path has a
+-- derivative componentwise (DT: every entry, at its scalar type, as
+-- above), which bodies never use but AD.Full.Deriv does.  The domain
 -- of a body along a path (DI f q, AD.Reverse.Deriv) asks, uniformly on
 -- [l, u], of every generator met:
 --
@@ -29,7 +31,8 @@
 --   gradient : for f : A ⇒ s₀ with Rᵒ f ≡ just r (as grad computes),
 --              t ↦ ⟦ f ⟧ (q t) has derivative t ↦ ⟨ r (q t , 1) , q′ t ⟩
 --   gradient-line : the same along the line x + t·v (in every s₀
---              component of x; other components fixed): the derivative
+--              component of x, tensor entries included; other
+--              components fixed): the derivative
 --              of t ↦ f (x + t·v) is ⟨ ∇f (x + t·v) , v ⟩, ∇f = r (_, 1).
 --
 -- Ties: max and ge are differentiable only away from ties, so NoTie is
@@ -64,6 +67,7 @@ open import Relation.Nullary.Decidable.Core using (Dec; yes; no; recompute; T?)
 
 open import Syntax.Ty
 open import Syntax.DecEq using (_≟ˢ_)
+import Linear.Prod as I
 open import Signature.Arith using (add; mul; const; isWord)
 open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp; BitOps)
 open import AD.Body using (zeroᵗ; plusᵗ; Rᴳ; Zᴳ; R; Rᵒ)
@@ -101,9 +105,14 @@ DS : ∀ s → Dec (s ≡ s₀) → (P → Car s) → (P → Car s) → Set (c �
 DS s (yes refl) q q′ = Der q q′
 DS s (no _)     q _  = Const q
 
+-- A tensor path: componentwise (AD.Full.Deriv; bodies never look
+-- inside tensors).
+DT : ∀ s → Dec (s ≡ s₀) → ∀ {Z} → (P → I.P Z → Car s) → (P → I.P Z → Car s) → Set (c ⊔ ℓ₂)
+DT s e q q′ = ∀ p → DS s e (λ t → q t p) (λ t → q′ t p)
+
 Dᵗ : ∀ t → (P → ⟦ t ⟧ᵀ) → (P → ⟦ t ⟧ᵀ) → Set (c ⊔ ℓ₂)
 Dᵗ (scalar s)   = DS s (s ≟ˢ s₀)
-Dᵗ (tensor _ _) = λ q _ → Const q
+Dᵗ (tensor _ s) = DT s (s ≟ˢ s₀)
 
 -- Uniform domain conditions, vacuous at other scalar types.
 DI₁ : ∀ s → Dec (s ≡ s₀) → ((P → Car s₀) → Set (c ⊔ ℓ₂)) → (P → Car s) → Set (c ⊔ ℓ₂)
@@ -130,22 +139,29 @@ open PD public using (D; DI)
 ------------------------------------------------------------------------
 -- Generators
 
+const₁ : ∀ {X Y : Set c} {q : P → X} (h : X → Y) → Const q → Const (λ t → h (q t))
+const₁ h (x , e) = h x , λ t t∈ → cong h (e t t∈)
+
+const₂ : ∀ {X Y Z : Set c} {q : P → X} {r : P → Y} (h : X → Y → Z) →
+         Const q → Const r → Const (λ t → h (q t) (r t))
+const₂ h (x , e) (y , e′) = h x y , λ t t∈ → cong₂ h (e t t∈) (e′ t t∈)
+
+-- s₀ is a float type, so not a word type.
+notWord : ∀ s → True (isWord s) → True (isFloat s) → ⊥
+notWord i32 _ ()
+notWord i64 _ ()
+
+word≢ : ∀ {s} → .(True (isWord s)) → s ≡ s₀ → ⊥
+word≢ {s} w refl = notWord s₀ (recompute (T? (isWord s₀)) w) fl₀
+
+-- the source of uitofp is a word type
+wordˡ : ∀ s {t} → .(True (isWord s ∧ᵇ isFloat t)) → True (isWord s)
+wordˡ s {t} w = go s (recompute (T? (isWord s ∧ᵇ isFloat t)) w)
+  where go : ∀ s → True (isWord s ∧ᵇ isFloat t) → True (isWord s)
+        go i32 _ = _
+        go i64 _ = _
+
 private
-  const₁ : ∀ {X Y : Set c} {q : P → X} (h : X → Y) → Const q → Const (λ t → h (q t))
-  const₁ h (x , e) = h x , λ t t∈ → cong h (e t t∈)
-
-  const₂ : ∀ {X Y Z : Set c} {q : P → X} {r : P → Y} (h : X → Y → Z) →
-           Const q → Const r → Const (λ t → h (q t) (r t))
-  const₂ h (x , e) (y , e′) = h x y , λ t t∈ → cong₂ h (e t t∈) (e′ t t∈)
-
-  -- s₀ is a float type, so not a word type.
-  notWord : ∀ s → True (isWord s) → True (isFloat s) → ⊥
-  notWord i32 _ ()
-  notWord i64 _ ()
-
-  word≢ : ∀ {s} → .(True (isWord s)) → s ≡ s₀ → ⊥
-  word≢ {s} w refl = notWord s₀ (recompute (T? (isWord s₀)) w) fl₀
-
   -- the shapes of the obligations, for one and two arguments
   G₁ : ∀ s (f : Car s → Car s) (T₁ : Car s → Car s → Car s) → Set _
   G₁ s f T₁ = ∀ e (x v : P → Car s) → DS s e x v →
@@ -154,13 +170,6 @@ private
   G₂ : ∀ s (f : Car s → Car s → Car s) (T₂ : Car s → Car s → Car s → Car s → Car s) → Set _
   G₂ s f T₂ = ∀ e (x y v w : P → Car s) → DS s e x v → DS s e y w →
               DS s e (λ t → f (x t) (y t)) (λ t → T₂ (x t) (y t) (v t) (w t))
-
-  -- the source of uitofp is a word type
-  wordˡ : ∀ s {t} → .(True (isWord s ∧ᵇ isFloat t)) → True (isWord s)
-  wordˡ s {t} w = go s (recompute (T? (isWord s ∧ᵇ isFloat t)) w)
-    where go : ∀ s → True (isWord s ∧ᵇ isFloat t) → True (isWord s)
-          go i32 _ = _
-          go i64 _ = _
 
   bits : ∀ s → .(True (isWord s)) → (f : Car s → Car s → Car s) → G₂ s f (λ _ _ _ _ → S.0# s)
   bits s w f (yes e) x y v w′ _  _  = ⊥-elim (word≢ w e)
@@ -313,16 +322,17 @@ lineS s (no _)     x v t = x
 line : ∀ A → ⟦ A ⟧ₒ → ⟦ A ⟧ₒ → P → ⟦ A ⟧ₒ
 line 𝟙                  x       v       t = tt
 line (‵ scalar s)       x       v       t = lineS s (s ≟ˢ s₀) x v t
-line (‵ tensor _ _)     x       v       t = x
+line (‵ tensor _ s)     x       v       t = λ p → lineS s (s ≟ˢ s₀) (x p) (v p) t
 line (A × B)            (x , y) (v , w) t = line A x v t , line B y w t
+
+lineS-D : ∀ s e (x v : Car s) → DS s e (lineS s e x v) (λ _ → v)
+lineS-D s (yes refl) x v = PR.d-line x v
+lineS-D s (no _)     x v = x , λ t t∈ → refl
 
 line-D : ∀ A x v → D A (line A x v) (λ _ → v)
 line-D 𝟙              x       v       = tt
-line-D (‵ scalar s)   x       v       = go s (s ≟ˢ s₀) x v
-  where go : ∀ s e (x v : Car s) → DS s e (lineS s e x v) (λ _ → v)
-        go s (yes refl) x v = PR.d-line x v
-        go s (no _)     x v = x , λ t t∈ → refl
-line-D (‵ tensor _ _) x       v       = x , λ t t∈ → refl
+line-D (‵ scalar s)   x       v       = lineS-D s (s ≟ˢ s₀) x v
+line-D (‵ tensor _ s) x       v       = λ p → lineS-D s (s ≟ˢ s₀) (x p) (v p)
 line-D (A × B)        (x , y) (v , w) = line-D A x v , line-D B y w
 
 -- The directional derivative: t ↦ f (x + t·v) has derivative

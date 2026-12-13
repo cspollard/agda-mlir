@@ -21,6 +21,12 @@ expands it.
   - an AD rule and the matching cases in `AD.Body.Correct` /
     `AD.Full.Correct`, or a rule that reports "no derivative" (`R`
     is Maybe-valued);
+  - its case in the derivative theorems: for a scalar primitive, a
+    lemma from agda-reals' `IsDerivative` rules in
+    `AD.Body.Deriv.Prim`; for a tensor generator, its case in
+    `AD.Full.Deriv`, which should follow by composing the generic
+    lemmas of `Linear.Deriv` (pullback, sums over fibres, pointwise).
+    Needing bespoke analysis there is a sign of a missing abstraction;
   - tests.
 
   Raw MLIR (`Signature.Raw`) is an escape hatch, not a design.
@@ -32,7 +38,10 @@ expands it.
   is a field of a record such as `Semantics.Lawful.LawfulReal`,
   preferably one of agda-reals' abstract structures (`IsLog`,
   `IsNaturalExp`, `IsSqrt`, `IsTrig`, …). Add a law only when a proof
-  uses it.
+  uses it, and keep records layered so each theorem asks only for what
+  it needs: `LawfulReal` for the transpose theorems, `LawfulDeriv`
+  (lattice, Archimedean, `IsTrig`, …) and `LawfulTies` (max at ties)
+  only for the derivative ones.
 - **Lawless operations are parameters.** Operations with no useful
   laws (integer bit operations, random-number hashes) are fields of
   an op record (`BitOps` in `RealOps`) that the semantics takes as
@@ -40,7 +49,12 @@ expands it.
   depends on their behaviour. Random numbers need no laws.
 - **Partiality is a hypothesis.** Division, `ln`, `sqrt` and similar
   operations are total in the syntax. Their domains enter theorems as
-  `Def` hypotheses, never as assumptions.
+  `Def` hypotheses, never as assumptions. Derivative theorems need
+  their domain conditions uniformly on an interval (a bound away from
+  0, a strict winner for max and max reductions: `NoTie`,
+  `StrictMax`), because constructively a pointwise
+  condition on a compact interval does not give a uniform bound; prove
+  that the uniform condition implies `Def` pointwise.
 
 ## Agda rules
 
@@ -57,7 +71,8 @@ expands it.
   generic in the scalar type must pass such evidence explicitly.
 - **No postulates, and no holes in committed code.**
 - **Ring solving:** the reflective `RingSolver` fails on abstract rings.
-  Use the `NaturalCoefficients` solver.
+  Use agda-reals' non-reflective `Data.Real.Abstract.Solver.Ring`, or
+  the stdlib's `NaturalCoefficients` solver.
 - **Names and fixity:** declare fixity for every new operator
   (`infixl 6 _−_`, `infixl 7 _÷_`). Rename imports that clash (for
   example, `refl` of a setoid as `≈refl`) instead of qualifying
@@ -73,7 +88,8 @@ expands it.
   `-with-rtsopts=-M4G`).
 - **Every module must type-check in under 60 s.** Check with
   `make profile`, which builds from scratch. Today the whole project
-  takes about 30 s and the slowest module (`AD.Full.Correct`) about 5 s.
+  takes about 45 s (peak 1.9 GB) and the slowest module
+  (`AD.Full.Correct`) about 5 s.
   Split a module that approaches the limit.
 - **Measure small first.** Before running anything large (a long test
   run, a big generated program, a benchmark), measure time and peak
