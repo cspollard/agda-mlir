@@ -131,8 +131,13 @@ item 6).
   exact fast path: results equal `strtof`/`strtod` bit for bit. Any
   change to the reader must keep that, checked against `strtof`/`strtod`
   on edge cases.
-- Training currently rereads the CSV training set every epoch (about
-  1 s of the MLP's 2.9 s). See PLAN.md §4, next step 2.
+- Training reads the CSV training set once into memory (about 190 MB
+  at f32 for 60000 × 784) and gathers each batch from it by the
+  epoch's permutation (`gather`, PLAN.md §4 "Pseudo-random numbers").
+  Before, it reread the CSV every epoch (about 1 s of the MLP's 2.9 s)
+  in 8 MB. The gather's inner loop is not vectorised (the index load
+  stays in the loop: LLVM cannot tell the output from the index
+  buffer); a C model of it puts the cost at about 0.05 s of 2.1 s.
 
 ## Current numbers
 
@@ -142,12 +147,14 @@ Measured 2026-12-13 on an Apple M2 Pro, single thread, LLVM 23.1.7.
 |---|---|---|---|
 | `make mnist`, MLP inference (10000 images) | 0.15 s | 38 MB | 96.84% |
 | `make mnist`, CNN inference | 0.19 s | 291 MB | 96.88% |
-| `make mnist-train`, MLP, 5 epochs | 3.0 s | 8 MB | 97.49% |
-| `make mnist-train-cnn`, CNN, 5 epochs | 9 s | 20 MB | 97.63% |
+| `make mnist-train`, MLP, 5 epochs | 2.1 s | 190 MB | 97.55% |
+| `make mnist-train-cnn`, CNN, 5 epochs | 8.1 s | 202 MB | 97.42% |
 
 For comparison, NumPy (OpenBLAS) runs the MLP training loop in 1.5 s
 of compute on one thread and 16 s with its default threads. The CNN's
-291 MB is mostly the 216 MB convolution output for 10000 images.
+291 MB is mostly the 216 MB convolution output for 10000 images; the
+training runs' memory is the training set, kept in memory (shuffled
+batches need random access).
 
 Where CNN training time goes and what comes next is in PLAN.md §4
 ("Next, in order").

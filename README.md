@@ -54,9 +54,9 @@ through MLIR.
 | `make test-linalg` | Tensor programs (`linalg.generic`) agree with the oracle; the schedule leaves window scatters alone |
 | `make test-grad` | Reverse-mode gradients agree with finite differences and, emitted, with the oracle |
 | `make test-io` | Effectful programs: stdout, stderr, files and exit code equal the reference handler's |
-| `make test-rng` | Random-number generators: bit-exact against the oracle and a NumPy replay, plus statistical checks |
+| `make test-rng` | Random-number generators, Feistel permutations and the data-dependent gather: bit-exact against the oracle and a NumPy replay, plus statistical checks |
 | `make mnist` | MNIST inference (MLP, CNN) against NumPy. Downloads MNIST into `build/mnist/raw` on first run |
-| `make mnist-train` | Train the MLP on MNIST with emitted code, checked against a NumPy replay (needs `make mnist`) |
+| `make mnist-train` | Train the MLP on MNIST with emitted code (training set in memory, shuffled every epoch), checked against a NumPy replay (needs `make mnist`) |
 | `make mnist-train-cnn` | The same for the CNN |
 | `make bench` | Emitted matmul against NumPy |
 | `make clean` | Remove `build/` and `_build/` |

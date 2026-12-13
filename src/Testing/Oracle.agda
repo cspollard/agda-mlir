@@ -29,9 +29,9 @@ import Signature.Real
 open import Signature.Cmp as Cmp using (Cmp)
 open import Signature.Linalg using (Linalg; map; reduce; mapReduce; scatterᵃ)
 import Signature.Linalg
-open import Signature.Iota using (Iota; iota; uitofpᵀ)
+open import Signature.Iota using (Iota; iota; uitofpᵀ; scalarᵀ; gather)
 import Signature.Iota
-open import Linear.Index using (ι)
+open import Linear.Index using (ι; 𝟏; _⊗_)
 
 open import Semantics.Float using (oracle; oracleOps; oracleCmp)
 open import Semantics.Reference oracle using (RefCC; ⟦_⟧ᵀ; Car)
@@ -64,3 +64,5 @@ memo {S} {s} t = fromTable {S} {s} (tabulate (λ i → t (fromFin ⌜ S ⌝ i)))
 ⟦ inj₂ (inj₁ g@(scatterᵃ s {T = T} _))        ⟧ᴳ x = memo {T} {s} (LinR.⟦ g ⟧ᴳ x)
 ⟦ inj₂ (inj₂ g@(iota s n))                     ⟧ᴳ x = memo {ι n} {s} (IotaR.⟦ g ⟧ᴳ x)
 ⟦ inj₂ (inj₂ g@(uitofpᵀ s t Z))                ⟧ᴳ x = memo {Z} {t} (IotaR.⟦ g ⟧ᴳ x)
+⟦ inj₂ (inj₂ g@(scalarᵀ s))                    ⟧ᴳ x = IotaR.⟦ g ⟧ᴳ x
+⟦ inj₂ (inj₂ g@(gather s t n Y Z))             ⟧ᴳ x = memo {Y ⊗ Z} {s} (IotaR.⟦ g ⟧ᴳ x)

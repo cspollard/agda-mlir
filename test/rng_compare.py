@@ -78,5 +78,8 @@ if want_code == "stuck" or want_code is None or int(want_code) % 256 != code:
     print(f"FAIL exit: expected {want_code} (mod 256), got {code}")
 if fails:
     sys.exit(1)
-print(f"ok: {values} values in {len(files)} files agree bit for bit with the reference handler; "
-      f"{approxN} normal samples within tolerance (max |diff| f32 {worst['f32']:.2e}, f64 {worst['f64']:.2e})")
+msg = f"ok: {values} values in {len(files)} files agree bit for bit with the reference handler"
+if approxN:
+    msg += (f"; {approxN} normal samples within tolerance"
+            f" (max |diff| f32 {worst['f32']:.2e}, f64 {worst['f64']:.2e})")
+print(msg)

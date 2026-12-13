@@ -230,6 +230,15 @@ adds one should add an entry.
   by at least the width is poison and `remui` by 0 undefined in MLIR;
   the oracle's values there (0, the dividend) are arbitrary, and the
   semantics (lawless `BitOps`) says nothing about them.
+- The data-dependent gather (`Signature.Iota.gather`, out (y, z) =
+  x (idx y, z)) clamps an index outside [0, n] (n + 1 rows) to n,
+  reading it unsigned (negative i32/i64 values clamp to n too): the
+  emitted body computes `arith.minui (index_castui idx, n)` before its
+  `tensor.extract`, because MLIR's `tensor.extract` out of range is
+  undefined behaviour, and the oracle (`clampᵇ`) does the same. The
+  semantics reads an integer as a position only through the lawless
+  `BitOps.clampᵇ`, so no theorem says anything about out-of-range (or
+  in-range) indices. The values gathered are copied exactly.
 
 *Automatic differentiation.*
 - At ties, `max`'s derivative is a choice: every maximiser gets the
@@ -814,14 +823,15 @@ to MLIR's dead-code removal).
    `Algebra.Ordered.Lemmas`; bump the submodule as agda-reals moves.
 4. Smaller items, interleaved: surface syntax for convolution and pooling;
    the fusion follow-ups below.
-5. RNG step 4 (see "Pseudo-random numbers"; step 3, Box–Muller with
-   sqrt/sin/cos and in-DSL He initialisation, is done): shuffling by a
-   Feistel bijection on Z_a × Z_b and a data-dependent gather outside
-   the differentiated step.
+5. RNG (see "Pseudo-random numbers"; steps 1–4 done, step 4 being
+   shuffling: a Feistel permutation, a data-dependent gather, and MNIST
+   training on shuffled batches from an in-memory training set). Next:
+   dropout masks from `bernoulli`, a reverse rule for gather.
 6. Performance: single-core work is done (see "Performance (M7, single
    core)": MNIST training 94 s to 2.9 s). Next, as listed there:
-   convolution tiling, reading data once, threads above a size
-   threshold, the small ops between matmuls.
+   convolution tiling, threads above a size threshold, the small ops
+   between matmuls (reading the training data once is done, with
+   shuffling).
 
 ### Pseudo-random numbers (RNG)
 
@@ -920,13 +930,130 @@ statistics.
   0.5 on [−3, 3] and two tails) against the normal CDF between the
   0.1% and 99.9% quantiles, the range, lag-1 and partner correlations
   below 5/√n.
-- **Next:** synthetic stochastic data (e.g. a dropout mask from
-  `bernoulli`).
-- **Step 4 (next): shuffling.** A Feistel bijection on Z_a × Z_b (60000 =
-  240 × 250) keyed by the hash gives a random permutation of the
-  training set as a pure function of (key, epoch); applying it needs a
-  data-dependent gather op (indices as data, not an affine map), used
-  outside the differentiated step.
+- **Step 4 (done, 2026-12-13): shuffling.**
+  (a) *Permutation* (`NN.Random.permutation`, `permutationRow`, pure
+  DSL code). σ_k is a Feistel network on Z_a × Z_b (p = i·b + j):
+  round t maps (L, R) ↦ (R, (L + (hash(k_t, R) mod m)) mod m), m the
+  modulus of L (a in even rounds, b in odd: the halves alternate
+  between Z_a and Z_b), k_t = foldIn t k (`roundKeys`, rank-0 inputs
+  of the map), then the pair is flattened (L·b + R after an even number
+  of rounds; `lastMod` in general). Each round is invertible for any
+  round function (L = (L′ − F R) mod m), and the i32 arithmetic is exact
+  (L + (F mod m) < 2m ≤ 2^32), so σ_k is a bijection for every key.
+  It cannot be proven in the abstract semantics (the integer operations
+  are the lawless `BitOps`), so it is tested exhaustively. The rounds
+  are a composition of B morphisms passing the state (L, R, keys) along,
+  so the body has linear size (the round function reads R twice).
+  8 rounds: two make every output depend on every input; the smoke
+  statistics below fail with 1 or 2 rounds (block chi-square 0 to 2485,
+  1000–2000 neighbours kept in one batch) and pass from 3; 8, as in
+  FF3-1 (format-preserving encryption over small domains), leaves a
+  margin and costs 8 hashes per index (a fraction of a millisecond per
+  epoch). Indices come from `iota` (over ι a ⊗ ι b for the table, so no
+  integer division is needed; `permutationRow a b r` computes row j of
+  the table, σ(j·b + i) for i < b, from j as a rank-0 tensor: batch j).
+  Prime a·b has no useful factorisation (a = 1 gives a rotation); cycle
+  walking would be needed and is not done. `foldInᵀ` is foldIn with the
+  counter as data.
+  (b) *Gather and scalarᵀ* (`Signature.Iota`). `gather s t n Y Z :
+  Tsr (ι (suc n) ⊗ Z) s × Tsr Y t ⇒ Tsr (Y ⊗ Z) s`, out (y, z) =
+  x (clampᵇ t n (idx y), z), idx of a word type t (i32, i64): the
+  first index map that is not affine. The semantics cannot turn an
+  abstract integer into a position, so that is a lawless field of
+  `BitOps`, `clampᵇ : ∀ s n → Car s → Fin (suc n)`; the oracle clamps,
+  min(unsigned x, n) (`Semantics.Float.clampFin`), as the emitted code
+  does (§1.8). Printed as a parallel `linalg.generic` over Y ⊗ Z that
+  reads idx through the projection to Y and, in its body,
+  `index_castui`, `minui`, `linalg.index` for the Z axes and
+  `tensor.extract` of x (captured, not an operand). It fuses with
+  elementwise producers and consumers (in MNIST training, the 1/255
+  scaling moves into it; it is not fused into the matmul). No reverse
+  rule (`Rᴵ` = nothing, `Zᴳ` false, `Tᴳ` the gather of the tangent; a
+  scatter-add would be the rule): it is used outside the differentiated
+  step, and no gradient program contains it (`make test-grad` has no
+  "no reverse"). `scalarᵀ s : S s ⇒ Tsr 𝟏 s` (word types,
+  `tensor.from_elements`) turns a loop index (after `cast index i32`)
+  into a rank-0 tensor; derivative 0 (rule and `AD.Full.Correct` case
+  `scalarAll`, `zgOK`).
+  (c) *Training* (`Testing.Train`, `Testing.TrainCNN`). The training
+  set is read once (CSV, `ι (nb·b) ⊗ …` rows) and kept in memory;
+  epoch e has key k_e = foldInᵀ(foldIn 2 (key shuffle), e) (the third
+  child of the shuffle seed, so the weight keys of the first two
+  children are unchanged; `Config.shuffle`, 0 for MNIST), and batch j
+  is gather(data, permutationRow nb b 8 (k_e, j)) for inputs and
+  targets (a = nb = 600, b = 100). The check scripts replay the
+  permutation (`test/rng_replay.py`: `feistel`, `permutation`) and
+  train in the same order; they now also require the parameters to
+  agree with the replay (MLP: within 0.25, measured 4.2e-2, another
+  batch order gives 0.67; CNN: within 0.2, measured 1.9e-2, another
+  order 0.55), so the replay checks the order. Results (M2 Pro, one
+  thread, executable alone, median of 5 / 3 runs): MLP 97.55% (NumPy
+  replay 97.53%; was 97.49%), 2.08 s (2.07–2.09; was 2.90 s,
+  2.89–2.93), peak 190 MB (was 9 MB); CNN 97.42% (replay 97.42%; was
+  97.63%, within the 97.41–97.95% spread of initialisation seeds),
+  8.13 s (8.12–8.15; was 8.90 s), peak 202 MB (was 21 MB). One epoch
+  measured first: MLP 0.81 s / 197 MB, CNN 2.0 s / 212 MB. The memory
+  is the f32 training set (60000 × 784 × 4 B = 188 MB).
+  Design: a binary tensor file with positioned reads would keep memory
+  low but needs a new data format and runtime reads; at 190 MB keeping
+  the set in memory is simpler and fastest.
+- **Tests for step 4 (`make test-rng`, `Testing.Perm`,
+  `test/perm_check.py`, `test/perm_stats.py`).** Against the oracle,
+  bit for bit (5689 values in 58 files): permutation tables for 3×5,
+  7×11, 1×13, 13×1, 2×2, 16×16 and 17×19 with 8 rounds, 7×11 with 3
+  (odd) and 3×5 with 0 (identity), for the keys 42, 0 and 2^32 − 1;
+  rows 0, 123, 239 of 240×250 and 0, 299, 599 of 600×100; the rows of
+  7×11 one per loop iteration (the loop index as data); foldInᵀ against
+  foldIn; gathers with out-of-range indices (i32 5, 7, 100, −1, −2^31;
+  i64 2^63 − 1, −1), Z = 𝟏, Y = 𝟏, Y of rank 2 (a 15×2 matrix permuted
+  by a 3×5 table) and inside a loop (row 5 clamps). `perm_check.py`:
+  every table is a bijection and equals the NumPy replay, the rows equal
+  the replay's, the gathers equal NumPy's `x[min(idx, n)]`. The whole
+  60000-element permutations (240×250 and 600×100 for the three keys,
+  and MNIST's epoch keys 0 and 1) are emitted only (`perm-big`): the
+  oracle needs minutes for them (more than 2 minutes measured: its
+  tensors are vectors with linear-time lookup, so printing one is
+  quadratic); they are bijections and equal the replay (480000
+  indices), which agrees with the oracle on everything above, and pass
+  smoke statistics: |corr(p, σ p)| < 5/√N, at most 8 fixed points,
+  cycle count within 5 sd of ln N + γ, a chi-square of the 20×20
+  block table of (p, σ p) within its 0.1%–99.9% quantiles, consecutive
+  indices kept in one batch of 100 about 1 in 600, and between keys
+  (42/0, epoch 0/1) correlation and block chi-square. The tests fail
+  when broken: clamping to 3 instead of 4 in the emitted code fails 24
+  values and both NumPy gather checks; a duplicated index fails the
+  bijection check.
+- Fragile (step 4): the gather's inner loop is scalar (the index is
+  loaded inside the loop over the row, and LLVM cannot prove the output
+  buffer, from MLIR's aligned `malloc` via `inttoptr`, does not alias
+  the index buffer); a C model of the MNIST gather (100 rows of 784,
+  3000 batches) runs in 0.15 s scalar against 0.10 s hoisted and
+  vectorised, so about 0.05 s of 2.1 s. `permutationRow` assumes j < a
+  (out of range it is not a bijection). The 60000-element tables are
+  checked against the NumPy replay, not the oracle.
+- **Next:** dropout masks from `bernoulli` (synthetic stochastic data
+  in the differentiated step; set aside 2026-12-13).
+- **Deferred (decided 2026-12-13), for when they are needed:**
+  - *Gather speed.* The inner loop is scalar (above): about 0.05 s of
+    MNIST training's 2.2 s, under run-to-run noise, and below the
+    ReLU-mask and dense-gradient loops in priority. Fix when a gather
+    is on a hot path (embedding lookups): tell LLVM the index and
+    output buffers do not alias, or lower with the index load hoisted
+    (an `scf.for` over Y with row copies, or a schedule rule).
+  - *A reverse rule for gather.* Shuffling does not need one (the
+    gather runs before the differentiated step); embeddings,
+    label-indexed losses and attention-style lookups would. The rule
+    is a scatter-add `x̄[idx[i]] += ȳ[i]`; its proof should follow the
+    existing gather/scatter adjointness, which holds for any index
+    function, the lawless `clampᵇ` included. The hard part is emission:
+    repeated indices rule out a parallel `linalg.generic`, so it needs a
+    sequential loop (or an N×M masked reduction). Design it with the
+    first model that needs it.
+  - *Prime N.* The a × b split covers any N with a sensible batch
+    count and size, and a dataset of awkward size can drop its last
+    partial batch. An exact permutation of a prime N needs cycle
+    walking (permute a larger range, repeat until in range), a
+    data-dependent loop the DSL cannot express yet.
 - Fragile: the oracle computes f32 in double, so a comparison of an f32
   with a non-dyadic f32 constant (Bernoulli's p = 3/10) agrees with the
   emitted code only because the uniforms are multiples of 2^-24 that
@@ -1197,11 +1324,12 @@ Next, in order:
 1. *Convolutions* (done 2026-12-12): CNN inference 0.45 s to 0.19 s
    (dense layer 158 ms to 7.5 ms, convolution 155 ms to 42 ms; see
    "Convolutions" above).
-2. *Read the data once* (~1 s of 2.9 s): the program reopens the
-   training set every epoch. Either keep it in memory (~190 MB peak
-   against 8 MB now: a trade-off) or convert it once to a binary tensor
-   file read with one copy per pass (changes the data files, not just
-   `rt.c`).
+2. *Read the data once* (done 2026-12-13, with shuffling; see
+   "Pseudo-random numbers", step 4): the training set is read once
+   into memory and batches are gathered by the epoch's permutation.
+   MLP training 2.90 s to 2.08 s, peak 9 MB to 190 MB; CNN 8.90 s to
+   8.13 s, 21 MB to 202 MB. A binary tensor file with positioned reads
+   would bring the memory back down, at the cost of a new data format.
 3. *Multithreading*, only above a size threshold (NumPy's threaded run
    is 10× slower at this size): `--convert-linalg-to-parallel-loops` +
    `--convert-scf-to-openmp` (or `scf.forall` from the schedule, tiling
@@ -1314,7 +1442,7 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 
 ## 5. Status
 
-**2026-12-12: M0, M1 (skeleton), M2, M3, M4 and M5 done; M6 done (reverse-mode AD, with window reads: an MNIST MLP trained from scratch to 97.54%, the CNN to 97.82%).** M4: effectful programs (`Syntax.Prog`) with loops, branches and scoped files, their reference semantics proven to preserve the Freyd structure, and MLIR via `scf` and `rt_*` calls; `make test-io` matches the reference handler's world exactly. M5: tensor CSV output and input, read at run time (`Testing.TensorIO`), and MLP and CNN inference with weights from disk and their own argmax, checked against the reference world (`Testing.MLP`, `Testing.CNN`) and on MNIST against NumPy (`make mnist`). M3 has: Lin R and index maps as categories; einsum (sized, generic in the sizes) and named ops proven equal to their einsum forms; affine index maps, convolution and pooling with entry theorems; the linalg passes `fuse`, `mfuse` and CSE, each proven; lawful scalars (agda-reals' abstract structures, via the `lib/agda-reals` submodule) with stable softmax and max pooling proven. `make test-linalg`: 1564 output elements of 252 `linalg.generic` ops agree with the oracle. `make bench`: the vectorised matmul reaches 70–85% of single-threaded OpenBLAS at n ≥ 512 (§4). `make profile`: the whole project checks in about 30s, every module in under 6s (`AD.Full.Correct` 4.6s). 2026-12-13: pseudo-random numbers, counter-based and pure, as DSL code over lawless integer bit operations (`NN.Random`; `make test-rng` checks them bit for bit; §4 "Pseudo-random numbers"); then `sqrt`/`sin`/`cos` with AD rules (proven, `sqrt` with domain 0 < x), Box–Muller normals, and in-program He initialisation for the MNIST MLP (97.49%) and CNN (97.63%). Pinned toolchain: Homebrew LLVM 23.1.7
+**2026-12-12: M0, M1 (skeleton), M2, M3, M4 and M5 done; M6 done (reverse-mode AD, with window reads: an MNIST MLP trained from scratch to 97.54%, the CNN to 97.82%).** M4: effectful programs (`Syntax.Prog`) with loops, branches and scoped files, their reference semantics proven to preserve the Freyd structure, and MLIR via `scf` and `rt_*` calls; `make test-io` matches the reference handler's world exactly. M5: tensor CSV output and input, read at run time (`Testing.TensorIO`), and MLP and CNN inference with weights from disk and their own argmax, checked against the reference world (`Testing.MLP`, `Testing.CNN`) and on MNIST against NumPy (`make mnist`). M3 has: Lin R and index maps as categories; einsum (sized, generic in the sizes) and named ops proven equal to their einsum forms; affine index maps, convolution and pooling with entry theorems; the linalg passes `fuse`, `mfuse` and CSE, each proven; lawful scalars (agda-reals' abstract structures, via the `lib/agda-reals` submodule) with stable softmax and max pooling proven. `make test-linalg`: 1564 output elements of 252 `linalg.generic` ops agree with the oracle. `make bench`: the vectorised matmul reaches 70–85% of single-threaded OpenBLAS at n ≥ 512 (§4). `make profile`: the whole project checks in about 30s, every module in under 6s (`AD.Full.Correct` 4.6s). 2026-12-13: pseudo-random numbers, counter-based and pure, as DSL code over lawless integer bit operations (`NN.Random`; `make test-rng` checks them bit for bit; §4 "Pseudo-random numbers"); then `sqrt`/`sin`/`cos` with AD rules (proven, `sqrt` with domain 0 < x), Box–Muller normals, and in-program He initialisation for the MNIST MLP (97.49%) and CNN (97.63%); then shuffling: Feistel permutations as DSL code, a data-dependent `gather` (clamping out of range, §1.8), and training on a shuffled in-memory training set (MLP 97.55% in 2.1 s, CNN 97.42% in 8.1 s; §4 "Pseudo-random numbers", step 4). Pinned toolchain: Homebrew LLVM 23.1.7
 (MLIR) and Agda 2.7.0.1 with GHC 9.4.8. `make hello poly raw` prints `hello`, `10`, `10`. Everything except
 `Driver.Main` is `--without-K --safe`. `make check` type-checks it all.
 
@@ -1394,7 +1522,7 @@ can't import it.
 | `NN.CNN` | (M5) conv 3×3 + channel bias, `relu`, 2×2 max-pool, dense as einsum `bhwc,hwck->bk`; sizes from pooled extents |
 | `Testing.CNN` | (M5) CNN inference with weights read at run time; `small` checked by `make test-io`, `mnist` by `make mnist` |
 | `Testing.Oracle` | (M5) Σ = (Body ⊕ Cmp) ⊕ (Linalg ⊕ Iota), its oracle semantics (results memoised: `memo`, `fromTable`) and generator equality `eqΣ` |
-| `Signature.Iota` | (M5) `iota s n`, the index tensor k ↦ k; reference, printer (`linalg.index`), `eqIota` |
+| `Signature.Iota` | (M5) `iota s n`, the index tensor k ↦ k; reference, printer (`linalg.index`), `eqIota`; `uitofpᵀ`; `scalarᵀ` (a word scalar as a rank-0 tensor) and the data-dependent `gather` (clamping, `BitOps.clampᵇ`; no reverse rule) |
 | `NN.Argmax` | (M5) row-wise argmax over `Linalg ⊕ Iota` (first maximum on ties) |
 | `Testing.Argmax` | (M5) argmax on rows with ties, negatives and equal entries, checked by `make test-io` |
 | `Signature.Full` | The full tensor signature `(Body ⊕ Cmp) ⊕ (Linalg ⊕ Iota)`, its printer and generator equality |
@@ -1408,8 +1536,9 @@ can't import it.
 | `Testing.Grad` | (M6) gradients vs central finite differences in the f64 oracle (16 losses, including sqrt/sin/cos, including convolutions, pools and the CNN), and the emitted gradient programs vs the oracle (`make test-grad`) |
 | `NN.Loss` | (M6) batch-mean softmax cross-entropy with a stable log-sum-exp |
 | `NN.Train` | (M6) `sgd` update on every float leaf; `step`: one SGD step from a loss via `AD.Full` |
-| `Testing.Train` | (M6) minibatch SGD training of a two-layer MLP as a `Prog` streaming batches from CSV; initial parameters read or, given `seed`, generated in the program (He, `NN.Random.he`); `small` (reference-checked), `mnist` (`make mnist-train`, He init, 97.49%) |
-| `Testing.TrainCNN` | (M6) the same for `NN.CNN` (window reads differentiated by `scatterᵃ`); `small` (reference-checked, `train-cnn`), `mnist` (`make mnist-train-cnn`, He init, 97.63%) |
+| `Testing.Train` | (M6) minibatch SGD training of a two-layer MLP as a `Prog`: training set read once into memory, batches gathered by a per-epoch Feistel permutation (`NN.Random.permutationRow`, `gather`); initial parameters read or, given `seed`, generated in the program (He, `NN.Random.he`); `small` (reference-checked), `mnist` (`make mnist-train`, He init, shuffle seed 0, 97.55%) |
+| `Testing.TrainCNN` | (M6) the same for `NN.CNN` (window reads differentiated by `scatterᵃ`); `small` (reference-checked, `train-cnn`), `mnist` (`make mnist-train-cnn`, He init, shuffle seed 0, 97.42%) |
+| `Testing.Perm` | Feistel permutations (`NN.Random.permutation`, `permutationRow`, `foldInᵀ`), `gather` and `scalarᵀ` against the oracle (`perm`), and the 60000-element permutations for the NumPy replay and statistics (`perm-big`); `make test-rng` |
 | `Examples.MatMul` | (M3) `refl` tests: matmul's affine maps and a concrete product over ℕ |
 | `Linear.Reindex R` | (M3) `Idx` (position maps), `f*` and `f_!` as functors `Pull : Idx^op → Lin` and `Push : Idx → Lin`, `f_! ≈ (f*)ᵀ`, and `f*` is a gather |
 

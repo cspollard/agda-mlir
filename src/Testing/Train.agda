@@ -7,11 +7,17 @@
 -- init_w2.csv, init_b2.csv) or, given a seed, generates them (He
 -- initialisation, NN.Random.he, from the keys split from the seed:
 -- w1 from the first, w2 from the second; zero biases) and writes them
--- to those files; then for each epoch opens the training
--- inputs (train_x.csv: pixel values, scaled by 1/255 in the program)
--- and one-hot targets (train_y.csv), and for each of nb batches reads
--- the next b rows of each and takes one SGD step on the batch's mean
--- softmax cross-entropy (NN.Loss), with the gradient from AD.Full.  It
+-- to those files; then reads the training inputs (train_x.csv: nb·b
+-- rows of pixel values, scaled by 1/255 in the program) and one-hot
+-- targets (train_y.csv) into memory once, and for each epoch e shuffles
+-- them: with the epoch's key k_e = foldIn e (foldIn 2 (key shuffle))
+-- (the third child of the shuffle seed; the epoch number becomes data
+-- by cast and scalarᵀ), batch j consists of the rows σ_{k_e} (j·b + i),
+-- i < b (NN.Random.permutationRow: a Feistel permutation of the nb·b
+-- rows on Z_nb × Z_b, 8 rounds), fetched by the data-dependent gather
+-- (Signature.Iota); for each of the nb batches it takes one SGD step on
+-- the batch's mean softmax cross-entropy (NN.Loss), with the gradient
+-- from AD.Full (the gather is outside the differentiated step).  It
 -- writes the trained parameters as w1.csv, b1.csv, w2.csv, b2.csv,
 -- which the inference program (Testing.MLP) reads.
 --
@@ -23,10 +29,10 @@
 module Testing.Train where
 
 open import Data.Bool.Base using () renaming (T to True)
-open import Data.Fin.Base using (zero; suc)
+open import Data.Fin.Base using (zero)
 open import Data.List.Base as List using (List; []; _∷_)
 open import Data.Maybe.Base using (Maybe; just; nothing; maybe′)
-open import Data.Nat.Base using (ℕ)
+open import Data.Nat.Base using (ℕ; suc; pred) renaming (_*_ to _·_)
 open import Data.Product.Base using (_,_) renaming (_×_ to _∧_)
 open import Data.String.Base using (String; _++_)
 open import Data.Sum.Base using (inj₁; inj₂)
@@ -45,6 +51,8 @@ open import NN.MLP using (mlp₂)
 open import NN.Loss using (crossEntropy)
 open import NN.Train using (step)
 open import Signature.Full using (Σ; eqΣ; printΣ)
+open import Signature.Cmp using (cast)
+open import Signature.Iota using (gather; scalarᵀ)
 open import Testing.Oracle using (⟦_⟧ᴳ)
 
 open import Syntax.Free Σ hiding (Δ)
@@ -63,6 +71,7 @@ record Config : Set where
     k d          : ℕ      -- learning rate k/d
     dir          : String
     seed         : Maybe ℕ  -- He initialisation from this key, or read init_*.csv
+    shuffle      : ℕ        -- the seed of the per-epoch shuffles
 
 module _ (cfg : Config) where
   open Config cfg
@@ -114,19 +123,40 @@ module _ (cfg : Config) where
     writeTo : ∀ {Γ} → String → ∀ {Q} → Γ ⇒ T Q → Prog 0 Γ 𝟙
     writeTo f {Q} t = withFile (path f) write (printTᴾ (file zero) Q s t) (ret !)
 
-    module _ (st : (X × Y) × P ⇒ P) where
-      -- One batch: the next rows of the inputs (handle 1) and targets (0).
-      batch : ∀ {Γ} → Prog 2 ((Γ × Index) × P) P
-      batch =
-        readTᴾ (suc zero) (ι b ⊗ ι n) s >>=ᴾ
-        readTᴾ zero (ι b ⊗ ι m) s >>=ᴾ
-        ret (st ∘ ⟨ ⟨ π₂ ∘ π₁ , π₂ ⟩ , π₂ ∘ π₁ ∘ π₁ ⟩)
+    -- The training set, in memory: nb·b rows.
+    N′ : ℕ
+    N′ = pred (nb · b)
 
-      epoch : ∀ {Γ} → Prog 0 ((Γ × Index) × P) P
+    XS YS : Obj
+    XS = T (ι (suc N′) ⊗ ι n)
+    YS = T (ι (suc N′) ⊗ ι m)
+
+    r : ∀ {A C} → A F′.⇒ C → A ⇒ C
+    r = RS.rename inj₂
+
+    -- An index (loop counter) as a rank-0 i32 tensor.
+    asT : ∀ {Γ} → Γ ⇒ Index → Γ ⇒ R.Key
+    asT f = gen (inj₂ (inj₂ (scalarᵀ i32))) ∘ gen (inj₁ (inj₂ (cast index i32))) ∘ f
+
+    -- Rows idx of a data set.
+    rowsOf : ∀ {Γ} k → Γ ⇒ T (ι (suc N′) ⊗ ι k) → Γ ⇒ Tsr (ι b) i32 → Γ ⇒ T (ι b ⊗ ι k)
+    rowsOf k xs idx = gen (inj₂ (inj₂ (gather s i32 N′ (ι b) (ι k)))) ∘ ⟨ xs , idx ⟩
+
+    module _ (st : (X × Y) × P ⇒ P) where
+      -- Batch j of the epoch: rows σ (j·b + i) of the data (context:
+      -- data, epoch, its key, batch j, parameters).
+      batch : ∀ {C} → Prog 0 (((((((C × XS) × YS) × Index) × P) × R.Key) × Index) × P) P
+      batch =
+        share (r (R.permutationRow nb b R.shuffleRounds) ∘ ⟨ π₂ ∘ π₁ ∘ π₁ , asT (π₂ ∘ π₁) ⟩) (
+        ret (st ∘ ⟨ ⟨ rowsOf n (π₂ ∘ π₁ ∘ π₁ ∘ π₁ ∘ π₁ ∘ π₁ ∘ π₁ ∘ π₁) π₂
+                    , rowsOf m (π₂ ∘ π₁ ∘ π₁ ∘ π₁ ∘ π₁ ∘ π₁ ∘ π₁) π₂ ⟩
+                  , π₂ ∘ π₁ ⟩))
+
+      -- Epoch e: its key, then nb batches.
+      epoch : ∀ {C} → Prog 0 ((((C × XS) × YS) × Index) × P) P
       epoch =
-        withFile (path "train_x.csv") read
-          (withFile (path "train_y.csv") read (for nb π₂ batch (ret π₂)) (ret π₂))
-          (ret π₂)
+        share (r R.foldInᵀ ∘ ⟨ r (R.foldIn 2 F′.∘ R.key shuffle) , asT (π₂ ∘ π₁) ⟩) (
+        for nb (π₂ ∘ π₁) batch (ret π₂))
 
       -- Initial parameters: read, or generated from a seed (and written).
       start : Maybe ℕ → Prog 0 Ctx (S i32) → Prog 0 𝟙 (S i32)
@@ -156,7 +186,10 @@ module _ (cfg : Config) where
 
       train : Prog 0 𝟙 (S i32)
       train =
-        start seed (for epochs params epoch (
+        start seed (
+        readFrom "train_x.csv" (ι (suc N′) ⊗ ι n) >>=ᴾ
+        readFrom "train_y.csv" (ι (suc N′) ⊗ ι m) >>=ᴾ
+        for epochs (params ∘ π₁ ∘ π₁) epoch (
         writeTo "w1.csv" (π₁ ∘ π₁ ∘ π₂) ⨾
         writeTo "b1.csv" (π₂ ∘ π₁ ∘ π₂) ⨾
         writeTo "w2.csv" (π₁ ∘ π₂ ∘ π₂) ⨾
@@ -185,8 +218,8 @@ expectedIn cfg files =
 
 small : Config
 small = record { s = f64 ; fl = tt ; b = 2 ; n = 6 ; h = 5 ; m = 3 ; nb = 3 ; epochs = 2
-               ; k = 1 ; d = 2 ; dir = "build/train" ; seed = nothing }
+               ; k = 1 ; d = 2 ; dir = "build/train" ; seed = nothing ; shuffle = 5 }
 
 mnist : Config
 mnist = record { s = f32 ; fl = tt ; b = 100 ; n = 784 ; h = 128 ; m = 10 ; nb = 600 ; epochs = 5
-               ; k = 1 ; d = 2 ; dir = "build/mnist/trained" ; seed = just 0 }
+               ; k = 1 ; d = 2 ; dir = "build/mnist/trained" ; seed = just 0 ; shuffle = 0 }

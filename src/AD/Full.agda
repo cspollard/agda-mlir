@@ -26,7 +26,10 @@
 --
 -- Other generators: comparisons have zero derivative; a cast between
 -- floats casts the cotangent back (other casts: zero); iota is constant,
--- and so is a conversion of integers to floats (uitofpᵀ).
+-- and so are a conversion of integers to floats (uitofpᵀ) and an
+-- integer scalar as a tensor (scalarᵀ).  The data-dependent gather has
+-- no rule (its adjoint would be a scatter-add through the data): it is
+-- used outside differentiated code.
 ------------------------------------------------------------------------
 
 module AD.Full where
@@ -47,7 +50,7 @@ open import Signature.Real using (Body; ge)
 open import Signature.Cmp using (Cmp; lt; cast; castable)
 open import Signature.Linalg
   using (Linalg; map; reduce; mapReduce; scatterᵃ; sumᶜ; maxᶜ; Maps; []; _∷_; Ins; Args; Tsr; validMapReduce)
-open import Signature.Iota using (Iota; iota; uitofpᵀ)
+open import Signature.Iota using (Iota; iota; uitofpᵀ; scalarᵀ; gather)
 open import Signature.Full using (Σ)
 
 import Syntax.Free Body as A
@@ -188,6 +191,8 @@ Rᶜ (cast s t) = if isFloat s ∧ isFloat t then castBack else just (embed (zer
 Rᴵ : ∀ {A B} → Iota A B → Maybe (A × B ⇒ A)
 Rᴵ (iota s n) = just !
 Rᴵ (uitofpᵀ s t Z) = just (L (map s [] (A.gen (inj₁ (const s 0)))) ∘ !)
+Rᴵ (scalarᵀ s) = just (embed (zeroᴮ s))
+Rᴵ (gather s t n Y Z) = nothing
 
 Rᴳ : ∀ {A B} → Σ A B → Maybe (A × B ⇒ A)
 Rᴳ (inj₁ (inj₁ σ)) = RB.Rᴳ σ >>= λ r → just (embed r)
@@ -214,6 +219,9 @@ Zᴳ (inj₁ (inj₁ σ))          = RB.Zᴳ σ
 Zᴳ (inj₁ (inj₂ (lt s)))     = true
 Zᴳ (inj₁ (inj₂ (cast s t))) = false
 Zᴳ (inj₂ (inj₁ σ))          = false
-Zᴳ (inj₂ (inj₂ σ))          = true
+Zᴳ (inj₂ (inj₂ (iota s n)))        = true
+Zᴳ (inj₂ (inj₂ (uitofpᵀ s t Z)))   = true
+Zᴳ (inj₂ (inj₂ (scalarᵀ s)))       = true
+Zᴳ (inj₂ (inj₂ (gather s t n Y Z))) = false
 
 open import AD.Reverse zeroᵗ plusᵗ Rᴳ Zᴳ public

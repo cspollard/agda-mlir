@@ -2,18 +2,24 @@
 # parameters (He initialisation from seed 0, replayed by
 # test/rng_replay.py and checked against the program's init_*.csv to
 # 1e-6: Box-Muller's log and cos are libm's in the program, NumPy's
-# here), batches in the same order, the same loss and learning rate;
+# here), batches in the same order (each epoch e shuffled by the Feistel
+# permutation of NN.Random with key foldIn e (foldIn 2 (key SHUFFLE)),
+# replayed exactly: batch j is rows perm[j*BATCH:(j+1)*BATCH]), the same
+# loss and learning rate;
 # compare its parameters with the program's, and report both test
 # accuracies.  SGD amplifies rounding differences a little over
-# 3000 steps, so the comparison is loose; accuracy is the exit check.
+# 3000 steps, so the comparison is loose: the parameters must agree to
+# 0.25 (measured 4.2e-2; replaying the batches in another order gives
+# 0.67), and the test accuracy must exceed 97%.
 #
-#   python3 test/mnist_train_check.py DIR EPOCHS BATCH LR TIMEFILE
+#   python3 test/mnist_train_check.py DIR EPOCHS BATCH LR SHUFFLE TIMEFILE
 import os, re, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from rng_replay import he, split
+from rng_replay import he, split, permutation, foldin
 
-d, epochs, batch, lr, timefile = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), np.float32(sys.argv[4]), sys.argv[5]
+d, epochs, batch, lr, shuffle, timefile = (sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), np.float32(sys.argv[4]),
+                                           int(sys.argv[5]), sys.argv[6])
 L = lambda f: np.loadtxt(f"{d}/{f}", delimiter=",", dtype=np.float32, ndmin=2)
 x = L("train_x.csv") / np.float32(255)
 y = L("train_y.csv")
@@ -25,9 +31,12 @@ print(f"init: He initialisation vs NumPy replay: max |diff| {init:.2e}")
 if init > 1e-6:
     sys.exit(1)
 nb = len(x) // batch
-for _ in range(epochs):
+ks = foldin(shuffle, 2)
+for e in range(epochs):
+    perm = permutation(foldin(ks, e), nb, batch)
     for i in range(nb):
-        xb, yb = x[i * batch:(i + 1) * batch], y[i * batch:(i + 1) * batch]
+        rows = perm[i * batch:(i + 1) * batch]
+        xb, yb = x[rows], y[rows]
         a = xb @ w1 + b1; h = np.maximum(a, 0)
         z = h @ w2 + b2
         p = np.exp(z - z.max(1, keepdims=True)); p /= p.sum(1, keepdims=True)
@@ -46,5 +55,5 @@ secs = float(re.search(r"([\d.]+) real", t).group(1))
 mb = int(re.search(r"(\d+)\s+maximum resident", t).group(1)) / 2**20
 print(f"train: {epochs} epochs in {secs:.1f}s, peak {mb:.0f} MB; parameters vs NumPy replay: "
       f"max |diff| {diff:.2e}; test accuracy {acc(prog):.2%} (NumPy replay {acc((w1, b1, w2, b2)):.2%})")
-if acc(prog) < 0.97:
+if acc(prog) < 0.97 or diff > 0.25:
     sys.exit(1)

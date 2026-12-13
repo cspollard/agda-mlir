@@ -17,7 +17,7 @@ eval "\"\$MLIR_OPT\" $E.mlir $LINALG_PIPELINE" | "$MLIR_TRANSLATE" --mlir-to-llv
 test/cc.sh $E.ll $E.exe
 rm -f $D/w1.csv $D/init_*.csv
 /usr/bin/time -l ./$E.exe 2> $E.time
-python3 -I test/mnist_train_check.py $D 5 100 0.5 $E.time
+python3 -I test/mnist_train_check.py $D 5 100 0.5 0 $E.time
 I=build/mnist_trained
 build/agda-mlir-gen mnist-trained > $I.mlir
 eval "\"\$MLIR_OPT\" $I.mlir $LINALG_PIPELINE" | "$MLIR_TRANSLATE" --mlir-to-llvmir -o $I.ll
