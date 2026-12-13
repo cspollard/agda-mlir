@@ -218,6 +218,12 @@ adds one should add an entry.
   constrained only away from ties (`LawfulReal`); their behaviour at
   ties, on ±0 and on NaN is IEEE's and unverified.
 - Proofs know nothing of ±∞, NaN, signed zeros, subnormals or overflow.
+- Integer bit operations (`xori`, `shrui`, `shli`, `remui`; RNG below)
+  are exact, with wrap-around, and `uitofp` rounds as IEEE does (the
+  oracle rounds to 24/53 bits, ties to even): no deviation. But a shift
+  by at least the width is poison and `remui` by 0 undefined in MLIR;
+  the oracle's values there (0, the dividend) are arbitrary, and the
+  semantics (lawless `BitOps`) says nothing about them.
 
 *Automatic differentiation.*
 - At ties, `max`'s derivative is a choice: every maximiser gets the
@@ -782,10 +788,81 @@ to MLIR's dead-code removal).
    `Algebra.Ordered.Lemmas`; bump the submodule as agda-reals moves.
 4. Smaller items, interleaved: surface syntax for convolution and pooling;
    the fusion follow-ups below.
-5. Performance: single-core work is done (see "Performance (M7, single
+5. RNG steps 3–4 (see "Pseudo-random numbers"): Box–Muller with
+   sqrt/sin/cos, in-DSL He initialisation, shuffling by a Feistel
+   bijection and a data-dependent gather.
+6. Performance: single-core work is done (see "Performance (M7, single
    core)": MNIST training 94 s to 2.9 s). Next, as listed there:
    convolution tiling, reading data once, threads above a size
    threshold, the small ops between matmuls.
+
+### Pseudo-random numbers (RNG)
+
+Design: **counter-based and pure.** A key is a rank-0 i32 tensor; the
+random bits of a tensor on any shape Z are `hash(key, flat z)` at every
+position, one `map` over an index space (`flat` from `iota`), so a random
+tensor is an ordinary morphism `Key ⇒ Tsr Z s`: no state, no effects,
+same key same tensor, and it fuses with its consumers like any map. RNG
+has **no laws** (no physical RNG is lawful): nothing statistical is
+proven; the tests check the emitted code bit for bit and run smoke
+statistics.
+
+- **Step 1 (done, 2026-12-13): integer bit operations.** Integer scalars
+  are abstract semirings in the semantics, where xor and shifts cannot be
+  defined, so they are extra Body generators (`Signature.Real`) at the
+  word types i32/i64: `xori`, `shrui`, `shli`, `remui` (s × s → s) and
+  `uitofp` (s → t, unsigned int to float). A model supplies them as
+  `BitOps` (a field `bits` of `RealOps`), with no laws; the oracle
+  (`Semantics.Float.oracleBits`) is exact wrap-around on ℤ/2^b, xor bit by
+  bit, `uitofp` rounded to nearest-even at 24/53 bits. Since linalg
+  bodies have one scalar type, the tensor conversion `uitofpᵀ s t Z`
+  (elementwise, a parallel generic with body `arith.uitofp`) is a
+  generator of `Signature.Iota`. All have derivative 0 (`Zᴳ`; AD.Body,
+  AD.Full, with `genOK`/`zgOK` cases in AD.Body.Correct and
+  AD.Full.Correct). `arith.bitcast` was not needed.
+- **Step 2 (done, 2026-12-13): samplers as DSL code (`NN.Random`).**
+  `hash(k, c) = L(k xor L(c + 0x9e3779b9))` with `L` Wellons' lowbias32
+  finaliser (two xorshift-multiply rounds; a bijection of 32-bit words
+  with near-ideal avalanche); for a fixed key c ↦ hash(k, c) is a
+  bijection, so a stream never repeats within 2^32 counters; the
+  constant avoids the fixed point `L 0 = 0`. Chosen over Philox-2x32,
+  which needs 64-bit multiply-high per round (ten rounds), for being a
+  handful of i32 ops that NumPy replays trivially; ample for
+  initialisation, dropout and synthetic data, not for cryptography.
+  `split k = (hash(k,0), hash(k,1))` (JAX discipline: do not sample
+  from a key after splitting it). `uniform32`: `(bits >> 8)·2^-24`;
+  `uniform64`: `((a >> 5)·2^26 + (b >> 6))·2^-53` from counters 2c and
+  2c+1 (NumPy's construction); `uniformInt n`: `bits remui n` (bias
+  ≤ n/2^32); `bernoulli`: `[u < p]` with p a rank-0 f32 input. All are
+  exact functions of the bits (no rounding anywhere).
+- **Tests (`make test-rng`, `Testing.RNG`, `test/rng.sh`).** (1) Bit
+  operations on i32/i64 edge values read at run time (0, ±1, extreme
+  signed values, shifts by 0 and width−1, remainders by 0xFFFF…,
+  wrapping products and sums, uitofp ties above 2^24 and 2^53), inside
+  generics and as scalars, plus the samplers on small shapes for keys
+  42, 0 and 2^32−1: 1720 values in 52 files equal the oracle's bit for
+  bit (`test/rng_compare.py`). (2) 10^5 samples of each sampler equal a
+  NumPy replay of the hash bit for bit (500002 values), and pass smoke
+  statistics (`test/rng_stats.py`): mean and variance within 5 standard
+  errors, chi-square over 16 bins (uniforms; top and low 4 bits) and
+  10 bins (integers) between the 0.1% and 99.9% quantiles, lag-1 and
+  cross-stream correlations below 5/√n, Bernoulli(0.3) mean.
+- **Next, step 3: normal samples.** Box–Muller needs `sqrt`, `sin`,
+  `cos` generators (agda-reals, now at 8ef11fb, provides `IsSqrt` and
+  `IsTrig` with derivatives, so they can come with laws and AD rules
+  like exp/log). Then in-DSL He initialisation replacing the NumPy
+  initialisation of the MLP and CNN, with the NumPy replay
+  reimplementing the hash (as `test/rng_stats.py` does), and synthetic
+  stochastic data (e.g. a dropout mask from `bernoulli`).
+- **Step 4: shuffling.** A Feistel bijection on Z_a × Z_b (60000 =
+  240 × 250) keyed by the hash gives a random permutation of the
+  training set as a pure function of (key, epoch); applying it needs a
+  data-dependent gather op (indices as data, not an affine map), used
+  outside the differentiated step.
+- Fragile: the oracle computes f32 in double, so a comparison of an f32
+  with a non-dyadic f32 constant (Bernoulli's p = 3/10) agrees with the
+  emitted code only because the uniforms are multiples of 2^-24 that
+  never fall between f32(p) and double(p); the tests check it.
 
 ### Performance (M7, single core)
 
@@ -1169,7 +1246,7 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 
 ## 5. Status
 
-**2026-12-12: M0, M1 (skeleton), M2, M3, M4 and M5 done; M6 done (reverse-mode AD, with window reads: an MNIST MLP trained from scratch to 97.54%, the CNN to 97.82%).** M4: effectful programs (`Syntax.Prog`) with loops, branches and scoped files, their reference semantics proven to preserve the Freyd structure, and MLIR via `scf` and `rt_*` calls; `make test-io` matches the reference handler's world exactly. M5: tensor CSV output and input, read at run time (`Testing.TensorIO`), and MLP and CNN inference with weights from disk and their own argmax, checked against the reference world (`Testing.MLP`, `Testing.CNN`) and on MNIST against NumPy (`make mnist`). M3 has: Lin R and index maps as categories; einsum (sized, generic in the sizes) and named ops proven equal to their einsum forms; affine index maps, convolution and pooling with entry theorems; the linalg passes `fuse`, `mfuse` and CSE, each proven; lawful scalars (agda-reals' abstract structures, via the `lib/agda-reals` submodule) with stable softmax and max pooling proven. `make test-linalg`: 1564 output elements of 252 `linalg.generic` ops agree with the oracle. `make bench`: the vectorised matmul reaches 70–85% of single-threaded OpenBLAS at n ≥ 512 (§4). `make profile`: the whole project checks in about 28s (1.4 GB), every module in under 6s (`AD.Full.Correct` 4.6s). Pinned toolchain: Homebrew LLVM 23.1.7
+**2026-12-12: M0, M1 (skeleton), M2, M3, M4 and M5 done; M6 done (reverse-mode AD, with window reads: an MNIST MLP trained from scratch to 97.54%, the CNN to 97.82%).** M4: effectful programs (`Syntax.Prog`) with loops, branches and scoped files, their reference semantics proven to preserve the Freyd structure, and MLIR via `scf` and `rt_*` calls; `make test-io` matches the reference handler's world exactly. M5: tensor CSV output and input, read at run time (`Testing.TensorIO`), and MLP and CNN inference with weights from disk and their own argmax, checked against the reference world (`Testing.MLP`, `Testing.CNN`) and on MNIST against NumPy (`make mnist`). M3 has: Lin R and index maps as categories; einsum (sized, generic in the sizes) and named ops proven equal to their einsum forms; affine index maps, convolution and pooling with entry theorems; the linalg passes `fuse`, `mfuse` and CSE, each proven; lawful scalars (agda-reals' abstract structures, via the `lib/agda-reals` submodule) with stable softmax and max pooling proven. `make test-linalg`: 1564 output elements of 252 `linalg.generic` ops agree with the oracle. `make bench`: the vectorised matmul reaches 70–85% of single-threaded OpenBLAS at n ≥ 512 (§4). `make profile`: the whole project checks in about 30s, every module in under 6s (`AD.Full.Correct` 4.6s). 2026-12-13: pseudo-random numbers, counter-based and pure, as DSL code over lawless integer bit operations (`NN.Random`; `make test-rng` checks them bit for bit; §4 "Pseudo-random numbers"). Pinned toolchain: Homebrew LLVM 23.1.7
 (MLIR) and Agda 2.7.0.1 with GHC 9.4.8. `make hello poly raw` prints `hello`, `10`, `10`. Everything except
 `Driver.Main` is `--without-K --safe`. `make check` type-checks it all.
 

@@ -25,7 +25,8 @@
 --   x̄ᵢ = scatterᵃ fᵢ (map (pre ++ all) (body's component i))
 --
 -- Other generators: comparisons have zero derivative; a cast between
--- floats casts the cotangent back (other casts: zero); iota is constant.
+-- floats casts the cotangent back (other casts: zero); iota is constant,
+-- and so is a conversion of integers to floats (uitofpᵀ).
 ------------------------------------------------------------------------
 
 module AD.Full where
@@ -46,7 +47,7 @@ open import Signature.Real using (Body; ge)
 open import Signature.Cmp using (Cmp; lt; cast; castable)
 open import Signature.Linalg
   using (Linalg; map; reduce; mapReduce; scatterᵃ; sumᶜ; maxᶜ; Maps; []; _∷_; Ins; Args; Tsr; validMapReduce)
-open import Signature.Iota using (Iota; iota)
+open import Signature.Iota using (Iota; iota; uitofpᵀ)
 open import Signature.Full using (Σ)
 
 import Syntax.Free Body as A
@@ -186,6 +187,7 @@ Rᶜ (cast s t) = if isFloat s ∧ isFloat t then castBack else just (embed (zer
 
 Rᴵ : ∀ {A B} → Iota A B → Maybe (A × B ⇒ A)
 Rᴵ (iota s n) = just !
+Rᴵ (uitofpᵀ s t Z) = just (L (map s [] (A.gen (inj₁ (const s 0)))) ∘ !)
 
 Rᴳ : ∀ {A B} → Σ A B → Maybe (A × B ⇒ A)
 Rᴳ (inj₁ (inj₁ σ)) = RB.Rᴳ σ >>= λ r → just (embed r)

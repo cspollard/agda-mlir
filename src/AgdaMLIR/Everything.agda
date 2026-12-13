@@ -95,3 +95,5 @@ import Signature.Cmp
 import Syntax.Prog
 import Semantics.Prog
 import Codegen.Prog
+import NN.Random
+import Testing.RNG

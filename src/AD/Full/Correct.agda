@@ -15,7 +15,7 @@
 --   Body generators    those of AD.Body.Correct
 --   lt                 0
 --   cast s t           cast v between floats, else 0
---   iota               0
+--   iota, uitofpᵀ      0
 --   map fs b           z ↦ T b (args z) (tangent args z)
 --   reduce sum g       the same reduction of the tangent
 --   mapReduce sum      the same reduction of the body's tangent
@@ -85,11 +85,11 @@ import Linear.Index.Affine as Af
 open import Linear.Index using (Prod; P; ⌜_⌝; _⇒ⁱ_)
 open import Linear.Index.Affine using (_⇒ᵃ_; ⟦_⟧ᵃ; fromⁱ; idᵃ; ⟦⟧-fromⁱ)
 open import Signature.Arith using (S; add; mul; const; isFloat)
-open import Signature.Real using (Body; sub; div; max; ge; exp; log)
+open import Signature.Real using (Body; sub; div; max; ge; exp; log; xori; shrui; shli; remui; uitofp)
 open import Signature.Cmp using (Cmp; lt; cast; castable)
 open import Signature.Linalg
   using (Linalg; map; reduce; mapReduce; scatterᵃ; sumᶜ; maxᶜ; Maps; []; _∷_; Ins; Args; Tsr; validMapReduce)
-open import Signature.Iota using (Iota; iota)
+open import Signature.Iota using (Iota; iota; uitofpᵀ)
 open import Signature.Full using (Σ)
 import Syntax.Free Body as A
 open import Syntax.Free Σ hiding (Δ; _≈_)
@@ -106,7 +106,7 @@ import Signature.Iota
 module BodyR = Signature.Real.Reference Raw ops
 module CmpR  = Signature.Cmp.Reference Raw cops
 module LinR  = Signature.Linalg.Reference Raw ops
-module IotaR = Signature.Iota.Reference Raw
+module IotaR = Signature.Iota.Reference Raw (RealOps.bits ops)
 open import Syntax.Free.Universal Σ RefCC ⟦_⟧ᵀ using (Gens; ⟦_⟧ₒ; module Interpret)
 import Linear.Einsum.Base
 
@@ -206,6 +206,7 @@ Tᴳ (inj₂ (inj₁ (mapReduce s maxᶜ fs g b {v}))) xs vs =
                              (LinR.⟦ mapReduce s maxᶜ fs g b {v} ⟧ᴳ xs (I.⟦ g ⟧ z)))
                     (BC.T b (gatherAll fs xs z) (gatherAll fs vs z)))
 Tᴳ (inj₂ (inj₂ (iota s n)))              _ _ _ = Sm.0# s
+Tᴳ (inj₂ (inj₂ (uitofpᵀ s t Z)))         _ _ _ = Sm.0# t
 
 Defᴳ : ∀ {A B} → Σ A B → ⟦ A ⟧ₒ → Set ℓ₂
 Defᴳ (inj₁ (inj₁ g))                       = BC.Defᴳ g
@@ -369,6 +370,11 @@ bodyDot (inj₂ (max s))     = d2 s , d1 s
 bodyDot (inj₂ (ge s))      = d2 s , d1 s
 bodyDot (inj₂ (exp s))     = d1 s , d1 s
 bodyDot (inj₂ (log s))     = d1 s , d1 s
+bodyDot (inj₂ (xori s))    = d2 s , d1 s
+bodyDot (inj₂ (shrui s))   = d2 s , d1 s
+bodyDot (inj₂ (shli s))    = d2 s , d1 s
+bodyDot (inj₂ (remui s))   = d2 s , d1 s
+bodyDot (inj₂ (uitofp s t)) = d1 s , d1 t
 
 bodyAll : ∀ {A B} (σ : Body A B) (m : Maybe (A × B A.⇒ A)) → BC.OK (A.gen σ) m →
           AllM (Qσ (inj₁ (inj₁ σ))) (m >>= λ r → just (embed r))
@@ -383,6 +389,10 @@ bodyAll {A} {B} σ (just r) ok = λ x b v d →
 
 iotaAll : ∀ s n → AllM (Qσ (inj₂ (inj₂ (iota s n)))) (AF.Rᴵ (iota s n))
 iotaAll s n = λ x b v _ → sym (dotTE-zeroʳ s (I.ι n) (s ≟ˢ s₀) b)
+
+uitofpAll : ∀ s t Z .{w} → AllM (Qσ (inj₂ (inj₂ (uitofpᵀ s t Z {w})))) (AF.Rᴵ (uitofpᵀ s t Z {w}))
+uitofpAll s t Z = λ x b v _ →
+  trans (dotTE-zeroˡ s Z (s ≟ˢ s₀) v) (sym (dotTE-zeroʳ t Z (t ≟ˢ s₀) b))
 
 ------------------------------------------------------------------------
 -- Linalg: the cotangents of the inputs (AD.Full.Cot)
@@ -807,6 +817,7 @@ genOK σ@(inj₁ (inj₂ (lt s)))           = fromAll σ (Rᴳ σ) (ltAll s)
 genOK σ@(inj₁ (inj₂ (cast s t {p})))   = fromAll σ (Rᴳ σ) (castAll s t (isFloat s ∧ isFloat t))
 genOK σ@(inj₂ (inj₁ σ′))               = fromAll σ (Rᴳ σ) (linAll σ′)
 genOK σ@(inj₂ (inj₂ (iota s n)))       = fromAll σ (Rᴳ σ) (iotaAll s n)
+genOK σ@(inj₂ (inj₂ (uitofpᵀ s t Z {w}))) = fromAll σ (Rᴳ σ) (uitofpAll s t Z {w})
 
 -- Generators flagged by Zᴳ have null derivatives.
 zgOK : ∀ {A B} (σ : Σ A B) → M.ZT (Zᴳ σ) σ
@@ -819,10 +830,16 @@ zgOK (inj₁ (inj₁ (inj₂ (max s))))     = tt
 zgOK (inj₁ (inj₁ (inj₂ (ge s))))      = λ _ _ b → dotS-zeroʳ s (s ≟ˢ s₀) b
 zgOK (inj₁ (inj₁ (inj₂ (exp s))))     = tt
 zgOK (inj₁ (inj₁ (inj₂ (log s))))     = tt
+zgOK (inj₁ (inj₁ (inj₂ (xori s))))    = λ _ _ b → dotS-zeroʳ s (s ≟ˢ s₀) b
+zgOK (inj₁ (inj₁ (inj₂ (shrui s))))   = λ _ _ b → dotS-zeroʳ s (s ≟ˢ s₀) b
+zgOK (inj₁ (inj₁ (inj₂ (shli s))))    = λ _ _ b → dotS-zeroʳ s (s ≟ˢ s₀) b
+zgOK (inj₁ (inj₁ (inj₂ (remui s))))   = λ _ _ b → dotS-zeroʳ s (s ≟ˢ s₀) b
+zgOK (inj₁ (inj₁ (inj₂ (uitofp s t)))) = λ _ _ b → dotS-zeroʳ t (t ≟ˢ s₀) b
 zgOK (inj₁ (inj₂ (lt s)))             = λ _ _ b → dotS-zeroʳ i1 (i1 ≟ˢ s₀) b
 zgOK (inj₁ (inj₂ (cast s t)))         = tt
 zgOK (inj₂ (inj₁ σ))                  = tt
 zgOK (inj₂ (inj₂ (iota s n)))         = λ _ _ b → dotTE-zeroʳ s _ (s ≟ˢ s₀) b
+zgOK (inj₂ (inj₂ (uitofpᵀ s t Z)))    = λ _ _ b → dotTE-zeroʳ t Z (t ≟ˢ s₀) b
 
 open M.Proof zeroOK plusOK genOK zgOK public using (correct; correct-just; correctᵒ)
 open M public using (T; Def; dot; OK)

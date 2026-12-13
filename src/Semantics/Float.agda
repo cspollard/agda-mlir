@@ -64,7 +64,7 @@ oracle f64   = Float-rawSemiring
 -- placeholders.
 
 open import Data.Bool.Base using (if_then_else_)
-open import Signature.Real using (RealOps)
+open import Signature.Real using (RealOps; BitOps)
 
 private
   Car : Scalar → Set
@@ -85,6 +85,78 @@ private
   negInf f64 = F.- (1.0 F.÷ 0.0)
   negInf s   = RawSemiring.0# (oracle s)
 
+------------------------------------------------------------------------
+-- Bit operations on ℤ/2^b (b = 32, 64), exactly as the machine: xor
+-- and shifts bit by bit, remainder and right shift unsigned, left shift
+-- wrapping.  A shift by ≥ b (poison in MLIR) gives 0, a remainder by 0
+-- (undefined) gives the dividend.  uitofp rounds to nearest, ties to
+-- even, to the target's 24 or 53 significant bits, so it is exact (the
+-- f32 result is an f32 value, although the oracle computes f32 in
+-- double precision).
+
+open import Data.Nat.Base using (zero; suc; _<ᵇ_; _≡ᵇ_)
+open import Data.Bool.Base using (_∨_; _∧_)
+open import Linear.NatDiv using (_/′_)
+
+-- The low b bits of x xor y.
+xorℕ : ℕ → ℕ → ℕ → ℕ
+xorℕ zero    x y = 0
+xorℕ (suc b) x y =
+  (if (x %′ 2) ℕ.≡ᵇ (y %′ 2) then 0 else 1) ℕ.+ 2 ℕ.* xorℕ b (x /′ 2) (y /′ 2)
+
+shrℕ shlℕ : ℕ → ℕ → ℕ → ℕ
+shrℕ b x k = if k <ᵇ b then x /′ (2 ^ k) else 0
+shlℕ b x k = if k <ᵇ b then (x ℕ.* 2 ^ k) %′ (2 ^ b) else 0
+
+-- n rounded to p significant bits (ties to even).
+roundSig : ℕ → ℕ → ℕ
+roundSig p n = go (excess 64 n)
+  where
+    -- the number of low bits beyond p (fuel: 64-bit inputs)
+    excess : ℕ → ℕ → ℕ
+    excess zero    m = 0
+    excess (suc f) m = if m <ᵇ 2 ^ p then 0 else suc (excess f (m /′ 2))
+    -- q · 2^e′ rounded up when the dropped part r exceeds half (h),
+    -- or equals it and q is odd.
+    pick : ℕ → ℕ → ℕ → ℕ → ℕ
+    pick q r h u = (if (h <ᵇ r) ∨ ((r ≡ᵇ h) ∧ (q %′ 2 ≡ᵇ 1)) then suc q else q) ℕ.* u
+    go : ℕ → ℕ
+    go zero    = n
+    go (suc e) = pick (n /′ (2 ^ suc e)) (n %′ (2 ^ suc e)) (2 ^ e) (2 ^ suc e)
+
+private
+  bin : (ℕ → ℕ → ℕ → ℕ) → ∀ s → Car s → Car s → Car s
+  bin f i32   = f 32
+  bin f i64   = f 64
+  bin f index = f 64
+  bin f _     = λ x _ → x
+
+  -- The unsigned value of an integer element.
+  unsigned : ∀ s → Car s → ℕ
+  unsigned i1    b = if b then 1 else 0
+  unsigned i32   r = r
+  unsigned i64   r = r
+  unsigned index r = r
+  unsigned f32   _ = 0
+  unsigned f64   _ = 0
+
+  toFloat : ∀ t → ℕ → Car t
+  toFloat f32   n = F.fromℕ (roundSig 24 n)
+  toFloat f64   n = F.fromℕ (roundSig 53 n)
+  toFloat i1    n = n %′ 2 ℕ.≡ᵇ 1
+  toFloat i32   n = n %′ (2 ^ 32)
+  toFloat i64   n = n %′ (2 ^ 64)
+  toFloat index n = n %′ (2 ^ 64)
+
+oracleBits : BitOps oracle
+oracleBits = record
+  { xorᵇ    = bin xorℕ
+  ; shrᵇ    = bin shrℕ
+  ; shlᵇ    = bin shlℕ
+  ; remᵇ    = bin (λ _ x y → x %′ y)
+  ; uitofpᵇ = λ s t x → toFloat t (unsigned s x)
+  }
+
 oracleOps : RealOps oracle
 oracleOps = record
   { _−_ = lift₂ F._-_
@@ -94,6 +166,7 @@ oracleOps = record
   ; e^  = lift₁ F.e^_
   ; ln  = lift₁ F.log
   ; -∞  = negInf
+  ; bits = oracleBits
   }
 
 ------------------------------------------------------------------------

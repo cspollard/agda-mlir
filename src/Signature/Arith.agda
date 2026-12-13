@@ -67,6 +67,12 @@ isFloat f32 = true
 isFloat f64 = true
 isFloat _   = false
 
+-- The machine-word integer types (bit operations: Signature.Real).
+isWord : Scalar → Bool
+isWord i32 = true
+isWord i64 = true
+isWord _   = false
+
 -- MLIR spelling of the literal n at scalar type s.
 literal : Scalar → ℕ → String
 literal i1 n = show (n % 2)

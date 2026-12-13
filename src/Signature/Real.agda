@@ -12,12 +12,23 @@
 -- never of the definitions.
 --
 -- Body = Arith ⊕ Real is the signature of scalar bodies of generics.
+--
+-- Integer bit operations (for pseudo-random numbers, NN.Random), at
+-- the word types i32 and i64 only:
+--
+--   xori shrui shli remui s : s × s → s   (arith.xori, shrui, shli, remui)
+--   uitofp s t              : s → t       (arith.uitofp, unsigned int → float)
+--
+-- Integer scalars are abstract semirings in the semantics, where xor
+-- and shifts cannot be defined: a model supplies them as `BitOps`, a
+-- field of RealOps, with no laws at all (the oracle: wrap-around on
+-- 32/64 bits, Semantics.Float).  They have derivative 0 (AD.Body).
 ------------------------------------------------------------------------
 
 module Signature.Real where
 
 open import Algebra.Bundles.Raw using (RawSemiring)
-open import Data.Bool.Base using () renaming (T to True)
+open import Data.Bool.Base using (_∧_) renaming (T to True)
 open import Data.List.Base using (List; []; _∷_)
 open import Data.Product.Base using (_,_)
 open import Data.String.Base using (String; _++_)
@@ -25,11 +36,13 @@ open import Data.Sum.Base using (inj₁; inj₂)
 
 open import Syntax.Ty
 open import Syntax.Sig using (Sig; _⊕_)
-open import Signature.Arith as Arith using (Arith; S; isFloat; printArith)
+open import Signature.Arith as Arith using (Arith; S; isFloat; isWord; printArith)
 
 data Real : Sig where
   sub div max ge : (s : Scalar) → .{True (isFloat s)} → Real (S s × S s) (S s)
   exp log     : (s : Scalar) → .{True (isFloat s)} → Real (S s) (S s)
+  xori shrui shli remui : (s : Scalar) → .{True (isWord s)} → Real (S s × S s) (S s)
+  uitofp      : (s t : Scalar) → .{True (isWord s ∧ isFloat t)} → Real (S s) (S t)
 
 -- Scalar bodies.
 Body : Sig
@@ -37,6 +50,17 @@ Body = Arith ⊕ Real
 
 ------------------------------------------------------------------------
 -- Models
+
+-- Bit operations on the word types, lawless.  Shifts by at least the
+-- width and remainder by 0 are poison/undefined in MLIR: a model may
+-- give them any value.
+record BitOps {c ℓ} (R : Scalar → RawSemiring c ℓ) : Set c where
+  private
+    Car : Scalar → Set c
+    Car s = RawSemiring.Carrier (R s)
+  field
+    xorᵇ shrᵇ shlᵇ remᵇ : ∀ s → Car s → Car s → Car s
+    uitofpᵇ             : ∀ s t → Car s → Car t
 
 record RealOps {c ℓ} (R : Scalar → RawSemiring c ℓ) : Set c where
   private
@@ -48,6 +72,7 @@ record RealOps {c ℓ} (R : Scalar → RawSemiring c ℓ) : Set c where
     e^          : ∀ s → Car s → Car s
     ln          : ∀ s → Car s → Car s   -- natural log (unconstrained at ≤ 0)
     -∞          : ∀ s → Car s          -- the unit of max
+    bits        : BitOps R             -- integer bit operations
 
 module Reference {c ℓ} (R : Scalar → RawSemiring c ℓ) (ops : RealOps R) where
   open import Semantics.Reference R using (RefCC; ⟦_⟧ᵀ)
@@ -64,6 +89,11 @@ module Reference {c ℓ} (R : Scalar → RawSemiring c ℓ) (ops : RealOps R) wh
   ⟦ inj₂ (ge s)   ⟧ᴳ (x , y) = _≥ᶜ_ s x y
   ⟦ inj₂ (exp s)  ⟧ᴳ x       = e^ s x
   ⟦ inj₂ (log s)  ⟧ᴳ x       = ln s x
+  ⟦ inj₂ (xori s)  ⟧ᴳ (x , y) = BitOps.xorᵇ bits s x y
+  ⟦ inj₂ (shrui s) ⟧ᴳ (x , y) = BitOps.shrᵇ bits s x y
+  ⟦ inj₂ (shli s)  ⟧ᴳ (x , y) = BitOps.shlᵇ bits s x y
+  ⟦ inj₂ (remui s) ⟧ᴳ (x , y) = BitOps.remᵇ bits s x y
+  ⟦ inj₂ (uitofp s t) ⟧ᴳ x    = BitOps.uitofpᵇ bits s t x
 
   open Interpret ⟦_⟧ᴳ public
 
@@ -86,6 +116,12 @@ printReal (ge s)  (‵ x , ‵ y) (‵ r) =
   ∷ (r ++ " = arith.uitofp " ++ r ++ "_c : i1 to " ++ showScalar s) ∷ []
 printReal (exp s) (‵ x)       (‵ r) = (r ++ " = math.exp " ++ x ++ " : " ++ showScalar s) ∷ []
 printReal (log s) (‵ x)       (‵ r) = (r ++ " = math.log " ++ x ++ " : " ++ showScalar s) ∷ []
+printReal (xori s)  (‵ x , ‵ y) (‵ r) = bin "xori" s r x y ∷ []
+printReal (shrui s) (‵ x , ‵ y) (‵ r) = bin "shrui" s r x y ∷ []
+printReal (shli s)  (‵ x , ‵ y) (‵ r) = bin "shli" s r x y ∷ []
+printReal (remui s) (‵ x , ‵ y) (‵ r) = bin "remui" s r x y ∷ []
+printReal (uitofp s t) (‵ x)    (‵ r) =
+  (r ++ " = arith.uitofp " ++ x ++ " : " ++ showScalar s ++ " to " ++ showScalar t) ∷ []
 
 printBody : PrintGen Body
 printBody = printArith ⊕ᴱ printReal

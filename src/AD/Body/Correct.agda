@@ -14,6 +14,7 @@
 --   sub  v − w            div  v/y − (x/y)·(w/y)
 --   max  g·v + (w − g·w), g = [x ≥ y]  (a choice at ties)
 --   ge   0                exp  eˣ·v              log    v/x
+--   xori shrui shli remui uitofp  0  (integer bit operations, lawless)
 -- Domains (Def): div needs y # 0, log needs 0 < x; nothing else.
 -- These hypotheses are where the laws of ÷ are used: a ÷ y is replaced
 -- by a · (1 ÷ y) only given y # 0 (÷≈), and for log 0 < x gives x # 0.
@@ -44,7 +45,7 @@ import Relation.Binary.Reasoning.Setoid as SetoidReasoning
 open import Syntax.Ty
 open import Syntax.DecEq using (_≟ˢ_)
 open import Signature.Arith using (add; mul; const)
-open import Signature.Real using (Body; sub; div; max; ge; exp; log)
+open import Signature.Real using (Body; sub; div; max; ge; exp; log; xori; shrui; shli; remui; uitofp)
 open import AD.Body using (zeroᵗ; plusᵗ; Rᴳ; Zᴳ; Rᵒ)
 
 private
@@ -88,6 +89,11 @@ Tᴳ (inj₂ (max s))     (x , y) (v , w) =
 Tᴳ (inj₂ (ge s))      _       _       = S.0# s
 Tᴳ (inj₂ (exp s))     x       v       = S._*_ s (O.e^ s x) v
 Tᴳ (inj₂ (log s))     x       v       = O._÷_ s v x
+Tᴳ (inj₂ (xori s))    _       _       = S.0# s
+Tᴳ (inj₂ (shrui s))   _       _       = S.0# s
+Tᴳ (inj₂ (shli s))    _       _       = S.0# s
+Tᴳ (inj₂ (remui s))   _       _       = S.0# s
+Tᴳ (inj₂ (uitofp s t)) _      _       = S.0# t
 
 Defᴳ : ∀ {A B} → Body A B → ⟦ A ⟧ₒ → Set ℓ₂
 Defᴳ (inj₂ (div s)) (x , y) = DefS s (s ≟ˢ s₀) (λ y → y # S.0# s₀) y
@@ -162,6 +168,20 @@ plusOK (scalar s)   = go s (s ≟ˢ s₀)
         go s (no _)     a a′ v = sym 0+0
 plusOK (tensor _ _) = tt
 
+-- Null derivatives: zero cotangents pair to 0 with every tangent.
+dotS-zeroˡ : ∀ s e (v : Car s) → dotS s e (S.0# s) v ≈ 0#
+dotS-zeroˡ s (yes refl) v = zeroˡ v
+dotS-zeroˡ s (no _)     v = ≈refl
+
+dotS-zeroʳ : ∀ s e (b : Car s) → dotS s e b (S.0# s) ≈ 0#
+dotS-zeroʳ s (yes refl) b = zeroʳ b
+dotS-zeroʳ s (no _)     b = ≈refl
+
+zero₂ : ∀ s e (b v w : Car s) →
+        dotS s e (S.0# s) v + dotS s e (S.0# s) w ≈ dotS s e b (S.0# s)
+zero₂ s e b v w =
+  trans (+-cong (dotS-zeroˡ s e v) (dotS-zeroˡ s e w)) (trans 0+0 (sym (dotS-zeroʳ s e b)))
+
 genOK : ∀ {A B} (σ : Body A B) → M.OK (gen σ) (Rᴳ σ)
 genOK (inj₁ (add s)) = λ { (x , y) b (v , w) _ → go s (s ≟ˢ s₀) b v w }
   where go : ∀ s e (b v w : Car s) → dotS s e b v + dotS s e b w ≈ dotS s e b (S._+_ s v w)
@@ -234,11 +254,13 @@ genOK (inj₂ (max s)) = λ { (x , y) b (v , w) _ → go s (s ≟ˢ s₀) x y b 
             ∎
           where g = O._≥ᶜ_ s₀ x y
         go s (no _)     x y b v w = 0+0
-genOK (inj₂ (ge s)) = λ { (x , y) b (v , w) _ → go s (s ≟ˢ s₀) b v w }
-  where go : ∀ s e (b v w : Car s) →
-             dotS s e (S.0# s) v + dotS s e (S.0# s) w ≈ dotS s e b (S.0# s)
-        go s (yes refl) b v w = trans (+-cong (zeroˡ v) (zeroˡ w)) (trans 0+0 (sym (zeroʳ b)))
-        go s (no _)     b v w = 0+0
+genOK (inj₂ (ge s)) = λ { (x , y) b (v , w) _ → zero₂ s (s ≟ˢ s₀) b v w }
+genOK (inj₂ (xori s))  = λ { (x , y) b (v , w) _ → zero₂ s (s ≟ˢ s₀) b v w }
+genOK (inj₂ (shrui s)) = λ { (x , y) b (v , w) _ → zero₂ s (s ≟ˢ s₀) b v w }
+genOK (inj₂ (shli s))  = λ { (x , y) b (v , w) _ → zero₂ s (s ≟ˢ s₀) b v w }
+genOK (inj₂ (remui s)) = λ { (x , y) b (v , w) _ → zero₂ s (s ≟ˢ s₀) b v w }
+genOK (inj₂ (uitofp s t)) = λ x b v _ →
+  trans (dotS-zeroˡ s (s ≟ˢ s₀) v) (sym (dotS-zeroʳ t (t ≟ˢ s₀) b))
 genOK (inj₂ (exp s)) = λ x b v _ → go s (s ≟ˢ s₀) x b v
   where go : ∀ s e (x b v : Car s) →
              dotS s e (S._*_ s b (O.e^ s x)) v ≈ dotS s e b (S._*_ s (O.e^ s x) v)
@@ -256,11 +278,7 @@ genOK (inj₂ (log s)) = λ x b v d → go s (s ≟ˢ s₀) x b v d
                 x#0 = pos⇒#0 0<x
         go s (no _)     x b v _ = ≈refl
 
--- Constants and [x ≥ y] have null derivatives (Zᴳ).
-dotS-zeroʳ : ∀ s e (b : Car s) → dotS s e b (S.0# s) ≈ 0#
-dotS-zeroʳ s (yes refl) b = zeroʳ b
-dotS-zeroʳ s (no _)     b = ≈refl
-
+-- Constants, [x ≥ y] and the bit operations have null derivatives (Zᴳ).
 zgOK : ∀ {A B} (σ : Body A B) → M.ZT (Zᴳ σ) σ
 zgOK (inj₁ (add s))     = tt
 zgOK (inj₁ (mul s))     = tt
@@ -271,6 +289,11 @@ zgOK (inj₂ (max s))     = tt
 zgOK (inj₂ (ge s))      = λ _ _ b → dotS-zeroʳ s (s ≟ˢ s₀) b
 zgOK (inj₂ (exp s))     = tt
 zgOK (inj₂ (log s))     = tt
+zgOK (inj₂ (xori s))    = λ _ _ b → dotS-zeroʳ s (s ≟ˢ s₀) b
+zgOK (inj₂ (shrui s))   = λ _ _ b → dotS-zeroʳ s (s ≟ˢ s₀) b
+zgOK (inj₂ (shli s))    = λ _ _ b → dotS-zeroʳ s (s ≟ˢ s₀) b
+zgOK (inj₂ (remui s))   = λ _ _ b → dotS-zeroʳ s (s ≟ˢ s₀) b
+zgOK (inj₂ (uitofp s t)) = λ _ _ b → dotS-zeroʳ t (t ≟ˢ s₀) b
 
 ------------------------------------------------------------------------
 -- The theorem: for R, and for Rᵒ (symbolic zeros; used by grad)
