@@ -48,7 +48,7 @@ LINALG_PIPELINE := $(FUSE_PIPELINE) $(SCHEDULE_PIPELINE) \
   --convert-index-to-llvm --convert-func-to-llvm --convert-cf-to-llvm --convert-ub-to-llvm \
   --reconcile-unrealized-casts
 
-.PHONY: check profile gen hello poly raw test-random test-linalg test-io test-grad mnist mnist-train mnist-train-cnn bench clean
+.PHONY: check profile gen hello poly raw test-random test-linalg test-io test-grad test-rng mnist mnist-train mnist-train-cnn bench clean
 .PRECIOUS: $(BUILD)/%.mlir $(BUILD)/%.ll
 
 check: $(LIBS)
@@ -104,6 +104,13 @@ test-grad: $(GEN)
 test-io: $(GEN)
 	MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) \
 	LINALG_PIPELINE="$(LINALG_PIPELINE)" test/io.sh
+
+# Pseudo-random numbers (NN.Random) and integer bit operations: the
+# emitted code agrees with the oracle bit for bit, and 10^5 samples per
+# sampler agree with a NumPy replay and pass statistical smoke tests.
+test-rng: $(GEN)
+	MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) \
+	LINALG_PIPELINE="$(LINALG_PIPELINE)" test/rng.sh
 
 # M5: MNIST inference.  Downloads MNIST into build/mnist/raw if absent,
 # trains an MLP and a CNN in NumPy, runs the generated programs on the

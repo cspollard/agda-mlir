@@ -94,9 +94,10 @@ import Testing.Argmax as AM
 import Testing.Grad as Grad
 import Testing.Train as Train
 import Testing.TrainCNN as TrainCNN
+import Testing.RNG as RNG
 
 usage : String
-usage = "// usage: agda-mlir-gen (hello | poly | raw | random N SEED | expected N SEED | linalg | linalg-expected | io | io-expected | tio | tio-expected | mlp | mlp-expected | mnist | cnn | cnn-expected | cnn-mnist | am | am-expected | grad-check | grad | grad-expected | train | train-expected | mnist-train | mnist-trained | train-cnn | train-cnn-expected | mnist-train-cnn | cnn-mnist-trained | bench-matmul N REPS)\n"
+usage = "// usage: agda-mlir-gen (hello | poly | raw | random N SEED | expected N SEED | linalg | linalg-expected | io | io-expected | tio | tio-expected | mlp | mlp-expected | mnist | cnn | cnn-expected | cnn-mnist | am | am-expected | grad-check | grad | grad-expected | train | train-expected | mnist-train | mnist-trained | train-cnn | train-cnn-expected | mnist-train-cnn | cnn-mnist-trained | rng | rng-expected | rng-stats | bench-matmul N REPS)\n"
 
 withNums : (ℕ → ℕ → String) → Maybe ℕ → Maybe ℕ → String
 withNums k (just n) (just s) = k n s
@@ -125,6 +126,9 @@ select ("train-cnn" ∷ _) = TrainCNN.mlir TrainCNN.small
 select ("mnist-train-cnn" ∷ _) = TrainCNN.mlir TrainCNN.mnist
 select ("cnn-mnist-trained" ∷ _) = CNN.mlir CNN.mnistTrained
 select ("grad-expected" ∷ _) = Grad.expected
+select ("rng" ∷ _) = RNG.mlir
+select ("rng-expected" ∷ _) = RNG.expected
+select ("rng-stats" ∷ _) = RNG.statsMlir
 select ("cnn-mnist" ∷ _) = CNN.mlir CNN.mnist
 select ("bench-matmul" ∷ n ∷ r ∷ _) = withNums Bench.matmul (readMaybe 10 n) (readMaybe 10 r)
 select ("random"   ∷ n ∷ s ∷ _) = withNums Random.mlir     (readMaybe 10 n) (readMaybe 10 s)

@@ -29,7 +29,7 @@ import Signature.Real
 open import Signature.Cmp as Cmp using (Cmp)
 open import Signature.Linalg using (Linalg; map; reduce; mapReduce; scatterᵃ)
 import Signature.Linalg
-open import Signature.Iota using (Iota; iota)
+open import Signature.Iota using (Iota; iota; uitofpᵀ)
 import Signature.Iota
 open import Linear.Index using (ι)
 
@@ -43,7 +43,7 @@ open import Syntax.Free.Universal Σ RefCC ⟦_⟧ᵀ using (Gens)
 module BodyR = Signature.Real.Reference oracle oracleOps
 module CmpR  = Cmp.Reference oracle oracleCmp
 module LinR  = Signature.Linalg.Reference oracle oracleOps
-module IotaR = Signature.Iota.Reference oracle
+module IotaR = Signature.Iota.Reference oracle (Signature.Real.RealOps.bits oracleOps)
 
 -- The same tensor, its entries computed at most once.
 -- (The table is an argument of a named function, partially applied:
@@ -63,3 +63,4 @@ memo {S} {s} t = fromTable {S} {s} (tabulate (λ i → t (fromFin ⌜ S ⌝ i)))
 ⟦ inj₂ (inj₁ g@(mapReduce s _ {T = T} _ _ _)) ⟧ᴳ x = memo {T} {s} (LinR.⟦ g ⟧ᴳ x)
 ⟦ inj₂ (inj₁ g@(scatterᵃ s {T = T} _))        ⟧ᴳ x = memo {T} {s} (LinR.⟦ g ⟧ᴳ x)
 ⟦ inj₂ (inj₂ g@(iota s n))                     ⟧ᴳ x = memo {ι n} {s} (IotaR.⟦ g ⟧ᴳ x)
+⟦ inj₂ (inj₂ g@(uitofpᵀ s t Z))                ⟧ᴳ x = memo {Z} {t} (IotaR.⟦ g ⟧ᴳ x)
