@@ -144,6 +144,29 @@ record LawfulDeriv {c ℓ ℓ₂} {Rs : Scalar → Semiring c ℓ}
     isTrig        : IsTrig isOrderedHeytingField isLattice (O.sine s) (O.cosine s)
     √-cong        : ∀ {x y} → x ≈ y → O.√ s x ≈ O.√ s y
 
+-- What the derivative theorems for max reductions (AD.Full.Deriv) ask
+-- of ⊔ and [x ≥ y] at ties, where LawfulReal leaves them free:
+--
+--   * ⊔-lub: x ⊔ y is below every strict upper bound of x and y (a
+--     reduction's entries that are all below its maximiser stay below
+--     it, ties among them included);
+--   * ≥ᶜ-≈: [x ≥ y] is 1 at a tie (the maximiser compared with the
+--     maximum it produced).
+--
+-- IEEE maximumf (which returns one of its arguments, away from NaN)
+-- and cmpf uge satisfy both; so do the reals, classically.  Unlike
+-- LawfulMax below, these are consistent with LawfulReal at the same
+-- type (−∞ need not be least).
+record LawfulTies {c ℓ ℓ₂} {Rs : Scalar → Semiring c ℓ}
+                  {ops : RealOps (λ s → Semiring.rawSemiring (Rs s))} {s : Scalar}
+                  (law : LawfulReal Rs ops s ℓ₂) : Set (c ⊔ ℓ ⊔ ℓ₂) where
+  open Semiring (Rs s)
+  open LawfulReal law
+  private module O = RealOps ops
+  field
+    ⊔-lub : ∀ {x y z} → x < z → y < z → O._⊔_ s x y < z
+    ≥ᶜ-≈  : ∀ {x y} → x ≈ y → O._≥ᶜ_ s x y ≈ 1#
+
 -- Max-reductions: ⊔ with the unit −∞ is a bounded join-semilattice.
 -- (Separate from LawfulReal: an ordered field has no least element, so
 -- a model has −∞ on a carrier where the field laws hold away from it,

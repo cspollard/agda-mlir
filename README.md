@@ -9,7 +9,12 @@ through MLIR.
 - **Interpretations are functors** given by the universal property:
   the reference semantics, MLIR code generation, and reverse-mode
   automatic differentiation. Each is proven to have the property it
-  needs (functoriality, codegen correctness, AD correctness).
+  needs (functoriality, codegen correctness, AD correctness). It is
+  also proven that AD's tangents are the true derivatives (agda-reals'
+  `IsDerivative`), for scalar bodies and tensor programs alike, so the
+  computed gradient is the true gradient, on the domain and away from
+  ties of max. This includes the MNIST cross-entropy loss
+  (`NN.Loss.Deriv`).
 - **Proofs are over abstract scalars** (agda-reals' ordered Heyting
   fields), never Agda floats. Emitted code is correct only up to
   floating-point effects, and every known deviation is listed in
@@ -73,7 +78,7 @@ Before every commit the full checklist in
 | `src/Semantics/` | The reference semantics, the float oracle (`Float`), lawful scalars (`Lawful`), I/O |
 | `src/Codegen/` | SSA blocks, the `emit` functor, its correctness, and MLIR printing |
 | `src/Linear/` | Shapes, sums, Lin R, index and affine maps, einsum and its adjoints |
-| `src/AD/` | Reverse-mode AD (`Reverse`, `Body`, `Full`) and its correctness theorems (`*/Correct`) |
+| `src/AD/` | Reverse-mode AD (`Reverse`, `Body`, `Full`), its correctness theorems (`*/Correct`: the reverse derivative is the transpose of the tangent map), and the proofs that the tangents are true derivatives (`*/Deriv`; generic linear lemmas in `Linear.Deriv`) |
 | `src/NN/` | MLP, CNN, softmax, losses, training step, random numbers |
 | `src/Surface/` | Surface syntax for tensor programs |
 | `src/Testing/` | Test programs, oracles and generators used by the `make test-*` targets |

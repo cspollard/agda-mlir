@@ -267,9 +267,24 @@ adds one should add an entry.
   bounded below by a positive constant) and `max`/`ge` meet no tie, so
   the reverse derivative computes the true gradient, up to float
   effects. Outside that: at ties `max`'s and `ge`'s derivatives are the
-  choice above, not derivatives; and for tensor programs (`AD.Full`)
-  `T` is still the specification (pointwise/linear, but not yet proven
-  against `IsDerivative`).
+  choice above, not derivatives.
+- For tensor programs (`AD.Full`) the same holds (`AD.Full.Deriv`,
+  2026-12-13): along paths that are differentiable entry by entry, with
+  the body conditions at every iteration point, every max reduction
+  (`max[ g ]`, max pooling, the softmax's and the loss's row max) having
+  a strict maximiser in each fibre throughout the interval, and
+  comparisons and casts out of the float type constant there; so the
+  gradient `grad` computes (e.g. of the MNIST loss, `NN.Loss.Deriv`) is
+  the true gradient, up to float effects. Two tie laws are assumed
+  (`LawfulTies`): `x ⊔ y` stays below any strict upper bound of x and y,
+  and `[x ≥ y]` is 1 at a tie (IEEE `maximumf`, `cmpf uge`). The
+  model's `−∞` is an ordinary scalar in an ordered field (no least
+  element), so a max reduction is only claimed where its maximum lies
+  above it, as every finite float lies above IEEE −∞. At a tie of a max
+  reduction the rule's value (every maximiser gets the cotangent) is a
+  choice, not a derivative, even where the program as a whole is
+  differentiable (the stable softmax and log-sum-exp are, being
+  shift-invariant; not proven).
 
 *Elementary functions (`math.*` lowering).*
 - `math.exp`, `math.log`, `math.sin`, `math.cos` and `math.sqrt` are
@@ -841,13 +856,82 @@ with it; not the program's `⊔`, which stays free at ties), `IsArchimedean`
 sine/cosine, and `√-cong`. No completeness is needed. The module
 parameter `True (isFloat s₀)` excludes bit operations at s₀. Checks:
 `AD.Body.Deriv.Prim` 2.0 s, `AD.Body.Deriv` 2.0 s, `AD.Reverse.Deriv` 0.4 s.
-Not done: the tensor level (`AD.Full`): maps are the body pointwise and
-sum reductions/contractions/gathers/scatters finite sums of products
-(the sum rule over `Linear.Sum`, by induction on shapes), but max
-reductions need a fibre-wise "unique maximiser, strictly, throughout
-[l, u]" condition, and every linalg generator needs its own obligation;
-a separate job (next, if wanted). Also not claimed: derivatives at a
-single point from pointwise `Def` (the theorems are on intervals).
+Not claimed: derivatives at a single point from pointwise `Def` (the
+theorems are on intervals). The tensor level: below.
+
+**T is the derivative, for tensor programs (2026-12-13).** `AD.Full.Deriv`
+lifts the theorem to `Signature.Full`, in every `LawfulReal` +
+`LawfulDeriv` + `LawfulTies` model at a float type s₀ (with `CmpOps`), on
+[l, u] with l < u. Statements (f : A ⇒ B of `Signature.Full`):
+
+    deriv     : ∀ q q′ → D A q q′ → DI f q →
+                D B (λ t → ⟦ f ⟧ (q t)) (λ t → T f (q t) (q′ t))
+    domain    : ∀ q → DI f q → ∀ t → In t → Def f (q t)
+    reverse-deriv : Rᵒ f ≡ just r → ∀ q q′ → D A q q′ → DI f q →
+                D B (…) (…) ∧ (∀ t → In t → ∀ b → dot A (⟦ r ⟧ (q t , b)) (q′ t)
+                                                ≈ dot B b (T f (q t) (q′ t)))
+    gradient¹ : (f : A ⇒ ‵ tensor 𝟏 s₀) → Rᵒ f ≡ just r → ∀ q q′ → D A q q′ → DI f q →
+                IsDerivative l u (λ t → ⟦ f ⟧ (q t) tt)
+                                 (λ t → dot A (⟦ r ⟧ (q t , λ _ → 1#)) (q′ t))
+    gradient¹-line : … ∀ x v → DI f (line A x v) → IsDerivative l u
+                (λ t → ⟦ f ⟧ (line A x v t) tt) (λ t → dot A (⟦ r ⟧ (line A x v t , λ _ → 1#)) v)
+
+(and `gradient`, `gradient-line` for f into `scalar s₀`). `D` on tensors is
+now componentwise (`AD.Body.Deriv.DT`: every entry of an s₀ tensor is
+`IsDerivative`, every entry of another tensor constant), replacing
+"tensors constant" (bodies never look inside tensors, so nothing there
+changed; `line` moves tensor entries too). `DI` asks: the body's
+conditions at every iteration point of a `map`/`mapReduce`; for each max
+reduction at s₀ (`reduce maxᶜ`, `mapReduce maxᶜ`) `StrictMax`: every
+fibre has an entry above `−∞` and strictly above every other entry of
+the fibre, throughout [l, u]; `lt` and casts out of s₀ constant on [l, u]
+(their results are integers); a float–float cast needs both types ≠ s₀
+(as in `Def`). Structure: three lemmas, and everything else is
+composition. *Components*: `D` is componentwise, so reading inputs
+through any map of positions (index maps, windows, broadcasts) is free
+(`Linear.Deriv.der-pull`; `gD`). *Linear maps*: the sum over the fibres
+of any map of positions (`reduce`/`mapReduce` by sum, `scatterᵃ`) is
+`Linear.Deriv.der-scatter`, an instance of `der-lin` (any constant
+matrix: the sum rule by induction on the shape, `der-∑`, and the
+product rule with a constant). *Pointwise*: `map b` is `AD.Body.Deriv`'s
+theorem for b at each iteration point (`mapD`), so products in bodies
+(contractions, convolutions) are the product rule. Then mapReduce by sum
+= linear ∘ pointwise ∘ components; no generator needed bespoke work
+beyond these except the genuine exceptions: max reductions
+(`AD.Full.Deriv.Max.d-maxred`: under `StrictMax` the fold is the
+maximiser's entry, `fold-at`, and the indicator times the tangent sums
+to the maximiser's tangent); constant generators (`iota`, `uitofpᵀ`,
+`scalarᵀ`, `lt`, casts to integers: `constOut`, a constant path has
+derivative 0); the data-dependent `gather` (its index input is integer,
+hence constant on the path, so it is a pullback through a fixed map).
+Domain conditions across positions need no minimum bound: `D` and `DI`
+are per entry, and the sum rule combines finitely many moduli. Hypothesis
+added: `Semantics.Lawful.LawfulTies law` (`⊔-lub`: x < z → y < z →
+x ⊔ y < z; `≥ᶜ-≈`: x ≈ y → [x ≥ y] ≈ 1), because `LawfulReal` leaves ⊔
+and [x ≥ y] free at ties, and a max reduction compares its maximiser
+with the maximum (a tie) and folds `−∞ ⊔ −∞` (a tie). (`LawfulMax`, the
+semilattice with unit −∞, cannot be used: it is inconsistent with an
+ordered field at the same type, which has no least element.) Also
+`AD.Body.Deriv` now exports `const₁`, `const₂`, `word≢`, `wordˡ`.
+The MNIST loss (`NN.Loss.Deriv`): for b, m ≥ 1, `loss-DI : StrictMax
+π₁ⁱ z → DI (lin (crossEntropy s₀ fl₀ b m)) (z , y)` along any path, and
+`loss-gradient` (by `gradient¹`): the derivative of t ↦ L (z t , y t) is
+⟨ ∇L , (z′ t , y′ t) ⟩ with ∇L what `Rᵒ` computes. The only hypothesis
+is a strict row maximum of the logits on [l, u]; the log's argument
+(the row sum of exp (z − max)) is proven ≥ 1 there (the maximiser's
+term is exp 0), and the divisor b bounded away from 0 (Archimedean).
+The strict maximum is forced by the compositional proof (the row max is
+an intermediate value and must itself be differentiable); the loss is
+shift-invariant, so its `T` does not depend on the max's tangent and the
+hypothesis could be dropped by a program-specific argument (`T` of the
+stable form equals `T` of the naive one, whose `exp` sums need no max),
+not done. Checks: `AD.Full.Deriv` 3.4 s, `NN.Loss.Deriv` 3.1 s,
+`AD.Full.Deriv.Max` 0.9 s, `Linear.Deriv` 0.2 s; `make profile` 43 s in
+all, peak 1.9 GB. Not done: the loss composed with the networks (the
+MLP's ReLU is body `max` with 0: `NoTie` at every hidden unit, i.e. no
+pre-activation crosses 0 on [l, u]; the CNN's max pooling: `StrictMax`
+per window; the matmuls and convolutions need nothing), and the
+shift-invariance argument above.
 
 Next (M6 follow-ups): tie `max`
 and `ge` to the order (away from ties, derivatives as expected); speed (88 s then: CSV parsing and
@@ -891,9 +975,11 @@ to MLIR's dead-code removal).
 ## 4. Immediate next steps
 
 **Order (decided 2026-12-13):**
-1. *Derivatives proven, not specified* (done for scalar bodies,
-   2026-12-13, `AD.Body.Deriv`; tensor level open, see M6 "T is the
-   derivative"): show that each
+1. *Derivatives proven, not specified* (done, 2026-12-13: scalar
+   bodies `AD.Body.Deriv`, tensor programs `AD.Full.Deriv`, the MNIST
+   loss `NN.Loss.Deriv`; see M6 "T is the derivative"; open: the loss
+   composed with the networks, and dropping the strict-maximum
+   hypothesis for shift-invariant programs): show that each
    primitive's tangent `T` is its derivative, using agda-reals'
    `IsDerivative` (sum/product/quotient/chain rules; exp, log, √, sin,
    cos), so AD correctness reads "the reverse derivative computes the
@@ -1518,7 +1604,8 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 - **Derivatives (2026-12-13).** `LawfulDeriv law` adds what agda-reals'
   derivatives need beyond `LawfulReal`: a pseudo-ordered lattice (for
   ∣x∣), `IsArchimedean`, `IsTrig` for sine and cosine, and `√-cong`; used
-  only by `AD.Body.Deriv`.
+  by `AD.Body.Deriv` and `AD.Full.Deriv`. `LawfulTies law` (max
+  reductions, `AD.Full.Deriv`): `⊔-lub` and `≥ᶜ-≈`, `⊔`/`[x ≥ y]` at ties.
 - **Models: decided (2026-12-12), total division with junk at 0.** The
   reference semantics interprets generators as total functions (a free
   cartesian category into sets), so `÷` is total, as on hardware.
@@ -1547,7 +1634,7 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 
 ## 5. Status
 
-**2026-12-12: M0, M1 (skeleton), M2, M3, M4 and M5 done; M6 done (reverse-mode AD, with window reads: an MNIST MLP trained from scratch to 97.54%, the CNN to 97.82%).** M4: effectful programs (`Syntax.Prog`) with loops, branches and scoped files, their reference semantics proven to preserve the Freyd structure, and MLIR via `scf` and `rt_*` calls; `make test-io` matches the reference handler's world exactly. M5: tensor CSV output and input, read at run time (`Testing.TensorIO`), and MLP and CNN inference with weights from disk and their own argmax, checked against the reference world (`Testing.MLP`, `Testing.CNN`) and on MNIST against NumPy (`make mnist`). M3 has: Lin R and index maps as categories; einsum (sized, generic in the sizes) and named ops proven equal to their einsum forms; affine index maps, convolution and pooling with entry theorems; the linalg passes `fuse`, `mfuse` and CSE, each proven; lawful scalars (agda-reals' abstract structures, via the `lib/agda-reals` submodule) with stable softmax and max pooling proven. `make test-linalg`: 1564 output elements of 252 `linalg.generic` ops agree with the oracle. `make bench`: the vectorised matmul reaches 70–85% of single-threaded OpenBLAS at n ≥ 512 (§4). `make profile`: the whole project checks in about 30s, every module in under 6s (`AD.Full.Correct` 4.6s). 2026-12-13: pseudo-random numbers, counter-based and pure, as DSL code over lawless integer bit operations (`NN.Random`; `make test-rng` checks them bit for bit; §4 "Pseudo-random numbers"); then `sqrt`/`sin`/`cos` with AD rules (proven, `sqrt` with domain 0 < x), Box–Muller normals, and in-program He initialisation for the MNIST MLP (97.49%) and CNN (97.63%); then shuffling: Feistel permutations as DSL code, a data-dependent `gather` (clamping out of range, §1.8), and training on a shuffled in-memory training set (MLP 97.55% in 2.1 s, CNN 97.42% in 8.1 s; §4 "Pseudo-random numbers", step 4); then derivatives proven: for scalar bodies the forward derivative `T` is the true derivative (agda-reals' `IsDerivative`) along paths where the domain holds uniformly and away from ties, so the reverse derivative computes the true gradient (`AD.Body.Deriv`; tensor level open; M6 "T is the derivative"). Pinned toolchain: Homebrew LLVM 23.1.7
+**2026-12-12: M0, M1 (skeleton), M2, M3, M4 and M5 done; M6 done (reverse-mode AD, with window reads: an MNIST MLP trained from scratch to 97.54%, the CNN to 97.82%).** M4: effectful programs (`Syntax.Prog`) with loops, branches and scoped files, their reference semantics proven to preserve the Freyd structure, and MLIR via `scf` and `rt_*` calls; `make test-io` matches the reference handler's world exactly. M5: tensor CSV output and input, read at run time (`Testing.TensorIO`), and MLP and CNN inference with weights from disk and their own argmax, checked against the reference world (`Testing.MLP`, `Testing.CNN`) and on MNIST against NumPy (`make mnist`). M3 has: Lin R and index maps as categories; einsum (sized, generic in the sizes) and named ops proven equal to their einsum forms; affine index maps, convolution and pooling with entry theorems; the linalg passes `fuse`, `mfuse` and CSE, each proven; lawful scalars (agda-reals' abstract structures, via the `lib/agda-reals` submodule) with stable softmax and max pooling proven. `make test-linalg`: 1564 output elements of 252 `linalg.generic` ops agree with the oracle. `make bench`: the vectorised matmul reaches 70–85% of single-threaded OpenBLAS at n ≥ 512 (§4). `make profile`: the whole project checks in about 30s, every module in under 6s (`AD.Full.Correct` 4.6s). 2026-12-13: pseudo-random numbers, counter-based and pure, as DSL code over lawless integer bit operations (`NN.Random`; `make test-rng` checks them bit for bit; §4 "Pseudo-random numbers"); then `sqrt`/`sin`/`cos` with AD rules (proven, `sqrt` with domain 0 < x), Box–Muller normals, and in-program He initialisation for the MNIST MLP (97.49%) and CNN (97.63%); then shuffling: Feistel permutations as DSL code, a data-dependent `gather` (clamping out of range, §1.8), and training on a shuffled in-memory training set (MLP 97.55% in 2.1 s, CNN 97.42% in 8.1 s; §4 "Pseudo-random numbers", step 4); then derivatives proven: for scalar bodies the forward derivative `T` is the true derivative (agda-reals' `IsDerivative`) along paths where the domain holds uniformly and away from ties, so the reverse derivative computes the true gradient (`AD.Body.Deriv`), then the same for tensor programs, with max reductions away from ties (`AD.Full.Deriv`), and for the MNIST loss given a strict row maximum (`NN.Loss.Deriv`; M6 "T is the derivative"). Pinned toolchain: Homebrew LLVM 23.1.7
 (MLIR) and Agda 2.7.0.1 with GHC 9.4.8. `make hello poly raw` prints `hello`, `10`, `10`. Everything except
 `Driver.Main` is `--without-K --safe`. `make check` type-checks it all.
 
@@ -1609,7 +1696,7 @@ can't import it.
 | `Algebra.Ordered.Lemmas` | Derived laws of agda-reals' ordered Heyting fields that agda-reals lacks: `pos⇒#0`, `nonneg+pos`, `pos+nonneg`, `nonneg+nonneg`, `*-cancelʳ` (candidates to upstream) |
 | `Linear.Prod.Fold` | Folds in any monoid: `fold-ε`, `fold-pick` (a fold masked to one position is that value), `fold-π₁` (a fold masked to a fibre of the first projection is a fold over the rest) |
 | `Linear.Sum.Ordered` | Over an ordered Heyting field: `δ-view` (δ a b ≈ 0 or a ≡ b), `δ-refl`, `∑-nonneg`, `∑-pos` (one positive term makes the sum positive) |
-| `Semantics.Lawful` | `LawfulMax Rs ops s`: `(⊔, −∞)` is an idempotent commutative monoid (stdlib). `LawfulReal Rs ops s`: the model's semiring at a float scalar is an ordered Heyting field and `e^` an exponential (agda-reals' `Data.Real.Abstract`), `x − y ≈ x + − y`, `(x ÷ y) · y ≈ x` when `y # 0` (total division otherwise unconstrained, as for floats), away from ties `⊔`/`[x ≥ y]` as max/indicator, and `√` nonnegative with `√x · √x ≈ x` on `0 ≤ x` (agda-reals' `IsSqrt` fields; `0<√` derived). `LawfulDeriv law`: a pseudo-ordered lattice, `IsArchimedean`, `IsTrig` for sine/cosine, `√-cong` (for `AD.Body.Deriv`) |
+| `Semantics.Lawful` | `LawfulMax Rs ops s`: `(⊔, −∞)` is an idempotent commutative monoid (stdlib). `LawfulReal Rs ops s`: the model's semiring at a float scalar is an ordered Heyting field and `e^` an exponential (agda-reals' `Data.Real.Abstract`), `x − y ≈ x + − y`, `(x ÷ y) · y ≈ x` when `y # 0` (total division otherwise unconstrained, as for floats), away from ties `⊔`/`[x ≥ y]` as max/indicator, and `√` nonnegative with `√x · √x ≈ x` on `0 ≤ x` (agda-reals' `IsSqrt` fields; `0<√` derived). `LawfulDeriv law`: a pseudo-ordered lattice, `IsArchimedean`, `IsTrig` for sine/cosine, `√-cong` (for `AD.Body.Deriv`). `LawfulTies law`: `⊔` below strict upper bounds and `[x ≥ y]` 1 at ties (for max reductions, `AD.Full.Deriv`) |
 | `NN.Softmax.Stable` | `stable`: `softmaxPF` (max-shifted) ≈ `softmaxNaive` entrywise in every lawful model; `core`: any shift constant on fibres cancels |
 | `Signature.Linalg.Named` | (M3) `matmul`, `matvec`, `transpose`, `dot`, `outer`, `trace` as einsums for all sizes; `einsum-sum` (an entry is the sum over reduced letters of the product of the operands) and each op's entry theorem; `matmul-∘`: matmul is composition in Lin |
 | `Surface.Linalg` | (M3) Surface syntax for tensors: `map₁/₂/₃` with bodies as lambdas (`+ * - / exp max lit`), `sum[ g ]`, `max[ g ]`, `einsum₁/₂/₃ "spec"`; float evidence as `True (isFloat s)`, or `open Float s fl` in generic code |
@@ -1638,7 +1725,11 @@ can't import it.
 | `AD.Body.Correct` | (M6) those obligations for scalar bodies in every `LawfulReal` model (div: `y # 0`, log: `0 < x`) |
 | `AD.Reverse.Deriv` | (M6) generic: `T` is a derivative along paths (`deriv`), given each generator's case; uniform domains `DI` imply `Def` (`domain`) |
 | `AD.Body.Deriv.Prim` | (M6) at s₀ in a `LawfulReal` + `LawfulDeriv` model, on [l, u]: each body primitive maps differentiable paths to differentiable paths with derivative `Tᴳ` (agda-reals' `IsDerivative`); conditions `Apart`, `Pos`, `NoTie` |
-| `AD.Body.Deriv` | (M6) bodies: `deriv`, `domain`, `reverse-deriv` (Rᵒ against the true derivative), `gradient`, `gradient-line` |
+| `AD.Body.Deriv` | (M6) bodies: `deriv`, `domain`, `reverse-deriv` (Rᵒ against the true derivative), `gradient`, `gradient-line`; paths `D` (tensors componentwise, `DT`) and `line` shared with `AD.Full.Deriv` |
+| `Linear.Deriv` | (M6) over agda-reals: tensor paths differentiable componentwise (`DerT`); pullbacks (`der-pull`), the sum rule over shapes (`der-∑`), constant matrices (`der-lin`) and sums over fibres (`der-scatter`) preserve derivatives |
+| `AD.Full.Deriv.Max` | (M6) max reductions away from ties: under `StrictMax` (a strict maximiser per fibre, above −∞, throughout [l, u]) `combine maxᶜ g` has derivative `T`'s indicator form (`d-maxred`); folds with a strict maximum (`fold-at`) |
+| `AD.Full.Deriv` | (M6) tensor programs: `deriv`, `domain`, `reverse-deriv`, `gradient`, `gradient¹` (losses into tensor 𝟏), `gradient-line`, `gradient¹-line` |
+| `NN.Loss.Deriv` | (M6) the MNIST cross-entropy: `loss-DI` (domain along any path with a strict row maximum) and `loss-gradient` (Rᵒ computes the true gradient) |
 | `AD.Full.Correct` | (M6) the same for `Signature.Full`: tensor zero/plus, `lt`, `cast` (floats ≠ s₀), `iota`, linalg `map`/`reduce`/`mapReduce` with sum and max, `scatterᵃ`, and inputs read through any affine (window) map; domains = the body's at each iteration point |
 | `Linear.Einsum.Adjoint` | (M6) gather and scatter are adjoint: `⟨ a , scatterᶠ φ w ⟩ ≈ Σ_z a (φ z) · w z` for any function φ (index maps: `adjˡ`/`adjʳ`; affine maps with windows: via φ = `⟦ f ⟧ᵃ`) |
 | `Testing.Grad` | (M6) gradients vs central finite differences in the f64 oracle (16 losses, including sqrt/sin/cos, including convolutions, pools and the CNN), and the emitted gradient programs vs the oracle (`make test-grad`) |
