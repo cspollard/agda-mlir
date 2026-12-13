@@ -1,0 +1,152 @@
+# Style and engineering guidelines
+
+These rules apply to every change, by people or by agents. They are
+binding: a change that breaks one is not finished. PLAN.md §1.7 is
+the original statement of the engineering constraints; this file
+expands it.
+
+## Design
+
+- **Categorical semantics comes first.** Programs are morphisms of a
+  free category over a signature. Every interpretation (semantics,
+  codegen, AD, rewrites) is a functor obtained from the universal
+  property. Functoriality and naturality are proven, not incidental.
+  When there is a choice, prefer a design in which a property follows
+  from a universal property or a container morphism.
+- **New primitives are generators.** A primitive goes into a signature
+  (`src/Signature/`) with every piece it needs:
+  - its reference semantics, and its value in the float oracle
+    (`Semantics.Float`);
+  - its MLIR printer, and decidable equality (`Signature.DecEq`);
+  - an AD rule and the matching cases in `AD.Body.Correct` /
+    `AD.Full.Correct`, or a rule that reports "no derivative" (`R`
+    is Maybe-valued);
+  - tests.
+
+  Raw MLIR (`Signature.Raw`) is an escape hatch, not a design.
+- **Scalars are abstract.** Proofs use abstract semirings, or ordered
+  Heyting fields from agda-reals when division, order or exp/log are
+  needed. Never use Agda floats for reals: Float is a lawless test
+  oracle only. Emitted code is correct up to floating-point effects.
+- **Laws are hypotheses, never postulates.** A law about a primitive
+  is a field of a record such as `Semantics.Lawful.LawfulReal`,
+  preferably one of agda-reals' abstract structures (`IsLog`,
+  `IsNaturalExp`, `IsSqrt`, `IsTrig`, …). Add a law only when a proof
+  uses it.
+- **Lawless operations are parameters.** Operations with no useful
+  laws (integer bit operations, random-number hashes) are fields of
+  an op record (`BitOps` in `RealOps`) that the semantics takes as
+  parameters. The oracle instantiates them concretely. No theorem
+  depends on their behaviour. Random numbers need no laws.
+- **Partiality is a hypothesis.** Division, `ln`, `sqrt` and similar
+  operations are total in the syntax. Their domains enter theorems as
+  `Def` hypotheses, never as assumptions.
+
+## Agda rules
+
+- `{-# OPTIONS --without-K --safe #-}` on every module except
+  `Driver.Main`, which does IO. (Not `--cubical-compatible`:
+  agda-categories is `--without-K`.)
+- **No `with` clauses and no `rewrite`.** Use helper functions,
+  `let` on records, and explicit `trans`/`cong`/`subst` proofs.
+- **No instance arguments**: no `instance` blocks and no `⦃ … ⦄`,
+  including the stdlib's (`NonZero` for `_/_` and `_%_`: use
+  `Linear.NatDiv`). Pass evidence explicitly, or compute it with a
+  decidable `True (…)` as an irrelevant implicit (`.{True (isFloat s)}`),
+  which is solved by computation on closed programs. Code that is
+  generic in the scalar type must pass such evidence explicitly.
+- **No postulates, and no holes in committed code.**
+- **Ring solving:** the reflective `RingSolver` fails on abstract rings.
+  Use the `NaturalCoefficients` solver.
+- **Names and fixity:** declare fixity for every new operator
+  (`infixl 6 _−_`, `infixl 7 _÷_`). Rename imports that clash (for
+  example, `refl` of a setoid as `≈refl`) instead of qualifying
+  everywhere.
+- **Large proof terms:** for domain proofs (`Def`), explicit `lift tt`
+  trees are fine. Proofs that follow a program's structure should
+  recurse on it rather than unfold it.
+
+## Resource limits
+
+- Type-checking must fit in **4 GB of heap**. The Makefile passes
+  `+RTS -M4G`. The generator executable is capped too (baked in with
+  `-with-rtsopts=-M4G`).
+- **Every module must type-check in under 60 s.** Check with
+  `make profile`, which builds from scratch. Today the whole project
+  takes about 30 s and the slowest module (`AD.Full.Correct`) about 5 s.
+  Split a module that approaches the limit.
+- **Measure small first.** Before running anything large (a long test
+  run, a big generated program, a benchmark), measure time and peak
+  memory on a small input with `/usr/bin/time -l`. Run large jobs one
+  at a time, not in parallel. The machine is shared.
+- **Sharing in code that runs** (the generator and the oracle): Agda's
+  `let` is substitution, and the stdlib's `case_of_` is inlined, so
+  neither shares a value at run time. To share, pass the value as an
+  argument to a named function and partially apply it (see
+  `Testing.Oracle.memo`). Pattern lambdas also share. Avoid unary or
+  unbounded arithmetic in the oracle.
+- **Disk:** scratch output goes in `build/scratch/`, which is not
+  tracked. `make clean` removes `build/` and `_build/`.
+
+## Libraries and environment
+
+- Libraries are stdlib 2.3, agda-categories and agda-reals, the
+  latter as the pinned submodule `lib/agda-reals`. They are found
+  through the generated `build/libraries`. **Never edit
+  `~/.agda/libraries`**, and never change the submodule's contents.
+  Bump the pin deliberately in a commit of its own, and say what the
+  bump brings.
+- **LLVM/MLIR is pinned** to 23.x. MLIR syntax and transform-dialect
+  behaviour change between releases; re-test everything after any bump.
+- **No downloads without explicit permission.** The one download,
+  `make mnist`'s fetch of MNIST, has already been made.
+
+## Documentation
+
+- **Floating-point deviations** go in PLAN.md §1.8. Any change that
+  introduces a new way for emitted code to differ from the
+  abstract-scalar semantics must add an entry there, in the same
+  change. Examples: a new fused or reordered reduction, a `math.*`
+  approximation, an undefined case, a fast-math flag.
+- **PLAN.md** records the work as it happens: what was done, how it
+  was measured, what is fragile, and what comes next. Update §5
+  (status) when a milestone moves.
+- New make targets go in README.md. Performance practice goes in
+  docs/PERFORMANCE.md.
+- Comments in Agda explain *why*. A module's header comment states
+  what it proves or provides.
+
+## Tests
+
+- Every new primitive or emitted construct gets an oracle comparison
+  in the relevant `make test-*` target. Comparisons are bit-exact where
+  the operations are exact (integers, random numbers); otherwise they
+  use a stated tolerance, because the oracle computes f32 in double.
+- **A test must be able to fail.** When a test guards against a
+  specific problem, check that it fails without the fix: break the
+  output on purpose, or run the old code.
+
+## Before committing
+
+All of these must pass, and the results go in the commit message or
+in PLAN.md:
+
+```
+make check
+make profile                 # every module < 60 s
+make test-linalg
+make test-grad
+make test-io
+make test-random N=50 SEED=31
+make test-rng
+make mnist                   # MLP 96.84%, CNN 96.88%, 100% agreement with NumPy
+make mnist-train             # ≈ 97.45%, replay check passes
+make mnist-train-cnn         # ≈ 97.82%, replay check passes
+```
+
+Then grep the changed Agda files for `with`, `rewrite`, `instance`,
+`postulate` and holes (`{!`, `?`).
+
+The MNIST accuracies are the current reference values. A change that
+moves them must say why, for example new initial weights or a new
+float deviation.
