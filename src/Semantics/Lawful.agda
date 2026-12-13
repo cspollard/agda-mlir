@@ -45,6 +45,7 @@ open import Data.Real.Abstract.Field.Structures using (IsOrderedHeytingField)
 open import Data.Real.Abstract.Field.Bundles using (OrderedHeytingField)
 open import Data.Real.Abstract.Exp.Structures using (IsExp; IsLog)
 open import Data.Real.Abstract.Exp.Bundles using (OrderedHeytingFieldWithExp)
+open import Data.Real.Abstract.Exp.Natural using (IsNaturalExp)
 
 record LawfulReal {c ℓ} (Rs : Scalar → Semiring c ℓ)
                   (ops : RealOps (λ s → Semiring.rawSemiring (Rs s)))
@@ -73,6 +74,11 @@ record LawfulReal {c ℓ} (Rs : Scalar → Semiring c ℓ)
 
   isExp : IsExp isOrderedHeytingField (O.e^ s)
   isExp = IsLog.isExp isLog
+
+  -- agda-reals' natural exponential (M14a): the exp of isLog with
+  -- 1 + x ≤ e^x, which gives exp′ = exp (Data.Real.Abstract.Derivative).
+  isNaturalExp : IsNaturalExp isOrderedHeytingField (O.e^ s)
+  isNaturalExp = record { isExp = isExp ; 1+≤exp = exp-≥1+ }
 
   field′ : OrderedHeytingField c ℓ ℓ₂ ℓ₂
   field′ = record { isOrderedHeytingField = isOrderedHeytingField }
