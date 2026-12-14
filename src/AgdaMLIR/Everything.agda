@@ -20,6 +20,13 @@ import Syntax.Free.Category
 import Syntax.Free.Objects
 import Syntax.Free.Universal
 import Syntax.Free.Subst
+import Syntax.Lin.Obj
+import Syntax.Lin.Core
+import Syntax.Lin.Quotient
+import Syntax.Lin.Dagger
+import Syntax.Lin.Space
+import Syntax.Lin.Model
+import AD.Tan
 import Semantics.Tensor
 import Semantics.Reference
 import Semantics.Float

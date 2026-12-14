@@ -1,7 +1,7 @@
 # AD plan: forward and reverse mode as CHAD-style functors
 
 Status: proposed 2026-12-14; reviewed the same day (§8); **Stage 0 done
-(§7): go.**  Supersedes the options table in
+(§7): go; Stage 1 done (§7).**  Supersedes the options table in
 [DesignRoadmap.md](DesignRoadmap.md) ("Automatic differentiation:
 literature, current state, options", §D).  Background, measurements and
 the reading notes stay in DesignRoadmap.md ("Spike: AD as a CHAD-style
@@ -502,6 +502,41 @@ the machinery: the forward side costs about 500 lines of Agda for the
 language, the category and the theorem, none of it in the emitted
 code; the reverse side needs the dagger mechanised and the Linalg
 transposes (Stage 4).
+
+### Stage 1 result (2026-12-14)
+
+New modules (all `--without-K --safe`; none uses `with`, `rewrite`,
+instances, postulates or holes), 560 lines, each under 1 s in
+`make profile` (whole project 50.5 s, unchanged):
+- `Syntax.Lin.Obj` (`LObj`, `LinSig`), `Syntax.Lin.Core` (`Lin`,
+  `reindex`, `ι₁ˡ`, `ι₂ˡ`), `Syntax.Lin.Quotient` (`≈ˡ`, 26
+  constructors; `reindex-resp`, `reindex-cong`, `reindex-id`,
+  `reindex-∘`): the spike, with the module parameters bundled in
+  `LinSig`.
+- `Syntax.Lin.Dagger`: `_ᵀ` from `Λᵀ`, one transpose per generator; `ᵀ-resp`,
+  `ᵀ-reindex`, and `ᵀᵀ` (given `(Λᵀ l)ᵀ ≈ˡ lgen l id`).  Contravariance
+  is by definition.  These are the dagger laws of ADPlan Stage 1, now
+  mechanised (they were on paper in Stage 0).
+- `Syntax.Lin.Space`, `Syntax.Lin.Model`: `Space K Base` (carrier, zero,
+  sum and a bilinear pairing into a commutative monoid per base type,
+  lifted to all `LObj`) and the semantic model into Sets, with the
+  transpose theorem `adjoint`: `⟨⟦fᵀ⟧ x b , v⟩ ≈ ⟨b , ⟦f⟧ x v⟩` for every
+  term, given `adjΛ` (the same equation for each generator).
+- `AD.Tan`: `Tan`, `TanO` with `Tan` of integer and boolean types `𝟘`.
+
+Deviations and open points:
+- **No soundness theorem** (the model respects `≈ˡ`): it needs each
+  generator additive and is not used by the transpose theorem or by
+  Stage 2.  Add it if a later stage needs `≈ˡ` to be sound.
+- The model's pairing lands in a commutative monoid `K`, not a ring:
+  that is all `adjoint` uses.  A `Space` from an abstract commutative
+  semiring (`Car b = R`, pairing `*`) is a Stage 2 task, with `adjΛ`
+  for the scalar generators (`mulL`, `mulR`, `divR`, `negl`, `subl`).
+- `Σ_C L` (the spike's `SigmaL`) is Stage 2's first bullet and is not
+  in `src/` yet.
+- `AD.Tan` is defined with `if isFloat s`, so `Tan (scalar s)` does not
+  reduce for a generic `s`: the integer-tangent refinement (Stage 0,
+  caveats 1, 2) is a Stage 2 task.
 
 ## 8. Review notes (2026-12-14)
 
