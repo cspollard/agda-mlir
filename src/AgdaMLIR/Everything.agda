@@ -6,6 +6,8 @@ module AgdaMLIR.Everything where
 import Syntax.Ty
 import Syntax.Sig
 import Syntax.Free
+import Syntax.Free.Core
+import Syntax.Free.Quotient
 import Syntax.Free.Category
 import Syntax.Free.Objects
 import Syntax.Free.Universal
