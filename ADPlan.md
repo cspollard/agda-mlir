@@ -94,6 +94,66 @@ DesignRoadmap.md states that reverse mode "is not a cartesian functor"
 cartesian, so `D⃖` comes from `Universal` like `D⃗`.  Corrected in
 DesignRoadmap.md on 2026-12-14.
 
+## 2a. Adding a function: four routes
+
+What a user writes to add a function `f`, in order of preference.  The
+point of the design is that routes A to C cost little and route D costs
+what it must.
+
+| route | you write | proof you write | primal emitted | derivative emitted |
+|---|---|---|---|---|
+| **A. composite** | a surface definition from existing generators (`tanh x = 1 − 2 / (exp (2x) + 1)`) | none | the parts' ops (fused by `--linalg-fuse-elementwise-ops`) | chain rule over the parts |
+| **B. analytic primitive** | a generator, its semantics, `Dσ` as a linear term (scale by `f′`, with `f′` a primal term) | one derivative lemma: agda-reals' `IsDerivative` plus `chain` | its own op | `Dσ` |
+| **C. intrinsic** (known expansion) | a generator, an *expansion* `e` over core generators, the MLIR op name | none: `⟦σ⟧ := ⟦e⟧`; the claim "the MLIR op agrees with `e` up to rounding" is a §1.8 entry | its own op | linear part of `D⃗ e` |
+| **D. linear or kernel primitive** | a `Λ` generator, its transpose, `adjΛ` (Stage 2) | the adjoint law | its own op | itself (linear) |
+
+Route A is always preferred when `f` is definable.  Its cost is numerical
+(choose a stable formula: `1 − 2/(e^{2x}+1)` is exact at ±∞ where
+`(eˣ−e⁻ˣ)/(eˣ+e⁻ˣ)` gives NaN), not architectural.
+
+**Route C, the mechanism.**  Stratify the signature: `Σ₀` is the core and
+`Σ₁ = Σ₀ + Intrinsic`, where each intrinsic `σ : A → B` carries
+`expand σ : 𝓕 Σ₀ (A , B)` and an MLIR name.
+
+- `expand : 𝓕 Σ₁ → 𝓕 Σ₀` comes from `Universal`: core generators go to
+  themselves, an intrinsic goes to its expansion.
+- Semantics: `⟦f⟧₁ := ⟦expand f⟧₀`.  So `⟦σ⟧ = ⟦e⟧` holds by definition,
+  and every semantic theorem for `Σ₀` (transpose, derivative, gradient)
+  applies to `Σ₁` by precomposition with `expand`.  Nothing is proved per
+  intrinsic.
+- Differentiation: `D⃗ σ := (σ , snd (D⃗₀ e))`.  The primal part stays the
+  intrinsic, so the forward pass of a gradient program emits `math.tanh`;
+  the linear part is the derivative of the expansion, with `e`'s
+  intermediates recomputed inside it.  This is well typed because `snd (D⃗₀ e)`
+  has exactly the type of a hand-written `Dσ`, and its primal context is
+  mapped along the inclusion `ι : 𝓕 Σ₀ → 𝓕 Σ₁`.  `Lin` needs a map on its
+  primal terms along `ι` (like `reindex`, strict on all constructors);
+  this is the one piece of new machinery.
+- Override (optional, as in Stage 0c point 5): a hand-written `Dσ` that
+  shares the primal result (`1 − t²` with `t = tanh x`), with a proof that
+  it is `≈` to `snd (D⃗₀ e)`.  Not needed for correctness.
+- Trust: the equation "MLIR op = expansion" is outside the proofs, as
+  `exp`'s semantics already are.  Each intrinsic adds a §1.8 entry (libm
+  `tanh` against the composite, differing in rounding and at the
+  extremes).  `make test-grad` and `make test-forward` check the pair
+  against finite differences.
+- Shortcut targets.  An intrinsic is a *shortcut*: the expansion stays
+  the specification, and each back end may implement the function as a
+  single operation instead of the composite.  Two targets: the MLIR
+  printer (`math.tanh` for `tanh`, as for the existing primitives) and the
+  Float oracle (`Semantics.Float`, libm's `tanh`).  `tanh` is the model
+  case: one libm call instead of `exp`, a division and three arithmetic
+  operations, in the primal and in the oracle.  A back end with no
+  shortcut falls back to emitting or evaluating `expand σ`, so adding an
+  intrinsic never requires every back end to know it.  The agreement of
+  shortcut and expansion is tested, not proved (§1.8 entry).
+- Scope: scalar intrinsics first.  A tensor intrinsic (a fused softmax
+  op, say) is the same mechanism at the Linalg level, and is checked
+  against the same oracle.
+- Not available before Stage 2: in today's pipeline `D` and `R` could
+  differentiate `expand f`, but the gradient's forward pass would then
+  emit the composite, not the intrinsic.
+
 ## 3. Mapping onto the repository
 
 | concept | today | after |
@@ -276,6 +336,19 @@ projections, so term shapes may differ; the semantics and the cost may
 not.
 Add to `make test-forward` one op that uses the default rule, and check
 it against finite differences.
+
+### Stage 2b: intrinsics (route C of §2a)
+
+After Stage 2's `D⃗`.  Add `Intrinsic`, `expand`, the semantics through
+`expand`, the `Lin` map along `ι`, and `D⃗ σ = (σ , snd (D⃗₀ e))`.  Then add
+`tanh` as the first intrinsic.
+
+Done when: `tanh` is added by (a) one `Intrinsic` entry with its expansion
+and `math.tanh`, (b) the surface name, (c) a §1.8 entry, (d) test cases
+(gradient and forward, finite differences); no AD file and no proof
+change; the gradient program's forward pass emits `math.tanh`; and
+`make test-grad`, `make test-forward` pass.  Record the files and lines
+against the baseline in §7.
 
 ### Stage 3: reverse mode as `D⃖`
 
@@ -537,6 +610,55 @@ Deviations and open points:
 - `AD.Tan` is defined with `if isFloat s`, so `Tan (scalar s)` does not
   reduce for a generic `s`: the integer-tangent refinement (Stage 0,
   caveats 1, 2) is a Stage 2 task.
+
+### `tanh` baseline: adding a primitive the current way (2026-12-14)
+
+Measured to compare with Stage 3 and Stage 2b.  `tanh` was added as a
+full scalar primitive through today's path, then reverted (it is
+definable from `exp`, so route A is the right way to add it; see §2a).
+The patch is `build/scratch/tanh-current-path.patch` (git-ignored).
+
+Cost: 15 files, +96/−25 lines (including a PLAN.md §1.8 note); `make check`,
+`make test-grad` (665 entries) and `make test-forward` passed.
+
+| layer | files | what |
+|---|---|---|
+| signature, oracle, surface | `Signature/Real`, `Signature/DecEq`, `Semantics/Float`, `Surface/Linalg` | constructor, `RealOps` field, semantics clause, `math.tanh` printer, decidable equality, oracle, surface name |
+| reverse mode | `AD/Body`, `AD/Body/Correct`, `AD/Full/Correct` | rule `Rᴳ`; semantic tangent `Tᴳ` and `genOK`; `bodyDot` and `zgOK` cases |
+| forward mode | `AD/Forward/Body/Syntax`, `AD/Forward/Body` | rule `Dᴳ`; agreement lemma |
+| derivative proof | `AD/Body/Deriv`, `AD/Body/Deriv/Prim`, `Semantics/Lawful` | `genD` case, `d-tanh` through `chain`, `defᴳ`; a new `LawfulDeriv` field `tanh′ = 1 − tanh²` (agda-reals has no hyperbolic functions) |
+| tests | `Testing/Grad`, `Testing/Forward` | one body, two cases |
+
+Friction: the formula `1 − tanh²` is written three times (`Rᴳ`, `Dᴳ`,
+`Tᴳ`), tied together only by definitional equality; `const s 1` evaluates to
+`1 + (0 + 0)`, not `1#`, so a lemma `lit1` was needed; the
+`go s (s ≟ˢ s₀)` case split appears in both `genOK` and `genD`; nothing
+lists the sites, only missing-case errors lead from one to the next.
+
+Expected after the plan: route A, 0 files in AD; route C, no AD file and no
+proof; route B, `Dσ` and one derivative lemma (reverse rule, `Tᴳ`, `genOK`
+and the `Full/Correct` cases go).  Remaining overhead for B and C: the
+signature sites (about 25 lines in 4–5 files), `lit1`, and the
+scalar-type case split, which a `UnaryPrim` record (op, `f′` term,
+agda-reals derivative proof) should absorb in Stage 2.  Not yet measured.
+
+### `tanh` as route A (2026-12-14)
+
+`tanh x = 1 − 2 / (exp (2x) + 1)` added as `Surface.Derived.tanh` (a
+user-level definition; first tried inside `Surface.Linalg.Float`, which was
+unnecessary and caused a scoping clash), with one gradient case
+(`Testing.Grad`) and one forward case (`Testing.Forward`).  3 files, no AD
+file, no proof, no law field, no §1.8 entry.  `make check`, `make
+test-grad` (665 entries, `tanh` case relative error about 1e-10) and
+`make test-forward` pass.  Against the 15 files of the baseline above.
+
+Ergonomic findings: a derived function is one definition in its own
+module, inside `module _ (s) .(fl : True (isFloat s))` (the float
+evidence is the only plumbing); a test needs a
+body in `Testing.Grad` and a line in `Testing.Forward`.  Possible
+improvement: a single list of pointwise test bodies shared by both test
+programs.  Route C is not
+yet implemented (it needs Stage 2).
 
 ## 8. Review notes (2026-12-14)
 
