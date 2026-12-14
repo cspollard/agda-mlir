@@ -75,7 +75,9 @@ be split out.
   codomain of the linear part of a derivative.
 - Direction: forward and reverse derivatives as functors into a
   (reverse) derivative category; reverse is then the dual of forward
-  by construction. Together with items 2's iteration, differentiate
+  by construction. See "Literature" below: the sources support a
+  CHAD-style construction (separate tangent and cotangent types per
+  base type) for refined domains, not a plain CRDC. Together with items 2's iteration, differentiate
   loops. This overlaps with the AD library extraction
   ([Factorization.md](Factorization.md) §3).
 
@@ -284,6 +286,215 @@ commit.
   and rewriting happens before emission. So not every interpretation
   must respect the axioms: only the ones used to justify a rewrite (the
   reference semantics, setoid-valued in phase 4) have to.
+
+## Literature: categorical underpinnings of generic differentiation
+
+What the sources say, read in December 2026 for this roadmap. Reading
+was done through ar5iv HTML, and in each source only the first third to
+half came back verbatim; the rest is model-extracted summary. Marked
+**[V]** = read verbatim, **[S]** = summary only (check against the
+paper before relying on it). No proofs were read.
+
+Sources: Cockett, Cruttwell, Gallagher, Lemay, MacAdam, Plotkin, Pronk,
+*Reverse derivative categories* (arXiv 1910.07065, CRDC);
+Cockett, Cruttwell, Gallagher, *Differential restriction categories*
+(arXiv 1208.4068, TAC 25(21)); Cruttwell, Gallagher, Pronk,
+*Categorical semantics of a simple differential programming language*
+(arXiv 2101.10491, CGP); Cruttwell, Lemay, *Reverse tangent
+categories* (arXiv 2308.01131); Lemay, *Jacobians and gradients for
+Cartesian differential categories* (arXiv 2211.01835); Vákár, Smeding,
+*CHAD* (arXiv 2103.15776) and Lucatelli Nunes, Vákár, *CHAD for
+expressive total languages* (arXiv 2110.00446); nLab: *tangent bundle
+category*, *cartesian differential category* (both mostly summary).
+Not re-read this round: Elliott, *The simple essence of automatic
+differentiation*; Fong, Spivak, Tuyéras, *Backprop as functor*.
+
+### What the sources establish
+
+**Cartesian (reverse) differential categories** [V, CRDC].
+- A category with finite products whose homsets are commutative
+  monoids, composition left-additive (`x(f+g) = xf + xg`, `x0 = 0`),
+  projections additive. In a CDC, `D[f] : A × A → B`; in a CRDC,
+  `R[f] : A × B → A`. **The tangent space is the object itself.**
+- CDC axioms (diagrammatic composition, `fg` = f then g):
+  CDC.1 `D[f+g] = D[f] + D[g]`, `D[0] = 0`; CDC.2 linear in the vector
+  slot; CDC.3 `D` of identity and projections; CDC.4 `D[⟨f,g⟩] =
+  ⟨D[f],D[g]⟩` (redundant); CDC.5 chain rule `D[fg] = ⟨π₀f, D[f]⟩ D[g]`;
+  CDC.6 and CDC.7 on `D[D[f]]` (linearity of the derivative in the
+  vector, and symmetry of mixed partials).
+- CRDC axioms: RD.1 `R[f+g] = R[f] + R[g]`, `R[0] = 0`; RD.2 linear in
+  the cotangent slot; RD.3 `R[1] = π₁` and the projection rules; RD.4
+  `R[⟨f,g⟩] = (1×π₀)R[f] + (1×π₁)R[g]`, `R[!] = 0`; RD.5 chain rule
+  `R[fg] = ⟨π₀, ⟨π₀f, π₁⟩R[g]⟩ R[f]`; RD.6 and RD.7 are second-order
+  axioms on `R[R[R[f]]]` and `R[R[...]]`.
+- A CRDC is a CDC, with `D[f] := (⟨1,0⟩×1) R[R[f]] π₁` [V].
+  A CDC gives a CRDC when its linear maps carry a (contextual) dagger
+  [S for the precise statement].
+- Models: smooth maps on all of `Rⁿ`, polynomials, matrices [V]. No
+  open subsets, no partiality (the paper lists partial functions as
+  future work [V]).
+
+**Differential restriction categories** [V for definitions, S for
+Sections 4.2 on].
+- A restriction category gives each `f` an idempotent `f̄` (its domain
+  of definition; four axioms). A differential restriction category is
+  cartesian left additive with restriction, plus `D[f]` satisfying
+  seven (modified) derivative axioms and two interaction axioms:
+  `D[f̄] = (1×f̄)π₀` and `\overline{D[f]} = 1×f̄`. So the domain of
+  differentiability is the domain of definition.
+- Canonical model: **objects are the spaces `Rⁿ`; maps are smooth maps
+  defined on open subsets.** Open subsets are *not* objects. The
+  restriction idempotent is the identity on the open domain.
+- The paper does not treat non-differentiable points inside a smooth
+  domain (nothing on `max` or `abs`).
+
+**Programming-language semantics** [V for Sections 1 to 4.3, S after].
+- CGP interpret a while-language with `real`, products, conditionals,
+  loops, recursion and reverse-mode `rd`, in a *reverse differential
+  join restriction category*. Partiality comes from restriction, not
+  from junk values; the paper has no division or `log` at all.
+- A real comparison cannot split a connected space into two disjoint
+  open true and false regions that cover it, so predicates are
+  *partial* (a pair of maps with disjoint domains). `if b then m else n`
+  is the join of the two restricted branches, defined only where the
+  guard is decided. Reverse derivative of a conditional is branchwise,
+  guard evaluated at the primal point [V, Prop 4.1].
+- Loops: `R[f^{n+1}] = (T(f)^n D[f])†` with `T(f) = ⟨π₀f, D[f]⟩`,
+  proved *with RD.6* [V]. Recursion uses DCPPO-enriched homsets and
+  least fixed points.
+- Tangent space is the object [V].
+- Correctness theorem (Props 4.9, 4.10): unread.
+
+**Tangent categories** [V for the first definition and the examples
+that were read, S for the rest].
+- An endofunctor `T` with projection `p : T ⇒ id`, zero, addition,
+  vertical lift and canonical flip, subject to pullback axioms.
+  Rosický used abelian-group fibres; Cockett and Cruttwell use
+  commutative monoids. The chain rule is functoriality of `T`. The
+  motivating coordinate-patch picture is `T(U) = U × Rⁿ`.
+- Every CDC is a tangent category [V, Example 3 of 2308.01131].
+  nLab: the full subcategory of objects with a *trivial tangent
+  bundle* is a CDC [V]. For `U ⊊ Rⁿ` open, `T(U) = U × Rⁿ` is not
+  `U × U`, so I do not think open subsets are in that subcategory
+  (inference).
+
+**Reverse tangent categories** [V for the introduction, S for the
+rest].
+- Needed because CRDCs "assume that the tangent vectors of a point in
+  the space are in 1-1 correspondence with points of the space itself"
+  [V]. A reverse tangent category is a tangent category with a system
+  of differential bundles and a linear involution, giving cotangent
+  bundles. Every CRDC is one [S]; the self-dual objects of a reverse
+  tangent category form a CRDC [S]. The paper's examples use whole
+  `Rⁿ` and smooth manifolds; open subsets and domains are not
+  discussed [V].
+
+**Jacobians and gradients** [V for definitions up to §3, S after].
+- In a *linearly closed* CDC (weaker than cartesian closed), `J(f) =
+  λ_l(D[f])`. A gradient `grad(f) = λ_l(R[f])` needs a linear transpose
+  `τ`; a forward derivative alone does not give a gradient [S].
+  Examples are vectors and matrices; general tensors are not treated
+  [S]. In a category with finite biproducts the only bilinear maps are
+  zero, so such categories are not linearly closed [V].
+
+**CHAD** [V for §2 to the start of §4, S after].
+- Source is a typed lambda calculus; the target distinguishes *primal*
+  types (cartesian) from *tangent/cotangent* types (linear, commutative
+  monoids). **The tangent type is a distinct syntactic type, defined by
+  recursion on the primal type** (componentwise on products) [V]. The
+  derivative of `t : σ` has type `D(σ)₁ ⊗ (D(Γ)₂ ⊸ D(σ)₂)` forward
+  and the transposed arrow in reverse [V].
+- Correctness: `⟦D(t)⟧ = 𝒯⟦t⟧` where `𝒯f(x) = (f(x), v ↦ Df(x)(v))`,
+  provided all primitives are differentiable [V]. The proof is a
+  logical relation per type, with a clause for `realⁿ` [S].
+- The categorical reading is a Grothendieck construction (Σ-types of
+  suitable (locally) indexed categories) [abstract of 2110.00446 V,
+  the rest S]. "Unique structure-preserving extension" of the
+  primitives' derivatives [S].
+- The sum-types follow-up covers sums, inductive and coinductive types
+  with a categorical logical-relations technique [abstract V]; the
+  coproduct rule itself was not read.
+- Nothing on partial primitives or open-subset domains. A footnote on
+  almost-everywhere differentiable primitives such as ReLU [S].
+
+### What this changes in our plan
+
+1. **Correction to my earlier suggestion.** I said a "generalised
+   CDC" with a separate tangent space `L₀(X)` would cover refined
+   types, and that a CRDC suffices without reverse tangent
+   categories. The CRDC and CDC papers have tangent space *equal* to
+   the object; the `L₀` version rests only on an unverified nLab
+   summary. Refined objects (open subsets `U ≠ Rⁿ`) need tangent ≠
+   object, which is exactly what the reverse tangent paper says CRDCs
+   cannot do. So the sources do **not** support "refined objects in a
+   CRDC".
+2. **There are two literature-backed ways to handle domains**, and
+   they are different designs.
+   - *Differential restriction (partial maps).* Objects are `Rⁿ`-like
+     types with tangent = object; a refined domain is a restriction
+     idempotent; `Def` becomes the domain of the map. This is the
+     standard categorical answer and is what CGP use for programs.
+     Its cost: the source semantics is partial, which is what we
+     wanted to avoid, and `Interpret` needs a (join) restriction
+     target, not a plain cartesian one.
+   - *Distinct tangent types (CHAD, tangent categories).* Refined
+     objects (open subsets) with a separate tangent type per object,
+     tangent and cotangent types defined by recursion on the primal
+     type, and a linear target for the derivatives. The semantic
+     backing is tangent categories (forward) and reverse tangent
+     categories (reverse, recent: CSL 2024). The cost: our source
+     language keeps total functions on refined domains (what we
+     wanted), and the generic AD layer needs `Tan` and `Cot`.
+   I recommend the second, **CHAD-style**, as the engineering
+   template: it is syntactic, matches our free-category setting,
+   its correctness is a logical relation per base type (which is what
+   `AD.Reverse.Deriv` already is), and it needs only differentiable
+   primitives, which refined domains provide. Use the CRDC/CDC axioms
+   as the specification of the *fibre* (the tangent spaces `Rⁿ`).
+3. **Spec checklist from CRDC.** Our `R` is defined by the clauses
+   RD.3 to RD.5; RD.1 and RD.2 are what the symbolic-zero and
+   "linear in the cotangent" lemmas already say. State the first-order
+   AD as "a CRDC structure on the syntactic category up to RD.5".
+   RD.6 and RD.7 (`R[R[R[f]]]`) concern repeated differentiation and
+   are not needed for first-order AD. Keep CDC.1 to CDC.5 as the
+   forward-mode spec; CDC.6 and CDC.7 are second-order.
+4. **Derive forward from reverse.** The CRDC paper shows
+   `D[f] = (⟨1,0⟩×1) R[R[f]] π₁`. Whether we can use this to get our
+   forward derivative `T` from `R` (or the other way) cheaply needs a
+   check against our untyped-tangent setup.
+5. **Conditionals and kinks.** CGP's treatment matches our `NoTie`:
+   the guard's true and false regions are disjoint and open, the
+   conditional is undefined on the boundary, derivative branchwise.
+   So `NoTie` is, in this literature, a *domain of definition*
+   condition. They have no subgradient convention; `relu` at 0 is
+   outside their semantics. A convention (ours: `[x ≥ y]` is 1 at a
+   tie) is an addition, to be recorded in §1.8, not a theorem.
+6. **Loops.** Differentiating `Prog` loops: CGP use RD.6 for the
+   tail-recursive `while` rule. Our `for n` is bounded and total, so
+   no join is needed, but I would still expect the reverse rule to
+   need the pre-iterate stack; check against CGP Cor 4.4 before
+   designing it.
+7. **Tensors.** The Jacobian/gradient paper treats vectors and
+   matrices only, and needs a linear transpose on the internal hom.
+   Our tensor shapes (`Linear.*`) are our own extension of that
+   structure; `Lin R` already has the transpose.
+8. **Discrete types.** Categories with finite biproducts are not
+   linearly closed [V]. Tangent 0 for discrete types (as now) is
+   consistent with CHAD's separate tangent types; do not model
+   integers as a biproduct summand of the reals.
+
+### Gaps (not found in what was read)
+- Total primitives with refined domains, in any of these sources.
+- Subgradients or any convention at kinks.
+- Open subsets as *objects* of a CDC or CRDC.
+- The CRDC correctness theorem of CGP (Props 4.9 and 4.10) and the
+  full CHAD correctness proof, including coproducts.
+
+### Next reading
+Primary text of: CGP §4.5 and §5; CHAD §3 to §6 and the coproduct
+rule of the sum-types follow-up; Cruttwell–Lemay's Example 11 (bundles
+over Euclidean spaces) and the definition of differential bundle; and
+the other half of the Jacobian/gradient paper (linear transpose).
 
 ## Suggested order
 
