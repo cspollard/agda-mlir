@@ -564,7 +564,7 @@ the other half of the Jacobian/gradient paper (linear transpose).
 
 ## Spike: AD as a CHAD-style functor on the free category
 
-Status: planned (decided 2026-12-14). Not started.
+Status: planned (decided 2026-12-14); reading done, plan revised below. Prototype not started.
 
 **Why a spike, and why now.** Phase 4b (a lawful model for the sum laws)
 is deferred: its junk-value congruences exist only because the reference
@@ -617,7 +617,126 @@ for a refined object, coproducts for guards), not a rewrite.
   (for example, a target category we do not have), or if the existing AD
   cannot be re-expressed without rewriting its tests.
 
-**Reading first** (from the literature section): CHAD §3 to §6, the
+### Reading results, checked against this plan (2026-12-14)
+
+Sources, read by subagents from the PDF text (arXiv 2103.15776v6 CHAD
+§§2.3-2.6, 4, 5.2, 6.2, 7.2-7.5, 8, 10, 11.2; 2110.00446v2 in full;
+2101.10491 (Cruttwell-Gallagher-Pronk, the id I first gave was wrong);
+1910.07065). Caveats: restriction bars were lost in extraction, the
+RD.6/RD.7 text is garbled (check against the PDF before formalising),
+I have not myself re-read the passages, and the body of 2210.08530
+(partiality and logical relations) was not read.
+
+**What was found.**
+- *CHAD target (§5, §6, Thm B).* Not a free cartesian category over a new
+  signature: a strictly (locally) indexed category `L : C^op → Cat` with
+  biproducts in each fibre and linear-function objects `A ⊸ B`
+  representable in `C`. The functors land in `Σ_C L` (forward) and
+  `Σ_C L^op` (reverse), with homs `C(A₁, B₁ × (A₂ ⊸ B₂))`, resp. the
+  op version `C(A₁, B₁) × L(A₁)(B₂, A₂)`.
+- *Per primitive.* The user supplies `Dop` and `Dop^t`, linear in the
+  tangent, with the obligation `⟦Dop⟧ = D⟦op⟧`, `⟦Dop^t⟧ = D⟦op⟧^t`.
+  Fan-out in reverse mode needs `+` on cotangents.
+- *Correctness (§8).* Subsconing over `Set × Σ CMon`; the base-type
+  relation is "f is differentiable, primal agrees, derivative is Df"; the
+  only obligation is that primitives respect it. Needs no category of
+  smooth maps. Claimed at first-order types only.
+- *Sums (2110.00446).* Full treatment: tangent `case p of {ℓᵢ → Tan τᵢ}`,
+  a dependent linear type over the primal; the target needs an extensive
+  strictly indexed category (Thm C, Def 31, Lemma 32). The erased,
+  simply typed version (Appendix C) is `Tan(A+B) = Tan A × Tan B`, with
+  `inl ↦ λv.⟨v,0⟩` and `inr ↦ λv.⟨0,v⟩`, correct by a manual logical
+  relation with weak coproducts.
+- *Conditionals (CGP Def 3.1, Prop 4.1).* Target: a basic reverse
+  differential restriction category with countable joins of disjoint maps.
+  `if b then m else n = ⟦b⟧_T ⟦m⟧ ∨ ⟦b⟧_F ⟦n⟧`, defined only on the union
+  of two open guards, so undefined (with its derivative) on the boundary.
+  A total `if` on a closed predicate (`x ≤ y`) is not covered. With all
+  restriction idempotents equal to 1 the structure is a plain CRDC (so
+  total smooth maps on `Rⁿ` need no restriction structure). RD.1-RD.5
+  are as recorded; RD.8 (the restriction of `R[f]` is `f̄ × 1`) and RD.9
+  are the additions for partiality. Correctness (Props 4.9, 4.10) needs
+  `⟦opᴿ⟧ = R[⟦op⟧]` for each primitive and is argued by induction on the
+  operational semantics, not by a universal property.
+- *Gaps confirmed.* Nothing treats kinks, subgradients, comparison
+  primitives (correctness only for programs whose semantics is
+  differentiable), open-subset or refined base types, or any array
+  operation but `map` (CHAD §10; statically sized arrays).
+
+**What this changes in the spike.**
+1. *The target need not be indexed, for products.* Forward mode is a
+   cartesian functor `Syn Σ → Syn Σ′` sending `A` to the bundle
+   `T A = A × Tan A` (with `Tan` by recursion on `A`, so `Tan (A × B) =
+   Tan A × Tan B`) and `f` to `D[f] : T A → T B`; this is CDC-style, with
+   linearity a property proved in the correctness step, not typed. The
+   existing `Universal` already takes any cartesian target and a
+   per-base-type object, so the risk "Universal cannot change signature"
+   largely goes away for forward mode. (My inference; CHAD's indexed
+   target is what makes linearity typed.)
+2. *Reverse mode is not a cartesian functor.* Fan-out becomes `+`, so
+   `R` lands in a lens-like category (CHAD's `Σ_C L^op`; CRDC's `R[f] :
+   A × B → A`), which I believe is symmetric monoidal with comonoid
+   structure but not cartesian (unverified). So "reverse reusing forward"
+   and `Universal` do not apply to it. Reverse is a separate question:
+   define `R` by recursion on syntax, as the existing AD does, and prove
+   it correct by induction using RD.1-RD.5.
+3. *The correctness statement changes.* At first order no logical
+   relation is needed if the semantic side is a category with a tangent
+   functor: two cartesian functors out of `Syn Σ` that agree on
+   generators are equal (`⟦⟧-unique`), so `⟦ D f ⟧ = T_sem ⟦ f ⟧` once
+   `⟦ Dop ⟧ = T_sem ⟦ op ⟧` for each primitive. This is the same shape as
+   CGP's `⟦opᴿ⟧ = R[⟦op⟧]`. The cost is a semantic cartesian category with
+   tangent functor over abstract scalars (`Sets` is not one: arbitrary
+   functions have no derivative). It would be a parameter, a record of
+   the CDC axioms (CDC.1-5), as the current AD already treats "is the
+   derivative of" abstractly; a spec with no model is vacuous, so state
+   which model is intended (polynomial maps over a semiring, say) or
+   record that none is built. `Syntax.Free.Relation` would not be needed
+   for the spike and is kept for higher-order or relational statements
+   (a base relation that is not an equivalence would need it
+   generalised).
+4. *Sums and guards.* The simply typed treatment (`Tan(A+B) = Tan A ×
+   Tan B`, zero in the off-branch) is enough for a first-order
+   conditional and needs no dependent types or extensive indexed
+   categories. It still does not cover `x ≤ y` or kinks: the
+   tie-breaking convention stays an addition outside any theorem, to be
+   recorded in PLAN.md §1.8 as before.
+5. *Refined domains have no template.* No source covers a base type that
+   is an open subset with a distinct tangent. CHAD's separate-tangent
+   recursion permits it but its proof is for total `Rⁿ`; CGP's partial
+   setting keeps tangent = object. A clean total source with refined
+   domains would be our own extension; keep the spike on total scalars
+   and treat refined domains as separate research with higher risk than
+   I earlier suggested.
+6. *Arrays.* Only `map` is worked out in the literature, so `reduce`,
+   einsum and window scatter are our own extension; the spike's one
+   non-trivial shape tests our code, not a published result.
+
+**Revised scope and deliverables.**
+1. Forward mode: `Tan` on `Obj`, the bundle `T`, `D[op]` for a small
+   signature, and the functor via `Universal`; check it reproduces the
+   existing forward AD on that signature.
+2. A semantic target with tangent functor as a parameter (CDC.1-5), and
+   the correctness theorem by `⟦⟧-unique`.
+3. Reverse mode: `R` by recursion on syntax into the bundle-and-lens
+   shape, `+` for fan-out, correctness by induction with RD.1-RD.5,
+   compared with `AD.Reverse.Deriv`.
+4. The comparison and recommendation as before, plus: does the forward
+   functor make `AD.Body` and `AD.Full` shorter or only different?
+
+**New stop condition.** If no model of the semantic differential
+structure can be stated over abstract scalars without analysis, record
+that and stop: the correctness theorem would then only be relative to a
+postulated structure, which the style rules forbid as a postulate but
+allow as a module parameter.
+
+**Still to read.** The body of 2210.08530; CHAD §9 and §11; the exact
+RD.6/RD.7 and the CRDC derivation of forward from reverse
+(`D[f] = ⟨π₀,0,π₁⟩ R[R[f]] π₁`, Cockett et al. Thm 16) from the PDF; and
+CGP's remarks on the `1+1` completion and Heyting negation as
+alternatives at the boundary.
+
+**Reading first** (done; see above; original list): CHAD §3 to §6, the
 coproduct rule of the sum-types follow-up, CGP §4.5 and §5 for
 conditionals, and the CRDC clauses RD.1 to RD.5 as the fibre
 specification.
