@@ -59,6 +59,7 @@ through MLIR.
 | `make test-linalg` | Tensor programs (`linalg.generic`) agree with the oracle; the schedule leaves window scatters alone |
 | `make test-grad` | Reverse-mode gradients agree with finite differences and, emitted, with the oracle |
 | `make size-forward` | Op counts of forward-mode AD (`D f`) against the primal and the reverse mode, before and after fusion |
+| `make test-forward` | Forward-mode derivatives agree with finite differences and, emitted, with the oracle |
 | `make test-io` | Effectful programs: stdout, stderr, files and exit code equal the reference handler's |
 | `make test-rng` | Random-number generators, Feistel permutations and the data-dependent gather: bit-exact against the oracle and a NumPy replay, plus statistical checks |
 | `make mnist` | MNIST inference (MLP, CNN) against NumPy. Downloads MNIST into `build/mnist/raw` on first run |

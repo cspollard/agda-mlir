@@ -261,7 +261,8 @@ open import Codegen.Functor Σ using (emit)
 open import Signature.Full using (printΣ; eqΣ)
 open import Codegen.CSE Σ eqΣ using (cseC)
 
-private
+-- (a module, not private: Testing.Forward reuses these helpers)
+module Helpers where
   -- Every f64 entry of a value, leaf by leaf, with the leaf's type.
   entries : ∀ A → ⟦ A ⟧ₒ → List (Ty ∧ List Float)
   entries (‵ tensor Z f64) x = (tensor Z f64 , List.map x (positions Z)) ∷ []
@@ -324,6 +325,8 @@ private
         where pick : Maybe (Case.In c ⇒ Case.In c) → _
               pick nothing  = go (k + 1) cs
               pick (just g) = (k , (c , g)) ∷ go (k + 1) cs
+
+open Helpers public
 
 module E = Emit printΣ
 
