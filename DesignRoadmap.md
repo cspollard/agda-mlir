@@ -170,12 +170,10 @@ on a branch.
    model of the axioms. One surprise: `⟦⟧-resp-≈` in `Sets` takes the
    argument explicitly. The `Fuse` view machinery stays; it is what
    the engine in phase 5 replaces.
-4. **Setoid-valued semantics.** The pointwise laws (`reduce-id`,
-   `reduce-∘`) need a target whose equality is the semiring's `≈`:
-   build a model in agda-categories' `Setoids` next to the
-   `≡`-based one. Then the sum-reduction laws become axioms, and
-   `mfuse` becomes a conditional axiom. The slowest phase:
-   `Semantics.Lawful` has to be reorganised around it.
+4. **Setoid-valued pointwise semantics.** Scoped in "Phase 4 in detail"
+   below: a `Setoids` model with pointwise equality on tensors, so
+   `mfuse` becomes an axiom. The lawful (`≈`) model for the sum laws is
+   deferred.
 5. **Generic rewrite engine.** Orient the axioms; matching and
    soundness are proved once against the theory. It replaces `fuse`,
    `mfuse` and their per-pass `View`s. CSE stays as it is: it is a
@@ -183,6 +181,85 @@ on a branch.
 6. **AD and codegen.** Show that AD preserves the theory (easier once
    AD is a functor, item 3). Codegen needs no change if it only sees
    the already-rewritten term.
+
+### Phase 4 in detail
+
+Findings from reading `Pointwise`, `MapFuse`, `Laws.Lawful` and
+`Semantics.Lawful` (not yet tried in Agda).
+
+**The obstacle is two different things.** The earlier note ("the
+pointwise laws need the semiring's `≈`") conflated them.
+
+- `mfuse` is pointwise only because `--safe` has no function
+  extensionality: tensors are functions, and composing index maps agrees
+  with composing their meanings only entry by entry. It holds in a
+  *raw* semiring model, with `≡` on scalars. No laws needed.
+- `reduce-id` and `reduce-∘` hold only up to the semiring's `≈`
+  (`∑-δˡ`, `!-∘`). They need a lawful scalar model. They are unused by
+  any other module today.
+
+**4a. Pointwise model (raw semirings, no new assumptions).**
+- Interpret `Linalg` in agda-categories' `Setoids` (it has
+  `Setoids-Cartesian`) with `≡` setoids on scalars and pointwise
+  setoids on tensors. The setoid on `⟦ A ⟧ₒ` is exactly `Pointwise.Eq`,
+  so `≋`, `≋-refl`, `≋-trans` and `⟦⟧-resp` come for free: a morphism of
+  `Setoids` respects equality by construction. `gen-resp` becomes the
+  proof that each generator is a setoid morphism.
+- Add `mfuse` as a conditional axiom of `LinalgTh` (the side conditions
+  `proj?` and validity are indices of the axiom). Its soundness is the
+  existing content of `MapFuse.Sound` (`gather-precomp`, `gather-L`,
+  `gather-R`, `fuseView-sound`), restated as `th-sound` for one case.
+  `mfuse-≈ : mfuse f ≈ f` in the quotient, and `mfuse-sound` follows.
+- `fusion` stays valid here (it is `refl`).
+- Deletes: `Pointwise`'s relation and `⟦⟧-resp` induction, the
+  per-constructor induction in `mfuse-sound`.
+
+**4b. Lawful model (`≈`): deferred.**
+- The sum laws (`reduce-id`, `reduce-∘`) need a model whose scalar
+  equality is the semiring's `≈`. A `Setoids` model with `≈` needs every
+  generator to respect `≈` on *every* input, because a morphism of
+  `Setoids` is total. That would force congruence of the total
+  operations at their junk values (`÷` at `y ≈ 0`, `ln` at `x ≤ 0`,
+  `⊔` and `≥ᶜ` at ties) and so a record of extra hypotheses
+  (`CongruentOps`). Those hypotheses are an artifact of the model's
+  totality: a defined program never evaluates them. Avoid them.
+- Nothing uses the sum laws today (`Laws.Lawful` is not imported by any
+  other module), and the phase 5 engine needs only `fusion` and
+  `mfuse`, which 4a covers. So do not build 4b now.
+- When a pass needs a sum law (for example scatter/gather duality in
+  AD), prove it relative to definedness, in the style of
+  `AD.Reverse.Correct`: `Def f x → rewritten f x ≈ f x`. Inside the
+  domain congruence is derivable from the field laws, with no extra
+  assumption (not yet checked in Agda): `y # 0` is stable under `≈`;
+  `÷-def` gives `x ÷ y ≈ x' ÷ y'` for `y # 0`; `log-cong` takes its
+  positivity proofs; exp, sine and cosine are congruences by agda-reals'
+  `IsExp` and `IsTrig`; `√-cong` is in agda-reals' `IsSqrt` (here in
+  `LawfulDeriv`). Ties are excluded by `NoTie`, as in the derivative
+  theorems.
+- Not worth doing for one lemma: put definedness in the model (a
+  category of partial maps, a restriction category). `Interpret` and
+  `Universal` need a total cartesian category.
+- If theories later need two models, a theory inclusion lemma in
+  `Quotient` (`f ≈ g` in a smaller theory gives it in a larger one)
+  will be needed; add it then.
+
+**Order inside the phase.** Only 4a: no design decision, removes
+code, gives `mfuse` as an axiom. 4b is deferred (above); the engine of
+phase 5 does not need it.
+
+**Checks.** After each step: `make check`, `make profile` (the
+`Setoids` model is new in the heaviest area; compare `Signature.Linalg.*`
+times against today's 0.2 to 0.3 s), then the full checklist before a
+commit.
+
+**Risks.**
+- agda-categories' `Setoids` object levels (`c ⊔ ℓ`): `Universal` takes
+  a `CartesianCategory o ℓ e`; the model's levels must line up with the
+  uses of `Reference`.
+- Agda may be slow on records of setoid morphisms over `Linalg`; if so,
+  keep generator respect proofs in a separate module.
+- `Interpret.Over` requires the theory at `Set`; the `mfuse` axiom's
+  side conditions are `True (…)` or a view, both in `Set`.
 
 ### Why this order
 
