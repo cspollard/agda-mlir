@@ -8,7 +8,8 @@
 --
 --   fuse-≈     : fuse f ≈ f   in the quotient by LinalgTh (the pass is an
 --                oriented axiom, Signature.Linalg.Theory), hence
---   fuse-sound : ⟦ fuse f ⟧ x ≡ ⟦ f ⟧ x      in every model of the axioms
+--   fuse-sound : ⟦ fuse f ⟧ x ≋ ⟦ f ⟧ x      in every model of the axioms
+--                (≋: entry by entry, Signature.Linalg.Pointwise)
 --
 -- Matching is through a view (View), so that the proof never meets a
 -- stuck catch-all clause.
@@ -21,7 +22,6 @@ open import Data.Bool.Base using () renaming (T to True)
 open import Data.Bool.Properties using () renaming (T? to True?)
 open import Data.Product.Base using (_,_)
 open import Relation.Nullary.Decidable.Core using (Dec; yes; no)
-open import Relation.Binary.PropositionalEquality.Core using (_≡_)
 
 open import Syntax.Ty
 open import Signature.Linalg
@@ -30,7 +30,6 @@ open import Linear.Index using (_⇒ⁱ_)
 open import Syntax.Free Linalg
 import Syntax.Free.Quotient
 open import Signature.Linalg.Theory using (LinalgTh; fusion)
-import Signature.Linalg.Laws as Laws
 
 private
   variable
@@ -92,12 +91,14 @@ fuse-≈ π₂        = Q.≈-refl
 fuse-≈ ⟨ f , g ⟩ = Q.unique (Q.≈-trans Q.project₁ (Q.≈-sym (fuse-≈ f)))
                             (Q.≈-trans Q.project₂ (Q.≈-sym (fuse-≈ g)))
 
--- In the reference semantics, over every raw semiring.
+-- In the reference semantics, over every raw semiring: entry by entry
+-- (the axioms of LinalgTh are sound for the pointwise equality, because
+-- mfusion is; fusion alone holds on the nose).
 
 module Sound {c ℓ} (R : Scalar → RawSemiring c ℓ) (ops : RealOps R) where
   open Reference R ops
-  open Laws.Raw R ops using (th-sound)
-  module O = Over LinalgTh th-sound
+  open import Signature.Linalg.Pointwise R ops using (Eq; ≋-refl)
+  open import Signature.Linalg.Theory.Sound R ops using (resp-≈)
 
-  fuse-sound : ∀ (f : A ⇒ B) x → ⟦ fuse f ⟧ x ≡ ⟦ f ⟧ x
-  fuse-sound f x = O.⟦⟧-resp-≈ (fuse-≈ f) x
+  fuse-sound : ∀ (f : A ⇒ B) x → ⟦ fuse f ⟧ x ≋⟨ B ⟩ ⟦ f ⟧ x
+  fuse-sound {A = A} f x = resp-≈ (fuse-≈ f) (≋-refl A x)
