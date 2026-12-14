@@ -564,7 +564,7 @@ the other half of the Jacobian/gradient paper (linear transpose).
 
 ## Spike: AD as a CHAD-style functor on the free category
 
-Status: reading done; forward-mode prototype done for scalar bodies on branch `dev/AD-restructure` (see "Prototype result"); reverse mode and tensors not started.
+Status: reading done; forward-mode prototype done for scalar bodies on branch `dev/AD-restructure` (see "Prototype result"); tensor prototype (map, sum reductions, scatter) done; reverse mode not started.
 
 **Why a spike, and why now.** Phase 4b (a lawful model for the sum laws)
 is deferred: its junk-value congruences exist only because the reference
@@ -766,6 +766,63 @@ keep it. Its value is higher derivatives and forward-over-reverse, not
 shorter proofs. Whether to restructure the reverse mode around a shared
 differential-structure spec (RD.1 to RD.5) is the remaining open
 question; refined domains and guards remain separate research.
+
+### Prototype result: tensors (map, sum reduction, scatter)
+
+Files: `src/AD/Forward/Linalg.agda` (about 160 lines),
+`src/AD/Forward/CorrectRel.agda` (about 90). `make check` passes;
+`make profile` total 50.2 s (47.2 to 49.4 s on earlier runs, so within
+run-to-run variation); `AD.Forward.Linalg` 0.84 s, `CorrectRel` 0.36 s.
+Not committed; no existing module changed except `Everything`, and
+`AD.Forward` and `Body` gained a target signature and public exports.
+
+**What was built.**
+- `AD.Forward` now has a source signature `Σ` and a target `Σ′`. The
+  fragment `SumLinalg` (Linalg without max reductions and `mapReduce`) is
+  the source; the target is all of `Linalg`. `Universal` already allowed
+  this, so the risk named in the plan (a target that is a different
+  signature) did not materialise.
+- Forward rules: `reduce` (sum) and `scatterᵃ` are linear, so
+  `⟨ op x , op x′ ⟩`. `map fs b` is `⟨ map fs b xs , map (fs ++ fs) b′
+  (xs ++ xs′) ⟩`, where `b′` is the tangent of the scalar body read off
+  `D b` (the body functor of `AD.Forward.Body`) through two small
+  shuffles, `zipArgs` and `unzipIns`, and the existing `L`, `R`,
+  `append`, `_++ᵐ_` of `MapFuse.Base`.
+- `AD.Forward.CorrectRel`: `D-correct` up to the logical relation of
+  `Syntax.Free.Relation`, with the generator obligation and the
+  congruence of target morphisms. The cases are those of
+  `AD.Forward.Correct` (by definition) except composition, which uses
+  `resp`.
+- Generator cases of `Linalg`: `reduce` and `scatterᵃ` by `refl`; `map`
+  from the gather lemmas of `Signature.Linalg.Theory.Sound` and the
+  scalar `D-correct`, plus two small inductions (`unzip-ok`, `zipArgs-ok`).
+
+**Against the plan.**
+- *Corrects an earlier statement.* I wrote that `Syntax.Free.Relation`
+  would not be needed for the spike. It is: tensors are functions, so
+  `≡` needs function extensionality, and the entry-by-entry relation
+  (`Pointwise.Rᵗ`) is what the tensor proof is stated in. The relational
+  layer built for the theories is reused as is.
+- *Confirmed.* The forward rule for `map` reuses the scalar functor, and
+  the correctness proof reuses the lemmas of the theory soundness.
+- *Not covered, with the reason.* `mapReduce`: its validity proof
+  (`validMapReduce`: the axes covered by the maps and the reduction)
+  must be shown again for the doubled list `fs ++ fs`, a list lemma
+  about `covers` not yet written. Max reductions: the tangent is a masked
+  sum, `reduce sum g (map [x ≥ y∘g] · vt)`, which needs `y` read through
+  `g` (an affine embedding `fromⁱ g`), the `ge` flag extracted from the
+  validity proof, and the tie convention (at ties every maximiser gets
+  the tangent, as in `Tᴳ`); its correctness would be up to `≋` only.
+  Both are additions of rules, not changes of design.
+- *Not measured.* Size of the emitted code and its interaction with CSE,
+  which the plan listed. `D` doubles scalar inputs, so the tangent `map`
+  recomputes the primal body; whether CSE and fusion recover this is
+  open.
+- *Not done.* The derivative-along-paths statement for `D`, and
+  connecting `D-correct` to `AD.Full.Correct.Tᴳ` (this prototype uses the
+  body `T` from `AD.Forward.Body` and `LR.combine`, which agree with
+  `Tᴳ` for these constructors by definition, but the comparison with the
+  full signature `Σ` of `AD.Full` is not made).
 
 **Revised scope and deliverables.**
 1. Forward mode: `Tan` on `Obj`, the bundle `T`, `D[op]` for a small

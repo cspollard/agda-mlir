@@ -28,10 +28,10 @@
 
 open import Syntax.Sig using (Sig)
 
-module AD.Forward (Σ : Sig) where
+module AD.Forward (Σ Σ′ : Sig) where
 
 open import Syntax.Ty
-import Syntax.Free.Category Σ as C
+import Syntax.Free.Category Σ′ as C
 
 -- The bundle of a base type: value and tangent.
 V : Ty → Obj
@@ -39,5 +39,8 @@ V t = ‵ t × ‵ t
 
 open import Syntax.Free.Universal Σ C.FreeCC V public renaming (⟦_⟧ₒ to Bun)
 
+-- Source Σ, target Σ′: the derivative of a generator of Σ is a term over
+-- Σ′ (equal when the signature is closed under derivatives, as scalar
+-- bodies are; different for a fragment such as the sum-only linalg ops).
 -- Given the derivative of every generator, D.
 module Derivative (Dᴳ : Gens) = Interpret Dᴳ renaming (⟦_⟧ to D)

@@ -12,6 +12,8 @@ import Syntax.Free.Relation
 import AD.Forward
 import AD.Forward.Correct
 import AD.Forward.Body
+import AD.Forward.CorrectRel
+import AD.Forward.Linalg
 import Syntax.Free.Category
 import Syntax.Free.Objects
 import Syntax.Free.Universal
