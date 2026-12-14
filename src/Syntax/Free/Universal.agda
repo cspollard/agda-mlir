@@ -32,7 +32,7 @@ open import Categories.Functor.Cartesian using (IsCartesianF; CartesianF)
 open import Categories.Object.Product.Core (CartesianCategory.U 𝒟) using (Product⇒IsProduct)
 
 import Syntax.Free Σ as F
-open import Syntax.Free.Category Σ using (Free; FreeCC)
+import Syntax.Free.Category Σ as C
 
 module 𝒟 = CartesianCategory 𝒟
 open import Categories.Object.Terminal 𝒟.U using (Terminal)
@@ -66,41 +66,50 @@ module Interpret (⟦_⟧ᴳ : Gens) where
   ⟦ F.π₂ ⟧        = π₂
   ⟦ F.⟨ f , g ⟩ ⟧ = ⟨ ⟦ f ⟧ , ⟦ g ⟧ ⟩
 
-  -- Soundness: equal syntax has equal meaning.
-  ⟦⟧-resp-≈ : {f g : A F.⇒ B} → f F.≈ g → ⟦ f ⟧ ≈ ⟦ g ⟧
-  ⟦⟧-resp-≈ (F.axiom ())
-  ⟦⟧-resp-≈ F.≈-refl          = 𝒟.Equiv.refl
-  ⟦⟧-resp-≈ (F.≈-sym p)       = 𝒟.Equiv.sym (⟦⟧-resp-≈ p)
-  ⟦⟧-resp-≈ (F.≈-trans p q)   = 𝒟.Equiv.trans (⟦⟧-resp-≈ p) (⟦⟧-resp-≈ q)
-  ⟦⟧-resp-≈ (F.∘-resp-≈ p q)  = 𝒟.∘-resp-≈ (⟦⟧-resp-≈ p) (⟦⟧-resp-≈ q)
-  ⟦⟧-resp-≈ F.assoc           = 𝒟.assoc
-  ⟦⟧-resp-≈ F.identityˡ       = 𝒟.identityˡ
-  ⟦⟧-resp-≈ F.identityʳ       = 𝒟.identityʳ
-  ⟦⟧-resp-≈ (F.!-unique f)    = T.!-unique ⟦ f ⟧
-  ⟦⟧-resp-≈ F.project₁        = P.project₁
-  ⟦⟧-resp-≈ F.project₂        = P.project₂
-  ⟦⟧-resp-≈ (F.unique p q)    = P.unique (⟦⟧-resp-≈ p) (⟦⟧-resp-≈ q)
+  -- Soundness: equal syntax has equal meaning, for the equality of a
+  -- theory Th, given that its equations hold in 𝒟.  The empty theory
+  -- (Syntax.Free) is exported below: no obligation.
+  module Over (Th : F.Theory)
+              (⟦⟧-axiom : ∀ {A B} {f g : A F.⇒ B} → Th f g → ⟦ f ⟧ ≈ ⟦ g ⟧) where
+    import Syntax.Free.Quotient Σ Th as Q
+    open C.Over Th using (Free; FreeCC)
 
-  -- Functoriality.
-  ⟦_⟧F : Functor Free 𝒟.U
-  ⟦_⟧F = record
-    { F₀           = ⟦_⟧ₒ
-    ; F₁           = ⟦_⟧
-    ; identity     = 𝒟.Equiv.refl
-    ; homomorphism = 𝒟.Equiv.refl
-    ; F-resp-≈     = ⟦⟧-resp-≈
-    }
+    ⟦⟧-resp-≈ : {f g : A F.⇒ B} → f Q.≈ g → ⟦ f ⟧ ≈ ⟦ g ⟧
+    ⟦⟧-resp-≈ (Q.axiom ax)      = ⟦⟧-axiom ax
+    ⟦⟧-resp-≈ Q.≈-refl          = 𝒟.Equiv.refl
+    ⟦⟧-resp-≈ (Q.≈-sym p)       = 𝒟.Equiv.sym (⟦⟧-resp-≈ p)
+    ⟦⟧-resp-≈ (Q.≈-trans p q)   = 𝒟.Equiv.trans (⟦⟧-resp-≈ p) (⟦⟧-resp-≈ q)
+    ⟦⟧-resp-≈ (Q.∘-resp-≈ p q)  = 𝒟.∘-resp-≈ (⟦⟧-resp-≈ p) (⟦⟧-resp-≈ q)
+    ⟦⟧-resp-≈ Q.assoc           = 𝒟.assoc
+    ⟦⟧-resp-≈ Q.identityˡ       = 𝒟.identityˡ
+    ⟦⟧-resp-≈ Q.identityʳ       = 𝒟.identityʳ
+    ⟦⟧-resp-≈ (Q.!-unique f)    = T.!-unique ⟦ f ⟧
+    ⟦⟧-resp-≈ Q.project₁        = P.project₁
+    ⟦⟧-resp-≈ Q.project₂        = P.project₂
+    ⟦⟧-resp-≈ (Q.unique p q)    = P.unique (⟦⟧-resp-≈ p) (⟦⟧-resp-≈ q)
 
-  -- It is a cartesian functor: it preserves the terminal object and
-  -- binary products (here: strictly).
-  ⟦⟧-isCartesian : IsCartesianF FreeCC 𝒟 ⟦_⟧F
-  ⟦⟧-isCartesian = record
-    { F-resp-⊤ = T.⊤-is-terminal
-    ; F-resp-× = Product⇒IsProduct P.product
-    }
+    -- Functoriality.
+    ⟦_⟧F : Functor Free 𝒟.U
+    ⟦_⟧F = record
+      { F₀           = ⟦_⟧ₒ
+      ; F₁           = ⟦_⟧
+      ; identity     = 𝒟.Equiv.refl
+      ; homomorphism = 𝒟.Equiv.refl
+      ; F-resp-≈     = ⟦⟧-resp-≈
+      }
 
-  ⟦_⟧CF : CartesianF FreeCC 𝒟
-  ⟦_⟧CF = record { F = ⟦_⟧F ; isCartesian = ⟦⟧-isCartesian }
+    -- It is a cartesian functor: it preserves the terminal object and
+    -- binary products (here: strictly).
+    ⟦⟧-isCartesian : IsCartesianF FreeCC 𝒟 ⟦_⟧F
+    ⟦⟧-isCartesian = record
+      { F-resp-⊤ = T.⊤-is-terminal
+      ; F-resp-× = Product⇒IsProduct P.product
+      }
+
+    ⟦_⟧CF : CartesianF FreeCC 𝒟
+    ⟦_⟧CF = record { F = ⟦_⟧F ; isCartesian = ⟦⟧-isCartesian }
+
+  open Over F.noAxioms (λ ()) public
 
   -- Uniqueness: any assignment of morphisms (on the same objects) that
   -- preserves the cartesian structure and agrees with ⟦_⟧ᴳ on

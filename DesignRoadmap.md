@@ -108,7 +108,8 @@ be split out.
 
 ## Plan for item 1: equational theories, incrementally
 
-Untested design. Phase 1 is also the test of it.
+Status: phases 1 and 2 are done (commit `dca8f6a` and the one after
+it). The design held up; the notes are under each phase.
 
 ### Design
 
@@ -140,10 +141,21 @@ on a branch.
    unchanged. Riskiest for name resolution (`hiding (Δ)`, the
    `Category` instances in `Syntax.Free.Category`, derived `≈`
    lemmas), but confined to `Syntax/Free*`.
+   **Done.** Only `Universal` matched on `≈` constructors. `make
+   profile` total 46.4 s against a 47.2 s baseline.
 2. **Generalise `Universal`.** `⟦⟧-resp-≈` gets one new case, `axiom`,
    taking the obligation `∀ ax → ⟦ lhs ⟧ ≈ ⟦ rhs ⟧`. The current
    `Universal` is the empty-theory case (no obligation), so there is no
    second version. Uniqueness is unchanged.
+   **Done**, as a submodule: `Interpret.Over Th ⟦⟧-axiom` holds
+   `⟦⟧-resp-≈`, `⟦_⟧F`, `⟦⟧-isCartesian` and `⟦_⟧CF`, and
+   `Syntax.Free.Category.Over Th` holds `Free` and `FreeCC`. Each
+   module re-exports the empty-theory instance (`open Over noAxioms …
+   public`), so no importer changed. `⟦⟧-unique` does not depend on the
+   theory. Checked with a non-empty theory in a scratch file. `Theory`
+   is at `Set`, so a theory cannot be the kernel of an interpretation
+   into a category with equality at a higher level (`e`); real
+   theories are syntactic, so this should not matter.
 3. **First real theory: `fusion`.** It is `refl` in the reference
    semantics. Delete the duplicate statement in
    `Signature.Linalg.Laws.Raw` and state `Fuse` as "oriented axiom plus
