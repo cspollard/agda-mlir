@@ -80,6 +80,10 @@ be split out.
   base type) for refined domains, not a plain CRDC. Together with items 2's iteration, differentiate
   loops. This overlaps with the AD library extraction
   ([Factorization.md](Factorization.md) §3).
+- **Chosen plan: [ADPlan.md](ADPlan.md)** (2026-12-14). Forward and
+  reverse mode as the functors into `Σ_C L` and `Σ_C L^op` (CHAD) over a
+  typed linear fibre language, both from `Universal`; reverse derived by
+  transposition. It supersedes the AD options below where they differ.
 
 ### 4. Monoidal structure is implicit
 
@@ -372,8 +376,10 @@ Cartesian differential categories* (arXiv 2211.01835); Vákár, Smeding,
 *CHAD* (arXiv 2103.15776) and Lucatelli Nunes, Vákár, *CHAD for
 expressive total languages* (arXiv 2110.00446); nLab: *tangent bundle
 category*, *cartesian differential category* (both mostly summary).
-Not re-read this round: Elliott, *The simple essence of automatic
-differentiation*; Fong, Spivak, Tuyéras, *Backprop as functor*.
+Not re-read this round: Fong, Spivak, Tuyéras, *Backprop as functor*.
+(Elliott, *The simple essence of automatic differentiation*, was read in
+part afterwards: see "Automatic differentiation: literature, current
+state, options".)
 
 ### What the sources establish
 
@@ -564,7 +570,8 @@ the other half of the Jacobian/gradient paper (linear transpose).
 
 ## Spike: AD as a CHAD-style functor on the free category
 
-Status: reading done; forward-mode prototype done for scalar bodies on branch `dev/AD-restructure` (see "Prototype result"); tensor prototype (map, sum reductions, scatter) done; reverse mode not started.
+Status: superseded as a plan by [ADPlan.md](ADPlan.md); kept as the
+record of the reading and the prototypes. Reading done; forward-mode prototype done for scalar bodies on branch `dev/AD-restructure` (see "Prototype result"); tensor prototype (map, sum reductions, scatter) done; reverse mode not started.
 
 **Why a spike, and why now.** Phase 4b (a lawful model for the sum laws)
 is deferred: its junk-value congruences exist only because the reference
@@ -673,13 +680,13 @@ I have not myself re-read the passages, and the body of 2210.08530
    per-base-type object, so the risk "Universal cannot change signature"
    largely goes away for forward mode. (My inference; CHAD's indexed
    target is what makes linearity typed.)
-2. *Reverse mode is not a cartesian functor.* Fan-out becomes `+`, so
-   `R` lands in a lens-like category (CHAD's `Σ_C L^op`; CRDC's `R[f] :
-   A × B → A`), which I believe is symmetric monoidal with comonoid
-   structure but not cartesian (unverified). So "reverse reusing forward"
-   and `Universal` do not apply to it. Reverse is a separate question:
-   define `R` by recursion on syntax, as the existing AD does, and prove
-   it correct by induction using RD.1-RD.5.
+2. *Reverse mode.* Fan-out becomes `+`, so `R` lands in CHAD's
+   `Σ_C L^op` (CRDC's `R[f] : A × B → A`). *Corrected 2026-12-14:* this
+   note first said that category is not cartesian. It is, when the fibres
+   `L(A)` have biproducts (CHAD): products are `(A × B, X ⊕ Y)`, and
+   pairing sums cotangents through the codiagonal. So reverse mode also
+   comes from `Universal`, with transposition as the per-generator input;
+   see [ADPlan.md](ADPlan.md) §2, stage 3.
 3. *The correctness statement changes.* At first order no logical
    relation is needed if the semantic side is a category with a tangent
    functor: two cartesian functors out of `Syn Σ` that agree on
@@ -758,7 +765,8 @@ not yet run, since no existing module changed except `Everything`.
   linalg generators (`map`, `reduce`, scatter), whose forward rule needs
   a `map` over tensors with both primals and tangents, body `D` of the
   scalar body (this should reuse `Dᴳ` of `Body` through `D`);
-  reverse mode as a functor (still believed not cartesian); and the cost
+  reverse mode as a functor (possible: see the correction in "What this
+  changes" item 2, and [ADPlan.md](ADPlan.md) stage 3); and the cost
   of `D` on large programs (it doubles every scalar and may defeat CSE).
 
 **Interim recommendation.** The forward functor is cheap and correct, so
@@ -831,9 +839,9 @@ Not committed; no existing module changed except `Everything`, and
    existing forward AD on that signature.
 2. A semantic target with tangent functor as a parameter (CDC.1-5), and
    the correctness theorem by `⟦⟧-unique`.
-3. Reverse mode: `R` by recursion on syntax into the bundle-and-lens
-   shape, `+` for fan-out, correctness by induction with RD.1-RD.5,
-   compared with `AD.Reverse.Deriv`.
+3. Reverse mode: superseded by [ADPlan.md](ADPlan.md) stage 3 (`D⃖` into
+   `Σ_C L^op` by `Universal`, rules by transposition), checked against
+   `AD.Reverse.Deriv`.
 4. The comparison and recommendation as before, plus: does the forward
    functor make `AD.Body` and `AD.Full` shorter or only different?
 
@@ -843,7 +851,40 @@ that and stop: the correctness theorem would then only be relative to a
 postulated structure, which the style rules forbid as a postulate but
 allow as a module parameter.
 
-**Still to read.** The body of 2210.08530; CHAD §9 and §11; the exact
+**Read since (2026-12-14, by me, from the arXiv PDF text; math partly
+garbled by extraction): CHAD §10 and §11.**
+- *Arrays are per primitive.* §10 adds `map(x.t, s)` to the source and two
+  hand-written target primitives, `Dmap` (forward) and `Dmap^t` (reverse);
+  correctness is an extension of the induction proof (Appendix A, not read).
+  `fold`, `filter`, `zipWith`, scatter, gather, `generate` and indexing are
+  claimed to work the same way and left to future work.  There is no generic
+  principle for array operations.  The generic part is §11.2: free category
+  on the operations, a target with the right structure, the universal
+  property for the functor, subsconing for correctness; the per-primitive
+  input is `D op` and `D op^t` with a correctness obligation.  That is our
+  `Dᴳ` / `Dᴳ-ok` split, so hand-writing `Dᴳ` per generator is what the
+  literature does too.
+- *Reverse `map`.* Its cotangent is `sum (map fst zs) + r (map snd zs)`:
+  reduction is the dual of broadcast.  Our `scatterᵃ` and reading through an
+  affine map are the same pair, which is the likeliest route to deriving a
+  generator's reverse rule from its forward rule (transpose the access
+  pattern) instead of writing both.  A generic loop-nest generator (pointwise
+  body, affine access pattern, combiner) is not in CHAD; it would be new.
+- *Interleaving (§11.1).* CHAD's forward mode is two passes over separate
+  primal and tangent arrays ("struct of arrays"), our variant A.  They note
+  that interleaving the primal and tangent computations saves memory, and
+  that an SoA-to-AoS step is needed to make it efficient.  `MapPair` and
+  `mapReducePair` are that interleaving; the timings above (B 10x on
+  matmul) show what the materialised pair costs.
+- *Sums, (co)inductive types, unsized arrays* need a genuinely indexed
+  target (tangent type depending on the base point), per CHAD §11.2 citing
+  2110.00446 (the unsized-array remark is from an older version's footnote
+  and unverified).  Our statically known shapes avoid it.
+- *§11.3:* CHAD is a framework for any analysis that accumulates in a
+  commutative monoid, not only AD; the functor is the general part.
+
+**Still to read.** The body of 2210.08530; CHAD §9 and Appendix A (the
+correctness proof for `map`); the exact
 RD.6/RD.7 and the CRDC derivation of forward from reverse
 (`D[f] = ⟨π₀,0,π₁⟩ R[R[f]] π₁`, Cockett et al. Thm 16) from the PDF; and
 CGP's remarks on the `1+1` completion and Heyting negation as
@@ -855,9 +896,8 @@ conditionals, and the CRDC clauses RD.1 to RD.5 as the fibre
 specification.
 
 **Risks.**
-- The spike may show that tangent and cotangent types need the target
-  to be a different signature from the source, which `Universal` does
-  not yet support for generators.
+- (Resolved.) A target signature different from the source: `Universal`
+  already allows it (see "Prototype result: tensors").
 - Without function extensionality the linearity lemmas may only hold up
   to `≋`; the relational layer covers this but the statements get longer.
 - Float deviations (underflow, tie convention) are invisible to a clean
@@ -1075,13 +1115,179 @@ the current rules.  The first entry of each result was checked to agree across v
   is the other regime); `D` here is one directional derivative.
 - A and B are kept only in `Testing.ForwardBench`, as emitted code.
 
+## Automatic differentiation: literature, current state, options
+
+Written 2026-12-14 to be reviewed before we choose a direction.  **The
+direction is now chosen: [ADPlan.md](ADPlan.md)** (the CHAD formulation:
+`Σ_C L` and `Σ_C L^op` over a typed linear fibre language).  This section
+is kept as the record of the options considered; where it differs from
+ADPlan.md, ADPlan.md is right.  It
+gathers what the sections above and below say about AD in one place and
+adds one new line of thought (a factorisation of the Linalg generators,
+from the Elliott cross-reference).  Details and measurements stay in
+"Spike: AD as a CHAD-style functor" and "Literature: categorical
+underpinnings"; this section points into them.
+
+### A. Literature
+
+**Where the sources are.**  The repository holds no literature files.  The
+text of two papers was extracted for this section into
+`build/scratch/chad.txt` (CHAD, arXiv 2103.15776) and
+`build/scratch/elliott.txt` (Elliott, arXiv 1804.00746); `build/` is
+git-ignored, so these are scratch copies, made with `pdftotext` from PDFs
+that the session's fetch tool saved outside the repository.  To redo it:
+fetch the arXiv PDF (needs the user's permission under CLAUDE.md) and run
+`pdftotext -layout`.  Everything else was read through ar5iv HTML by
+subagents.  Nothing below rests on a proof I read.
+
+| source | what it gives us | read |
+|---|---|---|
+| Elliott, *The simple essence of AD* (1804.00746) | the derivative at a point is a linear map; `D̂ f = (f a, D f a)` is a functor into `D_k a b = a → b × (a ⊸_k b)`, parametrised by the category `k` of linear maps (§7); for linear `f`, `D f = f` (Thm 3, `linearD`); reverse mode is `k := Cont` or `Dual` (§12, §13), forward mode is the other association; vector spaces as *representable functors*, with indexed products `exI`, `replI`, `inI`, `jamI`, `crossI = zipWith id` (§10, §15) | §10 and §15 by me from the PDF; the rest by a subagent from ar5iv, appendices B and C and some of A unread |
+| Elliott, *Compiling to categories* (2017) | the matrix/representable-functor details (§7.4, App. A) | not read |
+| Vákár, Smeding, *CHAD* (2103.15776) | the same idea for a higher-order language: the target is a strictly indexed category, `D` is the unique structure-preserving functor out of the free category (Cor. 7.1), per-primitive `D op` and `D op^t`, correctness by subsconing (§8); §10: arrays and `map` need *two hand-written target primitives* `Dmap`, `Dmap^t`, with `fold`, `filter`, `zipWith`, scatter, gather, `generate`, indexing "left to future work"; §11.1: interleaving the primal and tangent passes saves memory (struct of arrays against array of structs); §11.2: the four-step recipe | §10, §11 by me from the PDF; §§2–8 by subagents earlier; §9 and Appendix A (the `map` proof) unread |
+| Lucatelli Nunes, Vákár (2110.00446) | sums and (co)inductive types need a genuinely indexed target (tangent type depends on the base point) | by subagent, in full |
+| Cockett et al. (1910.07065); Cruttwell, Gallagher, Pronk (2101.10491); Lemay (2211.01835, 2308.01131); Cockett, Cruttwell, Gallagher (1208.4068) | reverse derivative categories, `R f : A × B → A`, the semantic base of `AD.Reverse`; CGP gives a differential programming language with a partial setting | by subagent, partly summary; see the Literature section |
+| Fong, Spivak, Tuyéras (backprop as a functor) | not read | not read |
+
+**What the literature establishes, in one paragraph.**  Differentiation is
+a functor out of the free category; the generic parts (chain rule,
+products, correctness by a logical relation) are proved once; each
+generator supplies its own derivative and a proof obligation.  Nobody in
+the sources has a *generic principle for array operations*: CHAD adds
+`map` by hand and defers the rest.  Elliott's representable-functor
+treatment covers sum, broadcast and pointwise lifting over an index
+type, but not non-linear folds (`max`) and only projections and
+injections of a product index, not strides or windows.
+
+### B. What we have
+
+All in `src/AD` (forward mode is on branch `dev/AD-restructure`).
+
+- **Reverse mode** (`AD.Reverse`, `AD.Body`, `AD.Full`).
+  A syntax transformation `R f : A × B ⇒ A` over the same signature, as
+  in reverse derivative categories; not a functor.  Per generator,
+  hand-written (`AD.Full`): an input's cotangent is a sum-`mapReduce`
+  over the iteration space written back through that input's read map
+  (`scatterᵃ` for windows); max routes the gradient through `[x ≥ y]`.
+  Correctness: `AD.Reverse.Correct` (generic, against `T`), the scalar
+  and tensor path-derivative theorems `AD.Body.Deriv`, `AD.Full.Deriv`,
+  checked at run time by `make test-grad`.  MNIST trains to 97.5%.
+- **Forward mode** (`AD.Forward`, `.Body`, `.Linalg`, `.CorrectRel`).
+  `D` is a cartesian functor `𝓕 Linalg ⇒ 𝓕 (Linalg ⊕ MapPair)` with
+  `Bun A` = value and tangent of the same type, so linearity is proved,
+  not typed (not Elliott's `D_k`).  `D-correct` holds entry by entry, up
+  to the tie convention; per-generator obligation `Dᴳ-ok`.
+  Generators (`AD.Forward.Linalg.Syntax`): `map` ↦ `mapPair` (one pass,
+  two results); `reduce` sum and `scatterᵃ` ↦ themselves on value and
+  tangent (linear); `mapReduce` sum ↦ `mapReducePair` (one pass, two
+  accumulators); `reduce` max and `mapReduce` max ↦ a fused max and a
+  second fused masked-sum pass.  Tested: `make test-forward` (oracle
+  against finite differences, emitted code against oracle).
+- **Measured** (`make size-forward`, `make bench-forward`; tables in
+  "Result: the two-accumulator reduction"): `D f` costs about 2–2.7× the
+  primal on matmul, a two-layer MLP and reductions, 1.5× on softmax; the
+  intermediate pair (variant B) costs 10× on large reductions, which
+  `mapReducePair` removes.  Primal-only timings are for one directional
+  derivative; the many-inputs regime (where reverse mode wins) is not
+  measured.
+- **Not done**: reverse mode as a functor; a connection between `D` and
+  `AD.Full.Correct`'s `Tᴳ` as a theorem (they agree by the entry-wise
+  statement for max); Phases 4b, 5, 6 of the spike; the path-derivative
+  theorem for `D`.
+
+**Where the generators stand.**  Linalg has four constructors and six
+rule cases.  The sum-family rules are already uniform, and the cases
+differ only in side conditions:
+
+| generator | reads | body | write | combiner |
+|---|---|---|---|---|
+| `map fs b` | `fs` | `b` | identity | none |
+| `reduce c g` | `[id]` | identity | `g` (index map) | `c` |
+| `mapReduce c fs g b` | `fs` | `b` | `g` (index map) | `c` |
+| `scatterᵃ g` | `[id]` | identity | `g` (affine) | sum |
+
+`AD.Full`'s own comment says windows are separate only because "output
+maps are projections" for the printer.
+
+### C. The idea to evaluate: a factorised, derived `D`
+
+Read in Elliott's terms (reads are `exI`/`replI` generalised to index
+maps, the sum over a fibre is `jamI` generalised, `scatterᵃ` is the
+`Dual` of gather, the pointwise body is `crossI`), a kernel is
+
+```
+Kernel c fs g b  =  Σ_c,g ∘ lift b ∘ ⟨ f₁*, …, fₙ* ⟩
+```
+
+(gather along each read map, apply the scalar body pointwise, combine
+over the fibres of `g`).  The first and last steps are linear when `c`
+is sum.  If that holds, `D` need not be written per generator:
+
+1. linear steps: `D = linearD` (one lemma, Elliott Thm 3);
+2. pointwise lift: `D (lift b) = lift (D b)` (one naturality lemma: a
+   cartesian functor commutes with taking the product over an index set);
+3. composition: the chain rule, already proved;
+4. non-linear combiner (`max`): the only genuinely separate case.  A
+   *bundled combiner* would handle it in the same single pass:
+   `(a,a′) ⊕ (b,b′) = (a,a′)` if `a > b`, `(b,b′)` if `b > a`,
+   `(a, a′+b′)` on a tie, with unit `(−∞, 0)`.  The tie rule is our
+   current convention (every maximiser gets the tangent).
+
+`Kernel` itself is then the fused normal form of the factorisation, which
+is what the code generator wants (no gathered or pointwise intermediates;
+the 10× of variant B is the cost of materialising them).  Reverse mode in
+the same terms: gather ↔ scatter are transposes; the cotangent of input
+`i` is a kernel writing through `fᵢ` with body `∂ᵢb`, which is what
+`AD.Full` already does, so the write map must be allowed to be affine.
+
+### D. Options
+
+| # | option | what it buys | cost and risk |
+|---|---|---|---|
+| 0 | **Status quo**: one `Dᴳ` and one `Dᴳ-ok` per generator, forward and reverse | nothing to build | two rule sets that must stay in step; each new generator costs both; the shared shape is implicit |
+| 1 | **`linearD` for declared-linear generators** (reduce sum, scatterᵃ, later gathers) | removes two hand-written rules and their proofs; matches Elliott Thm 3 | small; needs a "linear" notion that is a property, not a type |
+| 2 | **Single-pass max by a bundled combiner**: a `mapReducePair` variant with a max-on-bundles combiner | removes the second pass and the mask, evaluates the body once, deletes `maxStep`, `maskDD` and the max cases; testable with the current harness | the printer needs a select in the region; must prove the bundle monoid is associative and commutative (including ties and `−∞`) or restate correctness for the fold order the generic uses |
+| 3 | **`Kernel` beside the current constructors**, with `map`, `reduce`, `mapReduce`, `scatterᵃ` as smart constructors; `D` defined once on `Kernel`; affine writes allowed | one rule and one proof for the sum family; a reverse rule that is the transpose of the forward one; closes the `scatterᵃ` split | medium: validity predicate covering the printer's conditions (distinct results, covers, projected permutation), `DecEq`, `Pointwise`, the printer, and `MapFuse` all gain a case; replacing the old constructors would also touch `AD.Full` and the nets, so add-beside is the safe form |
+| 4 | **Primitive signature `{gather, lift, scatter-sum, max-fold}`** with `Kernel` as the fused target, reusing `MapFuse` as the normaliser | the full factorisation: `D` derived from lemmas 1–3; fusion becomes a proof that a composite equals its kernel | largest; depends on `MapFuse` being able to serve as that normaliser, which I have not checked |
+| 5 | **Reverse mode as `Dual` of the same family** (a functor or generic transformation derived from forward) | one source of truth for the per-generator rules | as first written: "`R` is not a cartesian functor". Wrong: `Σ_C L^op` is cartesian when fibres have biproducts; chosen in ADPlan.md (stage 3) |
+| 6 | **Parametrise by the linear category** (Elliott's `D_k`, typed linearity) | forward, reverse, matrices from one definition | typed linearity is chosen (ADPlan.md), in CHAD's more general form (fibres may depend on the point); needs no change to `Universal`, only new target categories |
+| 7 | **CHAD's indexed target** | sums, (co)inductive types, dynamic sizes | only if we add those types; our shapes are static |
+
+**Decision (2026-12-14): [ADPlan.md](ADPlan.md).**  The first
+recommendation here (options 2, then 1, then perhaps 3) optimised for
+cost.  The chosen plan optimises for faithfulness and the long term:
+typed linearity (6, in CHAD's form), reverse by transposition (5),
+generators with bodies (3, its stage 4, with option 2's bundled combiner
+inside it), and the indexed target (7) deferred to its stage 6.  Option 1
+is subsumed (a linear generator's derivative is itself, in the fibre).
+
+### E. What I have not verified (please check)
+
+- That the bundled max combiner is associative and commutative, and that
+  folding it in any order gives exactly `Tᴳ`'s tie convention (reasoned,
+  not proved or tested).
+- That pullback and pushforward along an arbitrary affine map (strides,
+  windows) are transposes in the sense `Dual` needs, and that Elliott's
+  indexed-product machinery extends to them (extrapolated; his text has
+  only projections and injections of a product index).
+- That `MapFuse` can serve as the normaliser in option 4; I have not read
+  it this session.
+- Claims about Elliott §§2–4, 7, 12–14 and the CHAD sections other than
+  §10 and §11 rest on a subagent's reading of truncated HTML.
+- That `D (lift b) = lift (D b)` needs nothing beyond what
+  `CorrectRel` already has (I believe it is the pointwise case of the
+  existing `Dᴳ-ok` for `map`, but have not tried to state it as a lemma).
+- Whether the timings, taken on one machine at one size per workload,
+  say anything about other sizes; the many-input regime is unmeasured.
+
+
 ## Suggested order
 
 1. Equational theories on signatures (1). Items 5 and 6 build on it.
 2. Coproducts and iteration in the pure category (2), then AD through
    them (3).
-3. AD as functors into a derivative category (3), alongside the AD
-   library extraction.
+3. AD as functors into `Σ_C L` and `Σ_C L^op` (3): see
+   [ADPlan.md](ADPlan.md), alongside the AD library extraction.
 4. Monoidal treatment of shapes and `map` (4).
 
 ## Open questions
