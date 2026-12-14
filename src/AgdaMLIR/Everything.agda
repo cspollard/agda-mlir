@@ -14,6 +14,8 @@ import AD.Forward.Correct
 import AD.Forward.Body
 import AD.Forward.CorrectRel
 import AD.Forward.Linalg
+import AD.Forward.Linalg.Syntax
+import AD.Forward.Body.Syntax
 import Syntax.Free.Category
 import Syntax.Free.Objects
 import Syntax.Free.Universal
@@ -50,6 +52,7 @@ import Examples.MatMul
 import NN.Softmax
 import Testing.Linalg
 import Testing.Bench
+import Testing.Forward
 import Testing.IO
 import Testing.TensorIO
 import NN.MLP
