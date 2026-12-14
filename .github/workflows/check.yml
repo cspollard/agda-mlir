@@ -42,18 +42,15 @@ jobs:
             echo ~/agda-categories/agda-categories.agda-lib
           } > ~/.agda/libraries
 
-      # The Makefile has no html target, so call agda directly (same heap cap as `make check`)
-      # with the libraries file the Makefile generates. This also type-checks the whole tree.
-      - name: Typecheck and render html/
-        run: |
-          make build/libraries
-          agda --library-file=build/libraries +RTS -M4G -RTS --html --html-dir=html src/AgdaMLIR/Everything.agda
+      # make html type-checks the whole tree (4 GB heap cap) and renders build/html.
+      - name: Typecheck and render html
+        run: make html
 
-      - run: cp html/AgdaMLIR.Everything.html html/index.html
+      - run: cp build/html/AgdaMLIR.Everything.html build/html/index.html
 
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: html
+          path: build/html
 
   deploy:
     needs: build
