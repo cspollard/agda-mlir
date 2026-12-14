@@ -5,6 +5,7 @@
 --
 -- In every model (no algebra needed), for either combiner c:
 --   fusion      reduce c g ∘ map fs b  =  mapReduce c fs g b
+--               (an axiom of Signature.Linalg.Theory)
 --
 -- Over lawful semirings (one per scalar type), for sums:
 --   reduce-id   reduce sumᶜ id  ≈  id
@@ -27,11 +28,15 @@ open I using (Prod; P; _⇒ⁱ_; _∘ⁱ_; idⁱ; ⌜_⌝)
 
 module Raw {c ℓ} (R : Scalar → RawSemiring c ℓ) (ops : RealOps R) where
   open Reference R ops
-  open import Syntax.Free Linalg using (gen; _∘_)
+  open import Syntax.Free.Core Linalg using (_⇒_)
+  open import Signature.Linalg.Theory using (LinalgTh; fusion)
+  open import Semantics.Reference R using (RefCC)
+  open import Categories.Category.Cartesian.Bundle using (CartesianCategory)
+  module D = CartesianCategory RefCC
 
-  fusion : ∀ s k {Z Ss T} (fs : Maps Z Ss) (g : Z ⇒ⁱ T) b .{v w} xs →
-           ⟦ gen (reduce s k g {v}) ∘ gen (map s fs b) ⟧ xs ≡ ⟦ gen (mapReduce s k fs g b {w}) ⟧ xs
-  fusion s k fs g b xs = refl
+  -- The axioms of LinalgTh hold in the reference semantics.
+  th-sound : ∀ {A B} {f g : A ⇒ B} → LinalgTh f g → ⟦ f ⟧ D.≈ ⟦ g ⟧
+  th-sound (fusion s k fs g b) = λ _ → refl
 
 module Lawful {c ℓ} (L : Scalar → Semiring c ℓ)
               (ops : RealOps (λ s → Semiring.rawSemiring (L s))) where

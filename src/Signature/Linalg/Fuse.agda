@@ -6,7 +6,9 @@
 -- generic still meets linalg's side condition.  This removes the
 -- intermediate tensor on the iteration shape Z.
 --
---   fuse-sound : ⟦ fuse f ⟧ x ≡ ⟦ f ⟧ x      in every model
+--   fuse-≈     : fuse f ≈ f   in the quotient by LinalgTh (the pass is an
+--                oriented axiom, Signature.Linalg.Theory), hence
+--   fuse-sound : ⟦ fuse f ⟧ x ≡ ⟦ f ⟧ x      in every model of the axioms
 --
 -- Matching is through a view (View), so that the proof never meets a
 -- stuck catch-all clause.
@@ -19,13 +21,16 @@ open import Data.Bool.Base using () renaming (T to True)
 open import Data.Bool.Properties using () renaming (T? to True?)
 open import Data.Product.Base using (_,_)
 open import Relation.Nullary.Decidable.Core using (Dec; yes; no)
-open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl; cong; cong₂; trans)
+open import Relation.Binary.PropositionalEquality.Core using (_≡_)
 
 open import Syntax.Ty
 open import Signature.Linalg
 open import Signature.Real using (RealOps)
 open import Linear.Index using (_⇒ⁱ_)
 open import Syntax.Free Linalg
+import Syntax.Free.Quotient
+open import Signature.Linalg.Theory using (LinalgTh; fusion)
+import Signature.Linalg.Laws as Laws
 
 private
   variable
@@ -66,24 +71,33 @@ fuse π₂        = π₂
 fuse ⟨ f , g ⟩ = ⟨ fuse f , fuse g ⟩
 
 ------------------------------------------------------------------------
--- Soundness, in every raw-semiring model
+-- Soundness: fuse f is equal to f in the quotient by LinalgTh, so the
+-- pass is an oriented axiom.  Every model that satisfies the axioms
+-- then agrees on f and fuse f.
+
+module Q = Syntax.Free.Quotient Linalg LinalgTh
+
+fuseView-≈ : ∀ {f : B ⇒ C} {g : A ⇒ B} (w : View f g) → fuseView w Q.≈ f ∘ g
+fuseView-≈ (fusable {s} {c} {fs = fs} {g} {b} {v} p) = Q.≈-sym (Q.axiom (fusion s c fs g b {v} {p}))
+fuseView-≈ other                                     = Q.≈-refl
+
+fuse-≈ : ∀ (f : A ⇒ B) → fuse f Q.≈ f
+fuse-≈ id        = Q.≈-refl
+fuse-≈ (f ∘ g)   = Q.≈-trans (fuseView-≈ (view (fuse f) (fuse g)))
+                             (Q.∘-resp-≈ (fuse-≈ f) (fuse-≈ g))
+fuse-≈ (gen _)   = Q.≈-refl
+fuse-≈ !         = Q.≈-refl
+fuse-≈ π₁        = Q.≈-refl
+fuse-≈ π₂        = Q.≈-refl
+fuse-≈ ⟨ f , g ⟩ = Q.unique (Q.≈-trans Q.project₁ (Q.≈-sym (fuse-≈ f)))
+                            (Q.≈-trans Q.project₂ (Q.≈-sym (fuse-≈ g)))
+
+-- In the reference semantics, over every raw semiring.
 
 module Sound {c ℓ} (R : Scalar → RawSemiring c ℓ) (ops : RealOps R) where
   open Reference R ops
-
-  fuseView-sound : ∀ {f : B ⇒ C} {g : A ⇒ B} (w : View f g) x →
-                   ⟦ fuseView w ⟧ x ≡ ⟦ f ∘ g ⟧ x
-  fuseView-sound (fusable p) x = refl     -- this is Laws.Raw.fusion
-  fuseView-sound other       x = refl
+  open Laws.Raw R ops using (th-sound)
+  module O = Over LinalgTh th-sound
 
   fuse-sound : ∀ (f : A ⇒ B) x → ⟦ fuse f ⟧ x ≡ ⟦ f ⟧ x
-  fuse-sound id        x = refl
-  fuse-sound (f ∘ g)   x =
-    trans (fuseView-sound (view (fuse f) (fuse g)) x)
-   (trans (fuse-sound f (⟦ fuse g ⟧ x))
-          (cong ⟦ f ⟧ (fuse-sound g x)))
-  fuse-sound (gen _)   x = refl
-  fuse-sound !         x = refl
-  fuse-sound π₁        x = refl
-  fuse-sound π₂        x = refl
-  fuse-sound ⟨ f , g ⟩ x = cong₂ _,_ (fuse-sound f x) (fuse-sound g x)
+  fuse-sound f x = O.⟦⟧-resp-≈ (fuse-≈ f) x

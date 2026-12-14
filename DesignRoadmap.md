@@ -108,8 +108,8 @@ be split out.
 
 ## Plan for item 1: equational theories, incrementally
 
-Status: phases 1 and 2 are done (commit `dca8f6a` and the one after
-it). The design held up; the notes are under each phase.
+Status: phases 1 to 3 are done (commits `dca8f6a`, `fc08a24`, and the
+phase 3 one). The design held up; the notes are under each phase.
 
 ### Design
 
@@ -161,6 +161,15 @@ on a branch.
    `Signature.Linalg.Laws.Raw` and state `Fuse` as "oriented axiom plus
    soundness proof". Codegen is not asked to respect the theory (see
    below).
+   **Done.** `Signature.Linalg.Theory` has `LinalgTh` with the
+   `fusion` axiom. `Laws.Raw.th-sound` proves it for the reference
+   semantics (`refl`). `Fuse.fuse-≈ : fuse f ≈ f` is proved in the
+   quotient (an oriented axiom), and the semantic `fuse-sound` is now
+   a one-liner through `Interpret.Over LinalgTh th-sound`: the
+   per-constructor soundness proof is gone, and soundness holds in any
+   model of the axioms. One surprise: `⟦⟧-resp-≈` in `Sets` takes the
+   argument explicitly. The `Fuse` view machinery stays; it is what
+   the engine in phase 5 replaces.
 4. **Setoid-valued semantics.** The pointwise laws (`reduce-id`,
    `reduce-∘`) need a target whose equality is the semiring's `≈`:
    build a model in agda-categories' `Setoids` next to the

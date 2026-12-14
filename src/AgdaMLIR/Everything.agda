@@ -35,6 +35,7 @@ import Linear.Einsum
 import Linear.Prod
 import Signature.Real
 import Signature.Linalg
+import Signature.Linalg.Theory
 import Signature.Linalg.Laws
 import Signature.Linalg.Fuse
 import Examples.MatMul
