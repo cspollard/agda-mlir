@@ -1,6 +1,7 @@
 # AD plan: forward and reverse mode as CHAD-style functors
 
-Status: proposed 2026-12-14; not started.  Supersedes the options table in
+Status: proposed 2026-12-14; reviewed the same day (§8): **Stage 0 must
+finish, with a go decision, before Stage 1 starts.**  Supersedes the options table in
 [DesignRoadmap.md](DesignRoadmap.md) ("Automatic differentiation:
 literature, current state, options", §D).  Background, measurements and
 the reading notes stay in DesignRoadmap.md ("Spike: AD as a CHAD-style
@@ -20,7 +21,8 @@ One definition of differentiation that is
 - **generic**: forward and reverse mode both come from the universal
   property of the free category (`Syntax.Free.Universal`); a primitive
   supplies one forward linear derivative and nothing else (reverse is
-  derived by transposition);
+  derived by transposition; a new *linear* generator also supplies its
+  transpose, once);
 - **extensible**: users add scalar primitives, linear structural ops,
   reductions and kernels-with-bodies without writing tensor-level or
   reverse-mode rules;
@@ -81,16 +83,16 @@ base relation is "derivative along paths", which is what
 
 | alternative | why not |
 |---|---|
-| status quo: `D` on bundles `A × A`, `R` by hand recursion | two rule sets; linearity untyped; `T` is defined on *syntax*, so `x` and `max(x, x)` (same function) get tangents `v` and `2v`; tangent of `int` is `int` |
+| status quo: `D` on bundles `A × A`, `R` by hand recursion | two rule sets; linearity untyped; `T` is defined three times; tangent of `int` is `int`.  (The `max(x, x)` tangent `2v` is a tie *convention*, not an architecture problem: any option can choose an even split; see Stage 4.) |
 | Elliott's `D_k` (`a → b × (a ⊸ b)`) | the special case with fibres independent of the point; cannot later express sums, guards or refined domains |
 | reverse derivative categories (CRDC) as the implementation | an axiomatic spec (RD.1–RD.7), no typed linearity or dependent tangents; keep as a *semantic check*, not the construction |
 | full tangent categories for the syntax | right semantics, too abstract to drive code generation; the locally indexed `Σ_C L` is the concrete instance we need |
-| cheap options 0–2 of DesignRoadmap.md §D | leave two rule sets and the tie/semantic problem |
+| cheap options 0–2 of DesignRoadmap.md §D | leave two rule sets and untyped linearity |
 
 DesignRoadmap.md states that reverse mode "is not a cartesian functor"
 (marked unverified).  That is wrong in this formulation: `Σ_C L^op` is
-cartesian, so `D⃖` comes from `Universal` like `D⃗`.  Correct the roadmap
-when stage 3 lands.
+cartesian, so `D⃖` comes from `Universal` like `D⃗`.  Corrected in
+DesignRoadmap.md on 2026-12-14.
 
 ## 3. Mapping onto the repository
 
@@ -100,7 +102,7 @@ when stage 3 lands.
 | universal property | `Syntax.Free.Universal` (has `⟦⟧-unique`, line ~131) | unchanged; targets `Σ_C L`, `Σ_C L^op` |
 | fibre `L(A)` | none | new linear language, `Syntax.Lin` (stage 1) |
 | semantic fibre | `Linear.Lin` (unused by AD) | model of `Syntax.Lin` |
-| forward | `AD.Forward*` (bundle `V t = t × t`) | `D⃗` (stage 2) |
+| forward | `AD.Forward*` (bundle `V t = t × t`) | `D⃗` is the specification (stage 2); `AD.Forward`'s `D` stays the emission path, its rules defaulted from `Dσ` or fused per kernel family, proved equal to `E ∘ D⃗` up to `zip` |
 | reverse | `AD.Reverse`, `AD.Body`, `AD.Full` | `D⃖` (stage 3) |
 | semantic `T` | written three times by recursion on syntax (`AD.Forward.Correct`, `.CorrectRel`, `AD.Reverse.Correct`) | one interpretation into a semantic `Σ L` |
 | logical relation | `Syntax.Free.Relation` | generalised to the subscone (stage 5) |
@@ -109,11 +111,105 @@ when stage 3 lands.
 
 ## 4. Stages
 
-Each stage adds modules beside the existing ones; nothing is deleted
+Stage 0 is a design and spike stage with a go/no-go decision.  Each
+later stage adds modules beside the existing ones; nothing is deleted
 until its replacement passes the same tests.  At the end of every stage:
 `make check`, `make profile` (no module over 60 s, total not regressed by
 more than run-to-run noise), and the stage's own tests; then record the
 result (files, lines, timings) in a "Result" note at the end of this file.
+
+### Stage 0: design on paper and two spikes (go/no-go)
+
+Nothing in `src/` changes except scratch spikes under `build/scratch/`.
+Outputs are written into §7 of this file.
+
+**0a. Grammar, for scalar `Body` only.**  Fix, for a primal context
+`Γ` (an object of `C`) the judgement `Γ ⊢ X ⊸ Y` with `X, Y : LinObj`,
+`LinObj ::= 𝟘 | ⌈t⌉ | X ⊕ Y` (so `Tan` is a recursion on `Obj`, with
+`Tan` of integer and boolean scalars `= 𝟘`; decide the `Tan` of an
+integer tensor here).  Terms: `idˡ`, `_∘ˡ_`, `0ˡ`, `_+ˡ_` (homs form
+commutative monoids, `∘ˡ` bilinear), `⟨_,_⟩ˡ`, `π₁ˡ`, `π₂ˡ`, `[_,_]ˡ`,
+`ι₁ˡ`, `ι₂ˡ`, and `lgen λ p` for `λ : Λ P X Y`, `p : Γ ⇒ P` (the linear
+generator reads the primal through `p`).  Scalar `Λ`: `scale : Λ S ⌈t⌉ ⌈t⌉`
+(`v ↦ p · v`).  Reindexing `h*` substitutes `p ↦ p ∘ h`.  `≈` is the
+least congruence containing the category, biproduct and bilinearity laws
+**and congruent for `≈` of the primal morphisms inside `lgen`** (equal
+primal arguments give equal terms).  Semantic facts (`scale p + scale q
+= scale (p + q)`) are not in `≈`; they are in the model.  Write the
+dagger on this grammar and check its laws on paper, including that `ᵀ`
+sends projections to injections and pairing to copairing (this is what
+makes `ᵀ` a *cartesian* functor `Σ_C L → Σ_C L^op`).  Also write `ev`
+(0c).
+
+**0b. Agda feasibility spike (scratch).**  `Σ_Body L` as an
+agda-categories `CartesianCategory` over the grammar of 0a, with `Body`
+as `C`; check the 60 s / 4 GB limits on this one module.  If it is
+beyond the limits, find the split (hom equality as a record, reindexing
+in its own module) or stop.
+
+**0c. The emission question (the go/no-go).**  The forward emission
+must keep the fused pair kernels (variant C: `mapPair`, `mapReducePair`).
+The composite `(g,g′) ∘ (f,f′) = (g ∘ f, f* g′ ∘ f′)` separates primal
+and linear parts, and the layer structure that told us to fuse them is
+lost, so emitting the composite will not recover variant C (MLIR does
+not fuse multi-result producers: measured).  The proposed resolution,
+*to be checked here*:
+
+1. define `ev : (Γ ⊢ X ⊸ Y) → (Γ × ⟦X⟧ ⇒ ⟦Y⟧)` in the target
+   signature (evaluate a linear term at a direction; `ev (scale p) =
+   mul ∘ ⟨p ∘ π₁ , π₂⟩`), with `ev (g ∘ˡ f) = ev g ∘ ⟨π₁ , ev f⟩` and
+   `ev (h* f) = ev f ∘ (h × id)`;
+2. `E (f , f′) = ⟨ f ∘ π₁ , ev f′ ⟩` is then a cartesian functor
+   `Σ_C L → 𝓕 Σ′` *up to semantic equality*, and **emission of forward
+   mode stays the existing bundle functor `D`** (generators map to pair
+   kernels; the current `AD.Forward`), not `E ∘ D⃗`;
+3. the theorem `E ∘ D⃗ ≈ D` *up to `zip`* (in every model):
+   `D f ∘ zip_A ≈ zip_B ∘ E (D⃗ f)`, where `zip_A : A × Tan A ⇒ Bun A` is
+   a morphism of `𝓕 Σ′` by recursion on `A` (interleave values and
+   tangents; insert `0` where `Tan` is `𝟘`).  It does **not** follow from
+   `⟦⟧-unique`: that compares functors with the same object map, and
+   `D` (`Bun (A × B) = Bun A × Bun B`) and `E ∘ D⃗` (`(A × B) × (Tan A ⊕
+   Tan B)`) differ, and neither can be changed while keeping products
+   strict.  Prove it by direct induction on `f`, as `D-correct` is proved
+   today (seven cases; composition by the hypothesis on each side).  The
+   generator case is the per-generator lemma: `Dᴳ σ ∘ zip ≈ zip ∘
+   ⟨σ ∘ π₁ , ev (Dσ)⟩` (for a kernel family, a fusion lemma of the kind
+   `Fuse` and `MapFuse` already prove; for the default rule of
+   point 5, immediate from `unzip ∘ zip ≈ id`).  Integer tangents need one more lemma:
+   `D` keeps zero integer tangents zero (true of the current rules);
+4. reverse needs no pair kernels (a primal pass then a transposed linear
+   pass at the cotangent), so its emission is `E^op (f , f′) =
+   ⟨ f ∘ π₁ , ev (f′ᵀ) ⟩` on composites, with the primal shared by CSE as
+   `AD.Reverse` already does;
+5. **one rule per generator, with an optional fused override.**  `D`'s
+   generator rule defaults to `Dᴳ σ := zip ∘ E (σ , Dσ) ∘ unzip`: correct
+   by definition, unfused.  Only the kernel families (map, the sum and
+   max reductions, later `Kernel`) override it with a fused pair kernel,
+   built generically from the scalar `D b`, and one fusion lemma *per
+   family*, not per generator.  A user adding an opaque op writes only
+   `Dσ` (and a transpose if it is linear).
+
+Spike on matmul (`mapReduce sum` with `mulBody`) and a two-layer MLP at
+the scalar-plus-kernel level on paper: write `Dσ` as a linear kernel
+with body `D b`, write the pair kernel, and state the lemma of point 3.
+**Go** if the lemma is a pointwise equality of the reference semantics
+and the emitted forward code is unchanged; **no-go** (fall back to
+DesignRoadmap.md options 1, 2, 3) if the forward path would need a
+horizontal-fusion pass over arbitrary programs.
+
+**0d. Decide the tie convention: keep `≥`** (every maximiser receives
+the tangent) through Stages 2 to 4.  `relu = max(x, 0)`, so ties at 0 are
+common and the MNIST gates (97.55%, 97.42%) depend on it.  A change
+(even split, with a count in the bundle for folds) is a separate change
+with its own MNIST gates and a PLAN.md §1.8 entry.
+
+**0e. Two-level structure.**  A tensor `map`'s linear part is a linear
+kernel whose body is a scalar linear term (`D b` in `Σ_Body L`).  State
+the tensor-level `Λ` entries (`lmap fs b′`, `lreduce`, `lscatter`) and how
+`Tan (Tsr Z s) = Tsr Z (Tan s)` lifts the scalar fibre.
+
+Done when: 0a to 0e are written into §7, 0b has a measured time, and 0c
+has an explicit **go** or **no-go**.
 
 ### Stage 1: the linear fibre language
 
@@ -141,19 +237,33 @@ modules under 60 s.
 
 ### Stage 2: forward mode as `D⃗`
 
+Scope: scalar `Body` first, then the Linalg constructors entered as
+hand-written linear generators of `Λ` (`lmap`, `lreduce`, `lscatter`)
+whose bodies are scalar linear terms.  The unified `Kernel` is Stage 4.
+Emission of forward mode stays the bundle functor `D` (with the default
+and override rules of Stage 0c, point 5); `D⃗` is its specification, and
+the new theorem is `E ∘ D⃗ ≈ D` up to `zip` (Stage 0c, point 3).
+
 - `Σ_C L` as an agda-categories `CartesianCategory` (strict products, as
   `Universal` expects), its laws from stage 1's `≈` and reindexing.
 - `D⃗` by `Universal`; the scalar `Body` generators' `Dσ` (formulas as in
   `AD.Forward.Body.Syntax`, now as linear terms in a primal context).
-- Emission: a `Σ_C L` morphism `(f, f′)` to a program over the target
-  signature: `A × Tan A ⇒ B × Tan B`, `⟨f ∘ π₁ , ⟦f′⟧⟩`, with the primal
-  shared through CSE.
-- Tensors: `map` and the sum reductions as in the current `AD.Forward.Linalg`
-  (a fused pair at emission, the current `MapPair`/`mapReducePair` output).
+- Emission: `ev`, `E` and `zip` of Stage 0c; `D`'s generator rules as
+  default (`zip ∘ E (σ , Dσ) ∘ unzip`) or fused override; the theorem
+  `E ∘ D⃗ ≈ D` up to `zip`, by direct induction (one fusion lemma per
+  kernel family, semantic, entry by entry).
+- Tensors: `map` and the sum reductions as in the current
+  `AD.Forward.Linalg` (the current `MapPair`/`mapReducePair` output is
+  the emission target); max reductions as today (second pass) until Stage 4.
 
-Done when: `make test-forward` passes with `D⃗` in place of `D`;
-`make bench-forward` within 10% of the current variant C on every
-workload; `make size-forward` no worse.
+Done when: `E ∘ D⃗ ≈ D` (up to `zip`) is proved for scalar `Body` and for
+every Linalg generator; `D`'s rules for those generators are the
+override or default of Stage 0c, with no other hand-written forward
+rule; and `make test-forward`, `make bench-forward` (variant C) and
+`make size-forward` give the same results as before the stage (the
+emitted forward code is unchanged, so this checks that nothing moved).
+Add to `make test-forward` one op that uses the default rule, and check
+it against finite differences.
 
 ### Stage 3: reverse mode as `D⃖`
 
@@ -161,7 +271,7 @@ workload; `make size-forward` no worse.
   generators `(σ , (Dσ)ᵀ)`, so no reverse rule is written.
 - Theorem: `D⃖ f` and `D⃗ f` have transposed linear parts, for every `f`
   (from `⟦⟧-unique`, both functors agreeing on generators).
-- Emission to the current shape `A × Cot B ⇒ Cot A`.  Keep symbolic zeros
+- Emission `E^op` (Stage 0c) to the current shape `A × Cot B ⇒ Cot A`.  Keep symbolic zeros
   (`Rᵒ` in `AD.Reverse`), now as zeros of the biproduct.
 
 Done when: `make test-grad` passes; `make mnist-train` reaches the current
@@ -170,9 +280,12 @@ accuracy (97.5%) at comparable speed (`make bench`); then `AD.Reverse`,
 
 ### Stage 4: generators with bodies (kernels)
 
-- One `Kernel c fs g b` generator in Linalg (reads `fs`, scalar body `b`,
-  write map `g`, possibly affine, combiner `c`) with body and accumulator
-  over any product of scalars; `map`, `reduce`, `mapReduce`, `scatterᵃ`,
+- One `Kernel c fs g b` generator in Linalg (reads `fs`, write map `g`,
+  possibly affine, combiner `c`) whose body returns a *product* of scalars
+  and whose result is the matching tuple of tensors, so that `MapPair`
+  and `mapReducePair` are instances and the signature is closed under
+  `D` (today `D`'s target `Linalg ⊕ MapPair` has no rules for `MapPair`,
+  so second derivatives of emitted programs do not exist); `map`, `reduce`, `mapReduce`, `scatterᵃ`,
   `MapPair` become smart constructors.
 - Its derivative is a primal kernel and a *linear kernel* in `L` whose
   body is `D b`; the transpose of a linear kernel with `n` linear inputs
@@ -181,11 +294,11 @@ accuracy (97.5%) at comparable speed (`make bench`); then `AD.Reverse`,
   transpose and its proof first, on paper, in this file.
 - Combiners: sum is linear; `max` needs a bundled combiner (value,
   tangent), unit `(−∞, 0)`; prove it a commutative monoid.  Ties: keep
-  the current convention and its PLAN.md §1.8 entry; an even split
-  (value, tangent sum, count) is the alternative that keeps
-  `max(x, x) = x` and should be decided here.
-- Second derivatives of tensor programs work (the signature is closed
-  under D); add a test.
+  the current `≥` convention (Stage 0d).  An even split needs a count in
+  the bundle (value, tangent sum, count): pairwise halves would give
+  `((a′+b′)/2 + c′)/2`, not `(a′+b′+c′)/3`.
+- Second derivatives of tensor programs: add a test (needs the product
+  body above).
 
 Done when: every Linalg program differentiates by the single kernel rule;
 all tests and benchmarks of stages 2–3 hold.
@@ -199,7 +312,8 @@ all tests and benchmarks of stages 2–3 hold.
   (the `D` relation of `AD.Body.Deriv`); products componentwise.
   Generator obligations are the existing `genD` lemmas.
 - Domain conditions (`DI`, `Def`) stay hypotheses inside the relation.
-- Also prove CD6 and CD7 in the model (they are not by construction).
+- Optional: CD6 and CD7 in the model (not by construction; the
+  path-derivative relation does not need them).
 
 Done when: the gradient theorems of `AD.Body.Deriv` / `AD.Full.Deriv`
 are restated for `D⃖` and hold.
@@ -264,3 +378,60 @@ marked *unverified* are from memory: check before citing.
 
 (One note per stage: files, line counts, `make profile` times, test and
 benchmark results, deviations from this plan.)
+
+## 8. Review notes (2026-12-14)
+
+Review of the first draft of this plan.  The in-place edits above
+follow from it; this is the record.
+
+**Sound.**  `Σ_C L` and `Σ_C L^op` are cartesian (CHAD §§5–6, noted in
+DesignRoadmap.md as Thm B; biproducts in the fibres.  Thm C is the sums
+theorem of arXiv 2110.00446, not this.  Neither number checked against
+the PDF); `Universal` already takes a `CartesianCategory` target
+and has `⟦⟧-unique`; the `genD` lemmas exist in `AD.Body.Deriv`,
+`AD.Reverse.Deriv`, `AD.Full.Deriv`; reverse `= ᵀ ∘ D⃗` holds provided
+`ᵀ` preserves products strictly.
+
+**Problems found, and where they are handled.**
+
+1. The `max(x, x) = 2v` motivation conflated a tie convention with the
+   architecture: removed from §2; convention fixed in Stage 0d.
+2. The tie decision interacted with the MNIST gates (`relu` is
+   `max(x, 0)`): keep `≥`, Stage 0d.
+3. Stage 2's acceptance test (tensors) needed Stage 4 machinery: Stage 2
+   scope rewritten.
+4. Emission of forward mode would not recover the fused pair kernels
+   from composites: Stage 0c, with a proposed resolution (bundle
+   functor stays the emission path; `E ∘ D⃗ ≈ D` by `⟦⟧-unique`) and a
+   go/no-go.
+5. `D`'s signature is not closed under itself (no rules for `MapPair`):
+   Stage 4's `Kernel` has a product body.
+
+**Gaps closed by Stage 0a.**  Grammar of the linear language; `LinObj`
+and `Tan` of integers and integer tensors; `≈` congruent for the primal
+morphisms inside `lgen`; dagger closed over the generator set; new
+linear generators supply a transpose.
+
+**Second review (2026-12-14), fixed in place.**
+
+6. The CHAD theorem cited for products was Thm C (the sums theorem of
+   arXiv 2110.00446); now CHAD §§5–6 (Thm B in the roadmap's notes).
+7. `E ∘ D⃗ ≈ D` cannot come from `⟦⟧-unique`: the object maps differ
+   (interleaved `Bun` against `A × Tan A`).  Now stated up to `zip` and
+   proved by direct induction (Stage 0c, point 3).
+8. Stage 2's gates tested nothing new once emission stayed `D`; now the
+   theorem is the gate and the tests must show no change (Stage 2).  §3's
+   forward row updated to match.
+9. Keeping `D` for emission brought back two forward rules per
+   generator; now `D`'s rule defaults to `zip ∘ E (σ , Dσ) ∘ unzip`, and
+   only kernel families override it (Stage 0c, point 5).
+
+**Still open.**
+- *Efficient CHAD* (arXiv 2307.05738, unverified) addresses the
+  asymptotic cost of reverse mode for gather and indexing; read it before
+  Stage 3.
+- Whether `Σ_C L` over the real `Body` fits the 60 s / 4 GB limits
+  (Stage 0b).
+- Reverse emission recomputes primal arguments inside transposed linear
+  terms; CSE shares them today, and the Stage 3 gate (`make bench`,
+  MNIST) is what checks this stays true.
