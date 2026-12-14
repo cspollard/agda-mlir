@@ -2,9 +2,8 @@
 
 ------------------------------------------------------------------------
 -- Code size of forward-mode AD (AD.Forward.Linalg) against the
--- primal program and the reverse mode (AD.Full), on sum-only tensor
--- programs.  For each case the same program is written once, over any
--- signature that contains the sum-only generators, and emitted three
+-- primal program and the reverse mode (AD.Full), on tensor programs.  For each case the same program is written once, over any
+-- signature that contains Linalg, and emitted three
 -- ways, each after CSE:
 --
 --   p<k>   the program         In ⇒ Tsr 𝟏 f64
@@ -30,35 +29,36 @@ open import Relation.Binary.PropositionalEquality.Core using (refl)
 
 open import Syntax.Ty
 open import Syntax.Sig using (Sig)
-open import Linear.Index using (𝟏; ι; _⊗_; unit)
+open import Linear.Index using (𝟏; ι; _⊗_; unit; π₁ⁱ)
 open import Linear.Index.Affine using (idᵃ)
 open import Signature.Arith using (S; mul)
 open import Signature.Real using (Body)
-open import Signature.Linalg using (Linalg; map; reduce; sumᶜ; []; _∷_; Tsr; mulBody)
+open import Signature.Linalg using (Linalg; map; reduce; mapReduce; sumᶜ; maxᶜ; []; _∷_; Tsr; mulBody)
 open import Testing.Grad using (mixB; trigB)
-open import AD.Forward.Linalg.Syntax using (SumOnly; SumLinalg; D)
+open import AD.Forward.Linalg.Syntax using (D)
+import Signature.Linalg.Named as N
 import Syntax.Free Body as B
 import Syntax.Free Linalg as FL
 
 ------------------------------------------------------------------------
--- The cases, over any signature with the sum-only generators
+-- The cases, over any signature containing Linalg
 
 module Cases (Σ′ : Sig) where
   open import Syntax.Free Σ′ renaming (_⇒_ to _⇒′_) public
 
-  module With (L : ∀ {X Y} (g : Linalg X Y) → SumOnly g → X ⇒′ Y) where
+  module With (L : ∀ {X Y} (g : Linalg X Y) → X ⇒′ Y) where
 
     Mat : Obj
     Mat = Tsr (ι 8 ⊗ ι 8) f64
 
     total : ∀ {Z} → Tsr Z f64 ⇒′ Tsr 𝟏 f64
-    total = L (reduce f64 sumᶜ unit) refl
+    total = L (reduce f64 sumᶜ unit)
 
     sq : ∀ {Z} → Tsr Z f64 ⇒′ Tsr Z f64
-    sq {Z} = L (map f64 (idᵃ Z ∷ []) (B.gen (inj₁ (mul f64)) B.∘ B.⟨ B.π₁ , B.π₁ ⟩)) tt ∘ ⟨ id , ! ⟩
+    sq {Z} = L (map f64 (idᵃ Z ∷ []) (B.gen (inj₁ (mul f64)) B.∘ B.⟨ B.π₁ , B.π₁ ⟩)) ∘ ⟨ id , ! ⟩
 
     zipMap : ∀ {Z} → (S f64 × (S f64 × 𝟙) B.⇒ S f64) → Tsr Z f64 × Tsr Z f64 ⇒′ Tsr Z f64
-    zipMap {Z} b = L (map f64 (idᵃ Z ∷ idᵃ Z ∷ []) b) tt ∘ ⟨ π₁ , ⟨ π₂ , ! ⟩ ⟩
+    zipMap {Z} b = L (map f64 (idᵃ Z ∷ idᵃ Z ∷ []) b) ∘ ⟨ π₁ , ⟨ π₂ , ! ⟩ ⟩
 
     record Case : Set where
       constructor case
@@ -73,6 +73,11 @@ module Cases (Σ′ : Sig) where
       ∷ case (Mat × Mat) (total ∘ zipMap mixB)
       ∷ case (Mat × Mat) (total ∘ zipMap trigB)
       ∷ case (Mat × Mat) (total ∘ sq ∘ zipMap trigB ∘ ⟨ sq ∘ π₁ , π₂ ⟩)
+      ∷ case (Tsr (ι 3 ⊗ ι 4) f64) (total ∘ sq ∘ L (reduce f64 maxᶜ π₁ⁱ))
+      ∷ case (Tsr (ι 3 ⊗ ι 4) f64 × Tsr (ι 3 ⊗ ι 4) f64)
+          (total ∘ sq ∘ L (mapReduce f64 maxᶜ (idᵃ _ ∷ idᵃ _ ∷ []) π₁ⁱ (mulBody f64)) ∘ ⟨ π₁ , ⟨ π₂ , ! ⟩ ⟩)
+      ∷ case (Tsr (ι 3 ⊗ ι 4) f64 × Tsr (ι 4 ⊗ ι 2) f64)
+          (total ∘ sq ∘ L (N.matmul f64 3 4 2) ∘ ⟨ π₁ , ⟨ π₂ , ! ⟩ ⟩)
       ∷ []
 
 ------------------------------------------------------------------------
@@ -89,12 +94,10 @@ import Codegen.CSE Σ eqΣ as CseF
 open import Codegen.Emit using (module Emit)
 
 module Pr = Cases Linalg
-module Sm = Cases SumLinalg
 module Fu = Cases Σ
 
-module PrL = Pr.With (λ g _ → Pr.gen g)
-module SmL = Sm.With (λ g p → Sm.gen (g , p))
-module FuL = Fu.With (λ g _ → Fu.gen (inj₂ (inj₁ g)))
+module PrL = Pr.With (λ g → Pr.gen g)
+module FuL = Fu.With (λ g → Fu.gen (inj₂ (inj₁ g)))
 
 module EL = Emit printLinalg
 module EF = Emit printΣ
@@ -117,8 +120,8 @@ primal = EL.render (List.map (λ (k , PrL.case A f) → EL.code (name "p" k) A (
 
 -- d<k>: their forward derivatives.
 forward : String
-forward = EL.render (List.map (λ (k , SmL.case A f) → EL.code (name "d" k) _ _ (CseL.cseC (EmitL.emit (D f))))
-                              (indexed 0 SmL.cases))
+forward = EL.render (List.map (λ (k , PrL.case A f) → EL.code (name "d" k) _ _ (CseL.cseC (EmitL.emit (D f))))
+                              (indexed 0 PrL.cases))
 
 -- g<k>: their gradients.
 reverse : String

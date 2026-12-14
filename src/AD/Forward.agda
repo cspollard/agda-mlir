@@ -41,6 +41,6 @@ open import Syntax.Free.Universal Σ C.FreeCC V public renaming (⟦_⟧ₒ to B
 
 -- Source Σ, target Σ′: the derivative of a generator of Σ is a term over
 -- Σ′ (equal when the signature is closed under derivatives, as scalar
--- bodies are; different for a fragment such as the sum-only linalg ops).
+-- bodies are; different when a signature is not closed under derivatives).
 -- Given the derivative of every generator, D.
 module Derivative (Dᴳ : Gens) = Interpret Dᴳ renaming (⟦_⟧ to D)
