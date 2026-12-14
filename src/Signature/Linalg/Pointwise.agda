@@ -87,6 +87,12 @@ gen-resp (scatterᵃ s {Z} g)     e = λ t → ∑-cong≡ (R s) ⌜ Z ⌝ (λ z
 gen-resp (mapReduce s c fs g b) e =
   combine-resp s c g (λ z → cong Ar.⟦ b ⟧ (gatherAll-resp fs e z))
 
+-- The two-result map respects it as well.
+pair-resp : ∀ (g : MapPair A B) {x y} → x ≋⟨ A ⟩ y → ⟦ g ⟧ᴾ x ≋⟨ B ⟩ ⟦ g ⟧ᴾ y
+pair-resp (mapPair s fs b) e =
+  (λ z → cong (λ a → proj₁ (Ar.⟦ b ⟧ a)) (gatherAll-resp fs e z))
+  , (λ z → cong (λ a → proj₂ (Ar.⟦ b ⟧ a)) (gatherAll-resp fs e z))
+
 ------------------------------------------------------------------------
 -- Hence every morphism does, and so does equality in a quotient by a
 -- theory with sound axioms.

@@ -913,7 +913,7 @@ rules below; their D is a constant factor of the primal as well, and for the
 max reductions about the size of the gradient (the sums are reductions, so
 fusion has less to merge).
 
-#### Making D efficient (not done)
+#### Making D efficient (done: `MapPair`; result below)
 
 The recomputation above is not intrinsic to forward mode.  Elliott's
 differentiable-function category ("The simple essence of automatic
@@ -942,9 +942,60 @@ AD.Forward.Linalg without their semantic parameters, so each was split into
 a `Syntax` module (AD.Forward.Body.Syntax, AD.Forward.Linalg.Syntax) that
 the proof modules re-export.
 
+#### Result: the two-result map (`MapPair`)
+
+Done as designed, with one difference: the new generator is a separate
+signature `MapPair` (Signature.Linalg), not a constructor of Linalg, so the
+reverse mode, the theory and every other pass are untouched and D's target
+is `Linalg ⊕ MapPair` (AD.Forward already had a separate target signature).
+
+- `mapPair s fs b : Ins Ss s → Tsr Z s × Tsr Z s`, with `b : Args Ss s ⇒
+  S s × S s` in Body; semantics, printer (one `linalg.generic` with two
+  `outs` and a region yielding both values), generator equality for CSE and
+  respect for the entry-wise relation are in Signature.Linalg(.DecEq,
+  .Pointwise).
+- `D (map fs b)` is one `mapPair` over the doubled inputs whose body is the
+  bundle form of the scalar body (`bodyD b`, both components from one
+  evaluation).  The reductions are applied to its two results
+  (`sumTangent`, `maxTangent`); a `mapReduce` is `map` then the reduction's
+  derivative, with the same `D-correct` (the new cases are `resp` of the
+  reduction's derivative applied to the map's).  The unfused `bodyT`,
+  `maskᴮ′` and the `fs ++ fs` mapReduce rules are gone.
+- Correctness is unchanged in statement and cheaper in proof (the max
+  rules reduce to the reduce-max rule by `resp`).  `make test-forward`
+  passes (oracle against finite differences; emitted MLIR against the
+  oracle), so the two-output generic is also checked end to end.
+
+Measured with `make size-forward` (generics, scalar ops, after fusion):
+
+| case | before | with `MapPair` |
+|---|---|---|
+| 0 `total ∘ sq` | 2, 5 | 3, 5 |
+| 1 `total ∘ sq⁴` | 5, 14 | 6, 14 |
+| 2 `total ∘ map mixB` | 2, 17 | 3, 15 |
+| 3 `total ∘ map trigB` | 2, 32 | 3, 27 |
+| 4 mixed chain | 4, 38 | 5, 33 |
+| 5 `… ∘ rowMax` | 4, 10 | 5, 10 |
+| 6 `… ∘ mapReduce max` | 4, 15 | 6, 14 |
+| 7 `… ∘ matmul` | 4, 11 | 6, 11 |
+
+The transcendental calls of case 3 fall from 7 to 5 (the primal's 3 plus the
+two the tangent really needs), and scalar ops fall by 10 to 15% where the
+body has shared work, but there is one more `linalg.generic` everywhere: a
+multi-result producer is not fused into its two consumer reductions by
+`--linalg-fuse-elementwise-ops`, so the pair of tensors is materialised
+where before each map fused into its own reduction.  Whether that wins
+depends on the body (transcendentals: yes; polynomial bodies: a wash or a
+loss in memory traffic) and has not been timed.  The next step would be a
+reduction with two accumulators (`mapReducePair`: one pass producing the
+reduced primal and tangent from the pair body), which would remove the
+intermediate and keep the shared body.  Not done.
+
 ### Prototype result: all of Linalg
 
-`D` now covers every Linalg generator (source and target both Linalg;
+`D` now covers every Linalg generator (as first written, source and target
+both Linalg; the tangent maps below were later replaced by one `MapPair`, see
+"Result: the two-result map" above;
 `AD.Forward.Linalg.Syntax`, proofs in `AD.Forward.Linalg`), and `D-correct`
 holds for all of them, up to the tie convention below.
 

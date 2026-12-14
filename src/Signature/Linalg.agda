@@ -54,7 +54,7 @@ open import Data.List.Base as List using (List; []; _∷_; _++_; upTo)
 open import Data.Bool.ListAction using (all; any)
 open import Data.Nat.Base using (ℕ; suc; _≡ᵇ_)
 open import Data.Nat.Show using (show)
-open import Data.Product.Base using (_,_)
+open import Data.Product.Base using (_,_; proj₁; proj₂)
 open import Data.String.Base using (String; intersperse) renaming (_++_ to _<>_)
 open import Data.Unit.Base using (tt)
 open import Level using (lift)
@@ -149,6 +149,15 @@ data Linalg : Sig where
   -- of reading through it.  See "Window scatter" above.
   scatterᵃ  : ∀ s {Z T} (g : Z ⇒ᵃ T) → Linalg (Tsr Z s) (Tsr T s)
 
+-- A map with two results: one pass over the iteration space computing a
+-- pair of values from the same arguments, so that the two output tensors
+-- share the body's work (used for forward-mode AD, whose primal and
+-- tangent come from one evaluation of the body; AD.Forward.Linalg).  A
+-- separate signature, so the dialect's other passes need not know it.
+data MapPair : Sig where
+  mapPair : ∀ s {Z Ss} (fs : Maps Z Ss) (b : Args Ss s A.⇒ (Arith.S s × Arith.S s)) →
+            MapPair (Ins Ss s) (Tsr Z s × Tsr Z s)
+
 -- The product body, and binary contraction as a special case.
 mulBody : ∀ s → Args (𝟏 ∷ 𝟏 ∷ []) s A.⇒ Arith.S s
 mulBody s = A.gen (inj₁ (Arith.mul s)) A.∘ A.⟨ A.π₁ , A.π₁ A.∘ A.π₂ ⟩
@@ -181,6 +190,11 @@ module Reference {c ℓ} (R : Scalar → RawSemiring c ℓ) (ops : RealOps R) wh
   ⟦ scatterᵃ s g         ⟧ᴳ v    = Linear.Einsum.Base.scatterᶠ (R s) ⟦ g ⟧ᵃ v
 
   open Interpret ⟦_⟧ᴳ public
+
+  -- The two-result map: its two components are the maps of the two
+  -- components of the body.
+  ⟦_⟧ᴾ : ∀ {A B} → MapPair A B → ⟦ A ⟧ₒ → ⟦ B ⟧ₒ
+  ⟦ mapPair s fs b ⟧ᴾ xs = (λ z → proj₁ (Ar.⟦ b ⟧ (gatherAll fs xs z))) , (λ z → proj₂ (Ar.⟦ b ⟧ (gatherAll fs xs z)))
 
 ------------------------------------------------------------------------
 -- MLIR printing
@@ -314,3 +328,27 @@ printLinalg (mapReduce s c {Z} {Ss} {T} fs g b) xs (‵ r) =
   accumulate {Z} g r sc tO s c λ out acc →
   generic r out sc tO (mapsAll fs List.++ affineMap g ∷ [])
           (iterators g) (names xs) (tys Ss s) (region Ss s acc r b)
+
+-- The two-result map as one generic op with two outputs and a region
+-- yielding both values (the body's two results share its operations).
+printMapPair : PrintGen MapPair
+printMapPair (mapPair s {Z} {Ss} fs b) xs (‵ r₁ , ‵ r₂) =
+  case showScalar s of λ sc →
+  case showTy (TTy Z s) of λ tO →
+  case argNames Ss {s} (r₁ <> "_a") 0 of λ as →
+  case AE.printBlockWith (r₁ <> "_t") (emit b) (ext ε as) 0 of λ (body , res) →
+  (r₁ <> "_init = tensor.empty() : " <> tO)
+  ∷ (r₂ <> "_init = tensor.empty() : " <> tO)
+  ∷ (r₁ <> ", " <> r₂ <> " = linalg.generic {indexing_maps = ["
+       <> intersperse ", " (mapsAll fs List.++ affineMap (idⁱ Z) ∷ affineMap (idⁱ Z) ∷ [])
+       <> "], iterator_types = [" <> intersperse ", " (parallel (rank Z)) <> "]}"
+       <> insClause (names xs) (tys Ss s)
+       <> " outs(" <> r₁ <> "_init, " <> r₂ <> "_init : " <> tO <> ", " <> tO <> ") {")
+  ∷ ("^bb0(" <> intersperse ", " (List.map (λ a → a <> ": " <> sc)
+                                  (names as List.++ (r₁ <> "_c") ∷ (r₂ <> "_c") ∷ [])) <> "):")
+  ∷ List.map ("  " <>_) (body List.++ ("linalg.yield " <> intersperse ", " (names res) <> " : " <> sc <> ", " <> sc) ∷ [])
+  List.++ ("} -> (" <> tO <> ", " <> tO <> ")") ∷ []
+  where
+    insClause : List String → List String → String
+    insClause [] _        = ""
+    insClause ins insTys = " ins(" <> intersperse ", " ins <> " : " <> intersperse ", " insTys <> ")"

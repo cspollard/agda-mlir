@@ -99,7 +99,7 @@ import Testing.RNG as RNG
 import Testing.Perm as Perm
 
 usage : String
-usage = "// usage: agda-mlir-gen (hello | poly | raw | random N SEED | expected N SEED | linalg | linalg-expected | io | io-expected | tio | tio-expected | mlp | mlp-expected | mnist | cnn | cnn-expected | cnn-mnist | am | am-expected | grad-check | grad | grad-expected | forward-size (primal | forward | reverse) | train | train-expected | mnist-train | mnist-trained | train-cnn | train-cnn-expected | mnist-train-cnn | cnn-mnist-trained | rng | rng-expected | rng-stats | perm | perm-expected | perm-big | bench-matmul N REPS)\n"
+usage = "// usage: agda-mlir-gen (hello | poly | raw | random N SEED | expected N SEED | linalg | linalg-expected | io | io-expected | tio | tio-expected | mlp | mlp-expected | mnist | cnn | cnn-expected | cnn-mnist | am | am-expected | grad-check | grad | grad-expected | forward-size (primal | forward | reverse) | forward-check | forward-run | forward-expected | train | train-expected | mnist-train | mnist-trained | train-cnn | train-cnn-expected | mnist-train-cnn | cnn-mnist-trained | rng | rng-expected | rng-stats | perm | perm-expected | perm-big | bench-matmul N REPS)\n"
 
 withNums : (ℕ → ℕ → String) → Maybe ℕ → Maybe ℕ → String
 withNums k (just n) (just s) = k n s
@@ -121,6 +121,9 @@ select ("cnn" ∷ _) = CNN.mlir CNN.small
 select ("am" ∷ _) = AM.mlir
 select ("grad-check" ∷ _) = proj₁ Grad.gradCheck Data.String.Base.++ "\n"
 select ("grad" ∷ _) = Grad.mlir
+select ("forward-check" ∷ _) = proj₁ Forward.forwardCheck Data.String.Base.++ "\n"
+select ("forward-run" ∷ _) = Forward.forwardRun
+select ("forward-expected" ∷ _) = Forward.forwardExpected
 select ("forward-size" ∷ "primal" ∷ _) = Forward.primal
 select ("forward-size" ∷ "forward" ∷ _) = Forward.forward
 select ("forward-size" ∷ "reverse" ∷ _) = Forward.reverse
