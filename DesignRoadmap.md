@@ -778,7 +778,8 @@ Not committed; no existing module changed except `Everything`, and
 
 **What was built.**
 - `AD.Forward` now has a source signature `Σ` and a target `Σ′`. The
-  fragment `SumLinalg` (Linalg without max reductions and `mapReduce`) is
+  fragment `SumLinalg` (Linalg without max reductions and `mapReduce`; since
+  extended to all of Linalg, see "all of Linalg" below) is
   the source; the target is all of `Linalg`. `Universal` already allowed
   this, so the risk named in the plan (a target that is a different
   signature) did not materialise.
@@ -866,7 +867,7 @@ specification.
 ### Prototype result: code size and CSE
 
 `make size-forward` (test/forward-size.sh, Testing.Forward) emits, for five
-sum-only programs on 8×8 tensors, the primal `p`, the forward derivative `d`
+programs on 8×8 tensors (cases 0 to 4; 5 to 7 are 3×4 and 4×2), the primal `p`, the forward derivative `d`
 (one direction, `D f`) and the reverse gradient `g` (`grad f`, AD.Full), each
 through the emitter's CSE, then counts `linalg.generic` ops and scalar
 arith/math ops per function, as emitted and after mlir-opt's
@@ -882,6 +883,9 @@ mixed chain.
 | 2 | 2, 5 | 4, 21 | 2, 17 | 3, 14 |
 | 3 | 2, 9 | 4, 38 | 2, 32 | 3, 27 |
 | 4 | 4, 11 | 8, 48 | 4, 38 | 4, 39 |
+| 5 (`total ∘ sq ∘ rowMax`) | 2, 3 | 4, 10 | 4, 10 | 2, 5 |
+| 6 (`… ∘ mapReduce max`) | 2, 4 | 4, 15 | 4, 15 | 4, 13 |
+| 7 (`… ∘ matmul`) | 2, 4 | 4, 11 | 4, 11 | 4, 7 |
 
 What it shows:
 
@@ -903,13 +907,73 @@ What it shows:
   a separate primal map.  That is a change of the target (a bundle-valued
   `map`), not of D's correctness argument, and has not been tried.
 
-Not measured: run time (the sizes are for the emitted IR only), and
-`mapReduce`/max reductions, which D does not cover yet.
+Not measured: run time (the sizes are for the emitted IR only).  Cases 5 to 7
+(max reduction, mapReduce max, a matmul as mapReduce sum) were added with the
+rules below; their D is a constant factor of the primal as well, and for the
+max reductions about the size of the gradient (the sums are reductions, so
+fusion has less to merge).
+
+#### Making D efficient (not done)
+
+The recomputation above is not intrinsic to forward mode.  Elliott's
+differentiable-function category ("The simple essence of automatic
+differentiation", read from memory only, not in this session) has morphisms
+`a → b × (a ⊸ b)`: a primitive returns its value and its derivative together,
+so the primal is shared.  AD.Forward.Body already does this for scalars
+(`Dᴳ` returns `⟨ primal , tangent ⟩`, e.g. `r = √x` once for sqrt).  The loss
+occurs only at the tensor level: Linalg has no `map` whose body returns a
+pair, so `D (map fs b)` projects the bundle body twice into two maps, each
+re-evaluating it.
+
+The fix is a two-result map in the target: one `linalg.generic` over the
+doubled inputs `xs ++ xs′` with the body `D b` (a pair of scalars), two
+`outs`, giving primal and tangent tensors from a single body evaluation,
+which scalar CSE inside the one body then shares.  Needed: a generator
+(or a `map` with a product-typed body) in Linalg with semantics, printer,
+generator equality for CSE and a reverse-mode rule or an explicit "none";
+`D-correct` for `map` gets simpler (no `bodyT`/`zipArgs`), and its statement
+is unchanged.  Expected effect: the transcendental overhead on the `trigB`
+case falls from 7 calls to about 5, roughly 1.5× the primal.  The same
+treatment applies to the new rules for `mapReduce` and max reductions.
+Measure with `make size-forward`.
 
 The measurement needed the syntactic parts of AD.Forward.Body and
 AD.Forward.Linalg without their semantic parameters, so each was split into
 a `Syntax` module (AD.Forward.Body.Syntax, AD.Forward.Linalg.Syntax) that
 the proof modules re-export.
+
+### Prototype result: all of Linalg
+
+`D` now covers every Linalg generator (source and target both Linalg;
+`AD.Forward.Linalg.Syntax`, proofs in `AD.Forward.Linalg`), and `D-correct`
+holds for all of them, up to the tie convention below.
+
+- `mapReduce sum fs g b`: primal the same op, tangent
+  `reduce sum g (map (fs ++ fs) b′ (xs ++ xs′))`.  The tangent is the
+  unfused `reduce ∘ map` on purpose: the validity of a `mapReduce` is an
+  irrelevant argument, so a fused tangent over the doubled list `fs ++ fs`
+  would have to be certified from it, a relevant use of an irrelevant
+  proof, and would need the `covers` lemma for the doubled list.  The
+  unfused form needs only `distinct (results g)`, which is read from the
+  original's side condition inside the (irrelevant) argument of the new
+  `reduce`.  mlir-opt's fusion recovers the fused loop; the two forms
+  agree by `refl` in the semantics.
+- `reduce max g x`: primal `y = reduce max g x`; tangent
+  `reduce sum g (map [x, y∘g, x′] ([x ≥ y]·x′))`, the same masked sum as
+  `Tᴳ` of AD.Full.Correct, with the `ge` of Real (its float flag read from
+  the max reduction's own side condition).  The tie convention (`[x ≥ y]`
+  is 1 at a tie, so every maximiser gets the tangent) stays outside the
+  derivative theorem, as in the reverse mode; the correctness statement is
+  `D = Tᴳ`, entry by entry.
+- `mapReduce max`: the same with the body: primal `y = mapReduce max …`,
+  tangent `reduce sum g (map ((fs ++ fs) ++ [fromⁱ g]) mask (xs ++ xs′ ++ y))`,
+  `mask = [b(args) ≥ y]·b′(args)`.
+- The earlier fragment `SumLinalg` (and its `SumOnly` predicate) is gone.
+
+Both max rules and the mapReduce sum rule recompute the primal body in the
+tangent map, as described above (and have the same fix).  No run-time test
+of D yet: the emitted code is only compared in size; its correctness is the
+theorem.
 
 ## Suggested order
 
