@@ -47,54 +47,7 @@ private
 open import Semantics.Reference Raw using (⟦_⟧ᵀ)
 open Signature.Real.Reference Raw ops using (⟦_⟧ᴳ)
 
-private
-  -- Coordinates of the bundle of a binary body, and of a unary one.
-  x₂ x₂′ y₂ y₂′ : ∀ {s} → (S s × S s) × (S s × S s) ⇒ S s
-  x₂  = π₁ ∘ π₁
-  x₂′ = π₂ ∘ π₁
-  y₂  = π₁ ∘ π₂
-  y₂′ = π₂ ∘ π₂
-
-  x₁ x₁′ : ∀ {s} → S s × S s ⇒ S s
-  x₁  = π₁
-  x₁′ = π₂
-
-  addᴮ mulᴮ : ∀ s {A} → A ⇒ S s → A ⇒ S s → A ⇒ S s
-  addᴮ s f g = gen (inj₁ (add s)) ∘ ⟨ f , g ⟩
-  mulᴮ s f g = gen (inj₁ (mul s)) ∘ ⟨ f , g ⟩
-
-  zeroᴮ : ∀ s {A} → A ⇒ S s
-  zeroᴮ s = gen (inj₁ (const s 0)) ∘ !
-
-Dᴳ : Fwd.Gens
-Dᴳ (inj₁ (add s)) = ⟨ addᴮ s x₂ y₂ , addᴮ s x₂′ y₂′ ⟩
-Dᴳ (inj₁ (mul s)) = ⟨ mulᴮ s x₂ y₂ , addᴮ s (mulᴮ s x₂′ y₂) (mulᴮ s x₂ y₂′) ⟩
-Dᴳ (inj₁ (const s n)) = ⟨ gen (inj₁ (const s n)) , zeroᴮ s ⟩
-Dᴳ (inj₂ (sub s {fl})) = ⟨ sub′ x₂ y₂ , sub′ x₂′ y₂′ ⟩
-  where sub′ = λ f g → gen (inj₂ (sub s {fl})) ∘ ⟨ f , g ⟩
-Dᴳ (inj₂ (div s {fl})) =
-  ⟨ div′ x₂ y₂ , gen (inj₂ (sub s {fl})) ∘ ⟨ div′ x₂′ y₂ , mulᴮ s (div′ x₂ y₂) (div′ y₂′ y₂) ⟩ ⟩
-  where div′ = λ f g → gen (inj₂ (div s {fl})) ∘ ⟨ f , g ⟩
-Dᴳ (inj₂ (max s {fl})) =
-  ⟨ gen (inj₂ (max s {fl})) ∘ ⟨ x₂ , y₂ ⟩
-  , addᴮ s (mulᴮ s g x₂′) (gen (inj₂ (sub s {fl})) ∘ ⟨ y₂′ , mulᴮ s g y₂′ ⟩) ⟩
-  where g = gen (inj₂ (ge s {fl})) ∘ ⟨ x₂ , y₂ ⟩
-Dᴳ (inj₂ (ge s {fl})) = ⟨ gen (inj₂ (ge s {fl})) ∘ ⟨ x₂ , y₂ ⟩ , zeroᴮ s ⟩
-Dᴳ (inj₂ (exp s {fl})) = ⟨ e , mulᴮ s e x₁′ ⟩
-  where e = gen (inj₂ (exp s {fl})) ∘ x₁
-Dᴳ (inj₂ (log s {fl})) = ⟨ gen (inj₂ (log s {fl})) ∘ x₁ , gen (inj₂ (div s {fl})) ∘ ⟨ x₁′ , x₁ ⟩ ⟩
-Dᴳ (inj₂ (sqrt s {fl})) =
-  ⟨ r , gen (inj₂ (div s {fl})) ∘ ⟨ x₁′ , addᴮ s r r ⟩ ⟩
-  where r = gen (inj₂ (sqrt s {fl})) ∘ x₁
-Dᴳ (inj₂ (sin s {fl})) = ⟨ gen (inj₂ (sin s {fl})) ∘ x₁ , mulᴮ s (gen (inj₂ (cos s {fl})) ∘ x₁) x₁′ ⟩
-Dᴳ (inj₂ (cos s {fl})) =
-  ⟨ gen (inj₂ (cos s {fl})) ∘ x₁
-  , gen (inj₂ (sub s {fl})) ∘ ⟨ zeroᴮ s , mulᴮ s (gen (inj₂ (sin s {fl})) ∘ x₁) x₁′ ⟩ ⟩
-Dᴳ (inj₂ (xori s {w}))  = ⟨ gen (inj₂ (xori s {w})) ∘ ⟨ x₂ , y₂ ⟩ , zeroᴮ s ⟩
-Dᴳ (inj₂ (shrui s {w})) = ⟨ gen (inj₂ (shrui s {w})) ∘ ⟨ x₂ , y₂ ⟩ , zeroᴮ s ⟩
-Dᴳ (inj₂ (shli s {w}))  = ⟨ gen (inj₂ (shli s {w})) ∘ ⟨ x₂ , y₂ ⟩ , zeroᴮ s ⟩
-Dᴳ (inj₂ (remui s {w})) = ⟨ gen (inj₂ (remui s {w})) ∘ ⟨ x₂ , y₂ ⟩ , zeroᴮ s ⟩
-Dᴳ (inj₂ (uitofp s t {w})) = ⟨ gen (inj₂ (uitofp s t {w})) ∘ x₁ , zeroᴮ t ⟩
+open import AD.Forward.Body.Syntax public using (Dᴳ; bodyD; fwd-over-rev)
 
 open FC.Model ⟦_⟧ᵀ ⟦_⟧ᴳ Tᴳ Dᴳ public using (zip) renaming (⟦_⟧ to ⟦_⟧ˢ)
 
@@ -118,10 +71,6 @@ Dᴳ-ok (inj₂ (shrui s))    (x , y) (v , w) = refl
 Dᴳ-ok (inj₂ (shli s))     (x , y) (v , w) = refl
 Dᴳ-ok (inj₂ (remui s))    (x , y) (v , w) = refl
 Dᴳ-ok (inj₂ (uitofp s t)) x       v       = refl
-
--- The functor on bodies.
-bodyD : ∀ {A B} → A ⇒ B → Fwd.Bun A ⇒ Fwd.Bun B
-bodyD = Fwd.Derivative.D Dᴳ
 
 -- Hence D computes the forward derivative of every body.
 open FC.Model ⟦_⟧ᵀ ⟦_⟧ᴳ Tᴳ Dᴳ public using (T; module Proof)
@@ -148,8 +97,3 @@ T≡ π₁          x v = refl
 T≡ π₂          x v = refl
 T≡ ⟨ f , g ⟩   x v = cong₂ _,_ (T≡ f x v) (T≡ g x v)
 
--- Forward over reverse: the derivative of the reverse derivative (a
--- Hessian-vector product, when the output cotangent is held fixed).
--- Both are morphisms of Body, so this is just their composition.
-fwd-over-rev : ∀ {A B} → A ⇒ B → Maybe (Fwd.Bun (A × B) ⇒ Fwd.Bun A)
-fwd-over-rev f = map (Fwd.Derivative.D Dᴳ) (R f)

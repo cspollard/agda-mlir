@@ -863,6 +863,54 @@ specification.
   semantics and stay recorded in PLAN.md §1.8; the spike does not change
   them.
 
+### Prototype result: code size and CSE
+
+`make size-forward` (test/forward-size.sh, Testing.Forward) emits, for five
+sum-only programs on 8×8 tensors, the primal `p`, the forward derivative `d`
+(one direction, `D f`) and the reverse gradient `g` (`grad f`, AD.Full), each
+through the emitter's CSE, then counts `linalg.generic` ops and scalar
+arith/math ops per function, as emitted and after mlir-opt's
+`--canonicalize --cse --linalg-fuse-elementwise-ops`.  Cases: 0 is
+`total ∘ sq`; 1 is `total ∘ sq⁴`; 2 and 3 are `total ∘ map mixB` and
+`total ∘ map trigB` on two inputs (exp, sub, div; sqrt, sin, cos); 4 is a
+mixed chain.
+
+| case | primal: generics, scalar | D: generics, scalar | D after fusion | grad after fusion |
+|---|---|---|---|---|
+| 0 | 2, 2 | 4, 7 | 2, 5 | 1, 1 |
+| 1 | 5, 5 | 10, 22 | 5, 14 | 1, 10 |
+| 2 | 2, 5 | 4, 21 | 2, 17 | 3, 14 |
+| 3 | 2, 9 | 4, 38 | 2, 32 | 3, 27 |
+| 4 | 4, 11 | 8, 48 | 4, 38 | 4, 39 |
+
+What it shows:
+
+- `D f` has twice the generics of `f` (a primal map and a tangent map per
+  stage) and, after fusion, twice the generics of the fused primal at best:
+  fusion cannot merge the primal and tangent maps, both of which are needed,
+  and the sum reduction stays separate.
+- The tangent body recomputes the primal body's intermediate values: the
+  transcendental calls of case 3 go from 3 (primal) to 7 after fusion (the
+  primal map's 3 plus the tangent map's own sqrt, cos, sin, cos), where the
+  reverse gradient has 6.  CSE does not help, since the duplicates are in
+  different `linalg.generic` bodies.  Scalar ops are 3 to 4 times the primal
+  for transcendental bodies, 2 to 3 times for polynomial ones; the gradient
+  of a scalar loss is of the same order (and computes every input's
+  derivative, where D computes one direction).
+- So the redundancy is real but bounded (a constant factor, not growth with
+  depth), and removable by a single change: emit the tangent as a map that
+  returns both the primal and the tangent (a two-result generic) instead of
+  a separate primal map.  That is a change of the target (a bundle-valued
+  `map`), not of D's correctness argument, and has not been tried.
+
+Not measured: run time (the sizes are for the emitted IR only), and
+`mapReduce`/max reductions, which D does not cover yet.
+
+The measurement needed the syntactic parts of AD.Forward.Body and
+AD.Forward.Linalg without their semantic parameters, so each was split into
+a `Syntax` module (AD.Forward.Body.Syntax, AD.Forward.Linalg.Syntax) that
+the proof modules re-export.
+
 ## Suggested order
 
 1. Equational theories on signatures (1). Items 5 and 6 build on it.
