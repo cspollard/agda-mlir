@@ -33,7 +33,7 @@ open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl; trans
 import Level
 
 import Syntax.Free Σ as F
-import AD.Forward Σ as Fwd
+import AD.Forward Σ Σ as Fwd
 open Fwd using (Bun; module Derivative)
 
 SetsCC : CartesianCategory (Level.suc c) c c

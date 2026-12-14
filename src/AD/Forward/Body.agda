@@ -36,7 +36,7 @@ open import Syntax.Ty
 open import Signature.Arith using (S; add; mul; const)
 open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp)
 open import Syntax.Free Body hiding (Δ)
-import AD.Forward Body as Fwd
+import AD.Forward Body Body as Fwd
 open import AD.Body.Correct Rs ops s₀ law using (Tᴳ; module M)
 import AD.Forward.Correct as FC
 
@@ -96,7 +96,7 @@ Dᴳ (inj₂ (shli s {w}))  = ⟨ gen (inj₂ (shli s {w})) ∘ ⟨ x₂ , y₂ 
 Dᴳ (inj₂ (remui s {w})) = ⟨ gen (inj₂ (remui s {w})) ∘ ⟨ x₂ , y₂ ⟩ , zeroᴮ s ⟩
 Dᴳ (inj₂ (uitofp s t {w})) = ⟨ gen (inj₂ (uitofp s t {w})) ∘ x₁ , zeroᴮ t ⟩
 
-open FC.Model ⟦_⟧ᵀ ⟦_⟧ᴳ Tᴳ Dᴳ using (zip) renaming (⟦_⟧ to ⟦_⟧ˢ)
+open FC.Model ⟦_⟧ᵀ ⟦_⟧ᴳ Tᴳ Dᴳ public using (zip) renaming (⟦_⟧ to ⟦_⟧ˢ)
 
 -- Each generator's derivative term agrees with Tᴳ.
 Dᴳ-ok : ∀ {A B} (σ : Body A B) x v →
@@ -119,8 +119,12 @@ Dᴳ-ok (inj₂ (shli s))     (x , y) (v , w) = refl
 Dᴳ-ok (inj₂ (remui s))    (x , y) (v , w) = refl
 Dᴳ-ok (inj₂ (uitofp s t)) x       v       = refl
 
+-- The functor on bodies.
+bodyD : ∀ {A B} → A ⇒ B → Fwd.Bun A ⇒ Fwd.Bun B
+bodyD = Fwd.Derivative.D Dᴳ
+
 -- Hence D computes the forward derivative of every body.
-open FC.Model ⟦_⟧ᵀ ⟦_⟧ᴳ Tᴳ Dᴳ using (T; module Proof)
+open FC.Model ⟦_⟧ᵀ ⟦_⟧ᴳ Tᴳ Dᴳ public using (T; module Proof)
 open Proof Dᴳ-ok public using (D-correct)
 
 -- D is a morphism of Body again, so it iterates: D (D f) is the second
