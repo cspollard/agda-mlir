@@ -68,6 +68,7 @@ module Interpret (⟦_⟧ᴳ : Gens) where
 
   -- Soundness: equal syntax has equal meaning.
   ⟦⟧-resp-≈ : {f g : A F.⇒ B} → f F.≈ g → ⟦ f ⟧ ≈ ⟦ g ⟧
+  ⟦⟧-resp-≈ (F.axiom ())
   ⟦⟧-resp-≈ F.≈-refl          = 𝒟.Equiv.refl
   ⟦⟧-resp-≈ (F.≈-sym p)       = 𝒟.Equiv.sym (⟦⟧-resp-≈ p)
   ⟦⟧-resp-≈ (F.≈-trans p q)   = 𝒟.Equiv.trans (⟦⟧-resp-≈ p) (⟦⟧-resp-≈ q)
