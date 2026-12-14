@@ -562,6 +562,76 @@ rule of the sum-types follow-up; Cruttwell–Lemay's Example 11 (bundles
 over Euclidean spaces) and the definition of differential bundle; and
 the other half of the Jacobian/gradient paper (linear transpose).
 
+## Spike: AD as a CHAD-style functor on the free category
+
+Status: planned (decided 2026-12-14). Not started.
+
+**Why a spike, and why now.** Phase 4b (a lawful model for the sum laws)
+is deferred: its junk-value congruences exist only because the reference
+semantics is total at `÷ 0`, `ln` at ≤ 0 and ties, and the clean-source
+design would remove that need. The full redesign (clean total source
+with refined domains, embedded into float semantics at emission) is large
+and touches the AD modules (`src/AD`, about 3000 lines, the slowest being
+`AD.Full.Correct`), needs coproducts for guards, and is not settled. A
+spike measures that cost and fixes the shape of the generic layer before
+phase 5 (a rewrite engine over theories) and phase 6 (AD and theories)
+depend on it. Phase 5 does not depend on the spike, so it can proceed in
+parallel.
+
+**Question.** Can the existing first-order AD be re-expressed as a
+functor `Syntax.Free Σ → Syntax.Free Σ′` that sends each object `A` to a
+pair of types `Tan A` and `Cot A` (by recursion on `A`, as in CHAD), with
+correctness stated as a logical relation built on `Syntax.Free.Relation`?
+If so, refined domains and guards are an extension (a different `Tan`
+for a refined object, coproducts for guards), not a rewrite.
+
+**Scope (deliberately small).**
+- Scalars and tensors as they are; total primitives as they are; no
+  refined domains, no coproducts, no loops, no tensors beyond one
+  non-trivial shape (check the tensor case separately if the scalar one
+  works).
+- Forward mode first (`Tan`), then reverse (`Cot`), reusing the first
+  as the model for the second.
+- New modules in `build/scratch/` while it is exploratory; move to
+  `src/AD/Generic/` only if it succeeds. Nothing in `src/AD` changes.
+
+**Deliverables.**
+1. `Tan` and `Cot` on `Ty`/`Obj`, the derivative `D[f] : A × Tan A → B × Tan B`
+   (and reverse `R[f]`) on the generators of a small signature, and the
+   functor on the free category via `Universal` (a `Universal` instance
+   into the free category of the target signature).
+2. A correctness statement as a logical relation on `Eq`
+   (`Syntax.Free.Relation`): the base-type relation relates a primal and
+   tangent pair to a function and its derivative, for scalars over an
+   abstract field.
+3. A comparison with the existing `AD.Reverse.Deriv` and `AD.Body`
+   (what is reused, what is duplicated, lines, and `make profile` time).
+4. A recommendation: proceed (and how to stage refined domains and
+   guards), proceed with changes, or drop.
+
+**Decision criteria.**
+- Proceed if the generic functor reproduces the current AD results on the
+  scalar case with at most the current proof size and keeps each module
+  under 60 s and 4 GB.
+- Stop and write up if correctness needs more than the relation layer
+  (for example, a target category we do not have), or if the existing AD
+  cannot be re-expressed without rewriting its tests.
+
+**Reading first** (from the literature section): CHAD §3 to §6, the
+coproduct rule of the sum-types follow-up, CGP §4.5 and §5 for
+conditionals, and the CRDC clauses RD.1 to RD.5 as the fibre
+specification.
+
+**Risks.**
+- The spike may show that tangent and cotangent types need the target
+  to be a different signature from the source, which `Universal` does
+  not yet support for generators.
+- Without function extensionality the linearity lemmas may only hold up
+  to `≋`; the relational layer covers this but the statements get longer.
+- Float deviations (underflow, tie convention) are invisible to a clean
+  semantics and stay recorded in PLAN.md §1.8; the spike does not change
+  them.
+
 ## Suggested order
 
 1. Equational theories on signatures (1). Items 5 and 6 build on it.
