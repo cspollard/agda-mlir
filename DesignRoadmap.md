@@ -36,15 +36,12 @@ be split out.
   pass.
 - Consequence: a user cannot state a rewrite of their own as an
   equation; the pipeline cannot compose or reuse rewrites.
-- Direction: let a signature carry equations, so the free category is
-  quotiented by a theory. The existing fusion laws
-  (`Signature.Linalg.Laws`) become axioms. A rewrite is then an
-  oriented axiom, proved sound once. A user op gets fusion by
+- Direction: the free category is quotiented by a theory, given as a
+  parameter of the one definition (not a second relation beside it).
+  The fusion laws (`Signature.Linalg.Laws`) become axioms. A rewrite
+  is an oriented axiom, proved sound once. A user op gets fusion by
   declaring its laws, not by writing a pass.
-- Risk: the quotient makes the free category's `_≈_` larger, and
-  every functor out of it must respect the axioms. That is an
-  obligation per interpretation (reference semantics: free; codegen
-  and AD: real work).
+- Detailed plan: see "Plan for item 1" below.
 
 ### 2. No exponentials or coproducts in the pure category
 
@@ -108,6 +105,87 @@ be split out.
   hand-built tensor type, not at equality in a category of shapes.
   Compositional laws are harder to state than they need to be.
 - Direction: follows from (4).
+
+## Plan for item 1: equational theories, incrementally
+
+Untested design. Phase 1 is also the test of it.
+
+### Design
+
+- **Split syntax from equality.** `Syntax.Free.Core Σ` holds the
+  morphism syntax (`_⇒_`, `id`, `∘`, `gen`, `!`, `π₁`, `π₂`, `⟨,⟩`) and
+  the derived combinators that do not mention `≈`. The equality `_≈_`
+  takes a theory `Th : ∀ {A B} → A ⇒ B → A ⇒ B → Set` as a parameter:
+  the current cartesian laws plus one constructor,
+  `axiom : Th f g → f ≈ g`.
+- **A theory is any family of equations.** Side conditions (such as
+  `validReduce`, `validMapReduce`, `proj?`) go in the indices of the
+  family, so conditional rewrites need no extra machinery.
+- **One set of morphisms for every theory.** Programs are typed once.
+  A larger theory only enlarges `≈`; comparing theories is inclusion
+  (a monotone map `≈[Th] → ≈[Th′]`), never coercion.
+- **Keep the existing name.** `Syntax.Free Σ` is defined as the general
+  module applied to the empty theory and re-exported, so the ~24
+  importers and every `open import Syntax.Free Σ` stay as they are.
+  There is one concept, not two.
+
+### Phases
+
+Each phase is one commit that passes the docs/STYLE.md checklist, done
+on a branch.
+
+1. **Refactor, no change in behaviour.** The Core split and the `Th`
+   parameter, with `Free Σ` as the empty-theory instance. Done when
+   `make check` passes and `make profile` times are essentially
+   unchanged. Riskiest for name resolution (`hiding (Δ)`, the
+   `Category` instances in `Syntax.Free.Category`, derived `≈`
+   lemmas), but confined to `Syntax/Free*`.
+2. **Generalise `Universal`.** `⟦⟧-resp-≈` gets one new case, `axiom`,
+   taking the obligation `∀ ax → ⟦ lhs ⟧ ≈ ⟦ rhs ⟧`. The current
+   `Universal` is the empty-theory case (no obligation), so there is no
+   second version. Uniqueness is unchanged.
+3. **First real theory: `fusion`.** It is `refl` in the reference
+   semantics. Delete the duplicate statement in
+   `Signature.Linalg.Laws.Raw` and state `Fuse` as "oriented axiom plus
+   soundness proof". Codegen is not asked to respect the theory (see
+   below).
+4. **Setoid-valued semantics.** The pointwise laws (`reduce-id`,
+   `reduce-∘`) need a target whose equality is the semiring's `≈`:
+   build a model in agda-categories' `Setoids` next to the
+   `≡`-based one. Then the sum-reduction laws become axioms, and
+   `mfuse` becomes a conditional axiom. The slowest phase:
+   `Semantics.Lawful` has to be reorganised around it.
+5. **Generic rewrite engine.** Orient the axioms; matching and
+   soundness are proved once against the theory. It replaces `fuse`,
+   `mfuse` and their per-pass `View`s. CSE stays as it is: it is a
+   quotient on code (`Codegen.Category`), not on the free category.
+6. **AD and codegen.** Show that AD preserves the theory (easier once
+   AD is a functor, item 3). Codegen needs no change if it only sees
+   the already-rewritten term.
+
+### Why this order
+
+- Phases 1 and 2 are mechanical and confined to a few modules.
+- Phase 3 is the first payoff, at low cost.
+- Phase 4 is the one large design cost, and phases 5 and 6 depend on it.
+  If it proves too expensive, the theory-indexed core after phase 3
+  still stands.
+- Mostly sequential. After phase 2, the pieces of phase 3 can go in
+  parallel.
+
+### Risks
+
+- **Checking time.** An extra parameter on `Free` may slow every module
+  slightly: measure `make profile` after phase 1 before continuing.
+- **Hidden uses.** A module might case-split on `_≈_` outside
+  `Universal` and the instances. Only `≈-trans` and `assoc` were
+  grepped so far; grep for exhaustive matches before phase 1.
+- **Codegen.** `Codegen.Category` equality is "same dataflow", so `emit`
+  does not send axioms to equalities (fused and unfused code differ).
+  The theory is a semantic statement about the reference semantics,
+  and rewriting happens before emission. So not every interpretation
+  must respect the axioms: only the ones used to justify a rewrite (the
+  reference semantics, setoid-valued in phase 4) have to.
 
 ## Suggested order
 
