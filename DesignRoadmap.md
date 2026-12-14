@@ -111,7 +111,7 @@ be split out.
 ## Plan for item 1: equational theories, incrementally
 
 Status: phases 1 to 3 are done (commits `dca8f6a`, `fc08a24`, `be5121f`);
-phase 4a is done on `dev/factorize-model` (see its note). The design held up; the notes are under each phase.
+phase 4a is done (`fb7a95b`, on `dev/factorize-model`); 4a′ is next. The design held up; the notes are under each phase.
 
 ### Design
 
@@ -273,9 +273,42 @@ work out, and I used a direct induction instead.
   module `AD.Full.Correct` 5.4 s; `Pointwise` 0.5 s, `Theory.Sound`
   0.25 s.
 - *Open.* `Interpret.Over` (Sets, `≡`) and `Pointwise.Respects` (`≋`) are
-  two forms of one induction. Folding them into one means either a
-  cast-free `Setoids` model or generalising `Over` to a relation on
-  hom-sets; neither is cheap. Only `Respects` is used for `LinalgTh`.
+  two forms of one induction; see 4a′.
+
+**4a′: a relational layer over the one Sets interpretation (planned).**
+- *Idea.* The coherence problem is between two interpretations that
+  each compute their own objects. Avoid the second one: keep the single
+  `Sets` interpretation and put the setoid structure on it as a
+  *relation indexed by the syntactic object*, `Eq A : ⟦A⟧ₒ → ⟦A⟧ₒ → Set`,
+  by recursion on `A`. There is nothing to cast, because it is a
+  relation on the same carrier. This is a logical relation (sconing),
+  as in CHAD.
+- *Module* `Syntax.Free.Universal.Rel` (name provisional), for the
+  `Sets` target. Parameters: the `Sets` interpretation (`⟦_⟧ᵀ`, the
+  generators), one equivalence relation `Rᵗ` per base type, and a proof
+  that each generator respects `Eq`. Outputs: `Eq A` (𝟙 trivial, base
+  types `Rᵗ`, products componentwise) with refl, sym and trans;
+  `⟦⟧-resp : Eq A x y → Eq B (⟦ f ⟧ x) (⟦ f ⟧ y)` by induction on
+  syntax; and, for a theory whose axioms are sound for `Eq`,
+  `resp-≈ : f ≈ g → Eq A x y → Eq B (⟦ f ⟧ x) (⟦ g ⟧ y)`.
+- *Instances.* Linalg: `Rᵗ` is `≡` on scalars and pointwise `≡` on
+  tensors (today's `Pointwise.Eq`), generator respect is today's
+  `gen-resp`. `Pointwise` shrinks to `gen-resp` and its helpers;
+  `Eq`, `≋-refl/sym/trans`, `⟦⟧-resp` and `Respects` move to the
+  generic module. A lawful model (4b) would be the same layer with the
+  semiring's `≈` as base relation, with the congruence caveat above.
+- *What stays.* `Interpret.Over` is still needed: it builds the
+  functor and its cartesian structure into any target category
+  (`Codegen.Functor` uses it). Its `Sets` instance of `resp-≈` is the
+  case `Rᵗ = ≡` of the relational layer, but it cannot be dropped from
+  `Over`, which is generic in the target.
+- *Steps.* (1) write the generic module and check it on a trivial
+  instance; (2) port `Pointwise` and its users (`Theory.Sound`,
+  `MapFuse`, `Fuse`, and the `import` in `AD.Full.Deriv`); (3)
+  `make check`, `make profile`, the full checklist; commit.
+- *Risks.* Levels (`Sets c`, relations in `Set ℓ`); `Eq` must reduce on
+  pairs by η (it does today); name clashes with the names `Interpret`
+  already exports (`⟦⟧-resp-≈`), so use distinct names.
 
 **Order inside the phase.** Only 4a: no design decision, removes
 code, gives `mfuse` as an axiom. 4b is deferred (above); the engine of
