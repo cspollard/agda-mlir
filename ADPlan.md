@@ -1,7 +1,7 @@
 # AD plan: forward and reverse mode as CHAD-style functors
 
-Status: proposed 2026-12-14; reviewed the same day (§8): **Stage 0 must
-finish, with a go decision, before Stage 1 starts.**  Supersedes the options table in
+Status: proposed 2026-12-14; reviewed the same day (§8); **Stage 0 done
+(§7): go.**  Supersedes the options table in
 [DesignRoadmap.md](DesignRoadmap.md) ("Automatic differentiation:
 literature, current state, options", §D).  Background, measurements and
 the reading notes stay in DesignRoadmap.md ("Spike: AD as a CHAD-style
@@ -390,6 +390,118 @@ marked *unverified* are from memory: check before citing.
 
 (One note per stage: files, line counts, `make profile` times, test and
 benchmark results, deviations from this plan.)
+
+### Stage 0 result (2026-12-14)
+
+**Decision: GO** for Stage 1, with the changes and caveats below.  The
+spike is in `build/scratch/spike/` (git-ignored; 526 lines): `LObj`,
+`Lin` (syntax, `≈ˡ`, `reindex` and its lemmas), `SigmaL` (`Σ_C L` as an
+agda-categories `CartesianCategory`), `BodyL` (Body's linear
+generators, `ev`, `tan`), `BodyLCorrect` (the theorem), `Univ` (`D⃗`
+from `Universal`).  All are `--without-K --safe`, with no `with`,
+`rewrite`, instance, postulate or hole.
+
+**0a. Grammar, as built.**
+- `LObj Base ::= 𝟘 | ⌈b⌉ | X ⊕ Y`; `Tan : Obj → LObj` with `Tan 𝟙 = 𝟘`,
+  `Tan (A × B) = Tan A ⊕ Tan B`.
+- `Lin Γ X Y` (context `Γ : Obj`): `idˡ`, `_∘ˡ_`, `0ˡ`, `_+ˡ_`, `π₁ˡ`,
+  `π₂ˡ`, `⟨_,_⟩ˡ`, `[_,_]ˡ`, `lgen l p` (`l : Λ P X Y`, `p : Γ ⇒ P`).
+  **Deviation from the plan:** `ι₁ˡ`, `ι₂ˡ` are derived (`⟨idˡ,0ˡ⟩ˡ`,
+  `⟨0ˡ,idˡ⟩ˡ`), and pairing and copairing are primitive, so that `ev` of
+  a pair is a pair (no `a + 0`).
+- `≈ˡ` has 26 constructors: equivalence; congruence for every
+  constructor, and `lgen-resp` (primal `≈` inside `lgen`); category;
+  commutative monoid and bilinearity; product; coproduct (via `ι`);
+  `𝟘` terminal and initial.  `reindex` is strict on all constructors
+  and `lgen l p ↦ lgen l (p ∘ h)`.  Proved: it respects `≈ˡ` and the
+  primal `≈`, `reindex id ≈ˡ id`, `reindex (g∘k) ≈ˡ reindex k ∘ reindex g`.
+- `Σ_C L`: objects `Obj`, `Hom A B = (f : A ⇒ B, f′ : Lin A (Tan A) (Tan B))`,
+  `(g,g′) ∘ (f,f′) = (g∘f, reindex f g′ ∘ˡ f′)`, product `A × B` with
+  `⟨(f,f′),(g,g′)⟩ = (⟨f,g⟩, ⟨f′,g′⟩ˡ)`, terminal `(𝟙, 𝟘)`.  Cartesian
+  *using only the category, product and `𝟘` axioms*; the monoid,
+  bilinear and coproduct axioms are for the dagger.
+- Scalar `Λ` for Body: `mulL p : v ↦ p·v`, `mulR p : v ↦ v·p`,
+  `divR p : v ↦ v÷p`, `negl : v ↦ 0−v`, `subl : (v,w) ↦ v−w`.  Each of
+  the 17 Body generators has a linear term `Dᴸ σ`.
+- Dagger, on paper (not mechanised): `idᵀ = id`, `(g∘f)ᵀ = fᵀ∘gᵀ`,
+  `0ᵀ = 0`, `(f+g)ᵀ = fᵀ+gᵀ`, `π_iᵀ = ι_i`, `⟨f,g⟩ᵀ = [fᵀ,gᵀ]`,
+  `[f,g]ᵀ = ⟨fᵀ,gᵀ⟩`, `(lgen l p)ᵀ = reindex p lᵀ` where `Λ` supplies
+  `lᵀ : Lin P Y X`.  Scalar `Λ`: `mulL`, `mulR`, `divR`, `negl` are
+  self-adjoint; `subl ᵀ = ⟨idˡ, lgen negl !⟩ˡ`.  Checked: each axiom's
+  transpose is an axiom of the dual list (product ↔ coproduct, with
+  `[idˡ,0ˡ] ≈ˡ π₁ˡ` by `copair-uniq`; monoid and bilinear laws are
+  self-dual; `𝟘-term ↔ 𝟘-init`), and `ᵀ` commutes with `reindex` up to
+  `≈ˡ` (`reindex-∘`).  So `ᵀ` is a cartesian functor
+  `Σ_C L → Σ_C L^op`, strict on products.
+- `Tan` of integers: **𝟘** (and integer tensors `𝟘`, float tensors
+  `⌈tensor⌉`), as planned.  **The spike used `Tan (scalar s) = ⌈s⌉` for
+  every `s`** (as the bundle `D` does today), to avoid a case split on
+  `s` in 17 generators; this refinement is not done, see caveat 1.
+
+**0b. Feasibility.**  `Lin` 1.4 s, `SigmaL` 2.4 s, `BodyL` about 4 s,
+`BodyLCorrect` 4.0 s, `Univ` 3.6 s (each with its dependencies, cold);
+heap negligible.  About 15 times under the 60 s limit.  `D⃗` comes from
+`Universal` (`Univ`): `U.Interpret Dgen` with `Dgen σ = (gen σ , Dᴸ σ)`,
+cast along `⟦A⟧ₒ ≡ A` (proved by induction; the object map is the
+identity only propositionally).
+
+**0c. Emission: GO.**  Statement proved over all of scalar Body
+(`D≡E` in `BodyLCorrect`): for every `f : A ⇒ B`,
+`⟦ D f ⟧ (zip A x v) ≡ zip B (⟦ f ⟧ x) (⟦ ev (tan f) ⟧ (x , v))`,
+where `tan f` is the second component of `D⃗ f` (by recursion on `f`,
+the unique cartesian extension of `Dᴸ`) and `ev : Lin Γ X Y → Γ × lobj X ⇒ lobj Y`
+evaluates a linear term at a direction.
+- Seven structural cases by `refl` / `cong`; composition needs one
+  lemma, `ev-reindex` (`ev (reindex h t) (x,v) ≡ ev t (h x, v)`, by
+  induction on `t`, `refl` per case).  The 17 generator cases are all
+  `refl`: `Dᴸ σ` was chosen to evaluate to the existing `Dᴳ σ`.
+- No semiring law is used, and none is needed: `ev` need not respect
+  `≈ˡ` for this theorem (it does only semantically, where `+` is
+  commutative, which is not needed here).
+- `zip` here is *semantic*.  A syntactic `zip` is not needed for
+  correctness, as `D-correct` is semantic too.
+- **Tensors (paper).**  A kernel's linear part is a linear generator
+  `lmapReduce fs g (D b)` of the tensor-level `Λ`, whose `ev` is the same
+  `mapReduce` with body `ev (D b)`; the pair kernel `mapReducePair
+  (fs ++ fs)` equals `zip ∘ ⟨σ ∘ π₁ , ev (lmapReduce …)⟩` pointwise.
+  This is the statement `Dᴳ-ok` for `mapReduce` already proves in
+  `AD.Forward.Linalg` (via `mrDup`), so the per-family fusion lemma is
+  a restatement, not new mathematics; **not mechanised**.  The MLP is
+  composition of such generators and `max`/`mapReduce`, so it adds no
+  new case beyond the structural ones above.
+
+**Caveats found.**
+1. *Integer tangents.*  With `Tan int = 𝟘`, `D`'s `add`/`mul` at an
+   integer `s` give `0 + 0`, `0·y + x·0` on the zero tangents `zip`
+   inserts, which is `0` only up to the semiring's laws, not
+   definitionally.  Either change `D`'s `add`/`mul` at integer `s` to
+   the literal zero (a case on `s`; fewer emitted ops) or state the
+   theorem up to the carrier's `≈`.  The first is cheaper; it is a
+   change to `Dᴳ` and the emitted code (integer index arithmetic only).
+2. *Irrelevant side conditions* `.{True (isFloat s)}` cannot be matched
+   on, so for the `𝟘` refinement each generator needs a case on `s`
+   (four absurd cases from `isFloat`), or one helper `onFloat`.
+3. *Tensor zero and sum* are parameters in the spike (`zeroTen`); at
+   Stage 4 they are the Linalg signature's.
+4. `Σ_C L` has no `Λ`-level normal form: `≈ˡ` is syntactic.  `D⃖` at
+   Stage 3 needs `lᵀ` for every linear generator; that is the obligation
+   a user adding a linear op takes on.
+
+**0d.** Tie convention: keep `≥` (no experiment run; unchanged).
+
+**0e. Two-level structure (paper).**  `Tan (Tsr P s) = Tsr P (Tan s)`
+for float `s` (so `Tan` of a float tensor is `⌈tensor P s⌉`).  Tensor
+`Λ` entries: `lmap fs b′`, `lreduce`, `lscatter` and `lmapReduce fs g b′`
+with `b′ : Lin (read types) (⊕ tangents) ⌈s⌉` a *scalar* linear term;
+their `ev` is the corresponding Linalg constructor whose body is
+`ev b′`; their transposes swap the read maps `fs` with the write map `g`
+(gather ↔ scatter), which is what Stage 4 must prove.  Not mechanised.
+
+**Open for Stage 1 (not decided by Stage 0).**  Whether `D⃖` pays for
+the machinery: the forward side costs about 500 lines of Agda for the
+language, the category and the theorem, none of it in the emitted
+code; the reverse side needs the dagger mechanised and the Linalg
+transposes (Stage 4).
 
 ## 8. Review notes (2026-12-14)
 
