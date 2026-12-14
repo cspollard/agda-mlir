@@ -92,6 +92,9 @@ pair-resp : ∀ (g : MapPair A B) {x y} → x ≋⟨ A ⟩ y → ⟦ g ⟧ᴾ x 
 pair-resp (mapPair s fs b) e =
   (λ z → cong (λ a → proj₁ (Ar.⟦ b ⟧ a)) (gatherAll-resp fs e z))
   , (λ z → cong (λ a → proj₂ (Ar.⟦ b ⟧ a)) (gatherAll-resp fs e z))
+pair-resp (mapReducePair s fs g b) e =
+  combine-resp s sumᶜ g (λ z → cong (λ a → proj₁ (Ar.⟦ b ⟧ a)) (gatherAll-resp fs e z))
+  , combine-resp s sumᶜ g (λ z → cong (λ a → proj₂ (Ar.⟦ b ⟧ a)) (gatherAll-resp fs e z))
 
 ------------------------------------------------------------------------
 -- Hence every morphism does, and so does equality in a quotient by a

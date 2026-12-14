@@ -986,10 +986,9 @@ multi-result producer is not fused into its two consumer reductions by
 `--linalg-fuse-elementwise-ops`, so the pair of tensors is materialised
 where before each map fused into its own reduction.  Whether that wins
 depends on the body (transcendentals: yes; polynomial bodies: a wash or a
-loss in memory traffic) and has not been timed.  The next step would be a
-reduction with two accumulators (`mapReducePair`: one pass producing the
-reduced primal and tangent from the pair body), which would remove the
-intermediate and keep the shared body.  Not done.
+loss in memory traffic).  The timing below shows it is a large loss on
+matmul and MLP-shaped programs; the fix, a reduction with two accumulators
+(`mapReducePair`), is done and also measured below.
 
 ### Prototype result: all of Linalg
 
@@ -1025,6 +1024,56 @@ Both max rules and the mapReduce sum rule recompute the primal body in the
 tangent map, as described above (and have the same fix).  No run-time test
 of D yet: the emitted code is only compared in size; its correctness is the
 theorem.
+
+### Result: the two-accumulator reduction (`mapReducePair`) and run time
+
+`MapPair` has a second constructor, `mapReducePair s fs g b`: both results
+of the pair body summed over the fibres of `g` (one `linalg.generic` with two
+accumulators; zero-filled outputs unless `g` covers the iteration space).
+D's rules are now:
+
+- `mapReduce sum`: one `mapReducePair` over the doubled maps (their side
+  condition from the original by `covers-dup`, in `Signature.Linalg`).
+  No intermediate tensor.
+- `mapReduce max`: the max `y` by the original fused `mapReduce max`, then
+  one fused masked-sum pass `Σ [b ≥ y]·b′` whose map body evaluates the pair
+  body once (the map fuses into the reduce).  No intermediate tensor; the
+  primal body is evaluated in two passes.
+
+Proofs: `pairStep` (the pair body at one point) and `maxStep`, then
+`combine-resp` / `resp`; `make test-forward` compares nine emitted programs
+with the oracle (case 8 is a `mapReduce` sum, 3×4 pairs).
+
+Run time (`make bench-forward`, f64, one core, seconds per call after the
+fused pipeline and `clang -O3`; ratio to the primal in brackets).  Variant A
+is the first version (separate primal and tangent maps, the body recomputed),
+B the two-result map with the reductions after it (an intermediate pair), C
+the current rules.  The first entry of each result was checked to agree across variants.
+
+| workload | primal | A | B | C |
+|---|---|---|---|---|
+| Σ trig body, 512² | 1.38 ms | 3.09 (2.24) | 2.79 (2.02) | 2.88 (2.09) |
+| matmul 256³ | 4.18 ms | 10.5 (2.51) | 43.6 (10.4) | 11.3 (2.71) |
+| row max of x⊙y, 512² | 0.27 ms | 0.71 (2.66) | 1.01 (3.80) | 0.66 (2.50) |
+| softmax rows, 512² | 1.60 ms | 3.11 (1.95) | 2.40 (1.50) | 2.34 (1.47) |
+| MLP 128×784→256→10 | 6.30 ms | 16.3 (2.58) | 65.9 (10.5) | 16.8 (2.67) |
+
+- The intermediate pair (B) is a 10× loss on matmul and on the MLP, where a
+  `mapReduce` reduces a large iteration space: the pair of tensors over
+  `n³` or `b·n·h` points is written and read.  `mapReducePair` removes it.
+- C is within 8% of A on the reductions, and 2.5–2.7× the primal, which is
+  about the floor for forward mode there (one tangent per primal; matmul's
+  tangent is two matmuls).  C wins where the body has shared transcendental
+  work (softmax: 1.47× against A's 1.95×).  The matmul, whose scalar body is
+  two multiplies, gains nothing from sharing; the tangent costs what it
+  costs.
+- So the answer to "is the two-result map worth it on a general workload"
+  is: only with the two-accumulator reduction.  Without it, it is much
+  worse on exactly the large reductions that dominate real programs.
+- One input direction only: the cost of forward mode scales with the number
+  of inputs differentiated, which these timings do not show (reverse mode
+  is the other regime); `D` here is one directional derivative.
+- A and B are kept only in `Testing.ForwardBench`, as emitted code.
 
 ## Suggested order
 

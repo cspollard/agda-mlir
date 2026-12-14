@@ -97,9 +97,14 @@ import Testing.Train as Train
 import Testing.TrainCNN as TrainCNN
 import Testing.RNG as RNG
 import Testing.Perm as Perm
+import Testing.ForwardBench as FwdBench
 
 usage : String
-usage = "// usage: agda-mlir-gen (hello | poly | raw | random N SEED | expected N SEED | linalg | linalg-expected | io | io-expected | tio | tio-expected | mlp | mlp-expected | mnist | cnn | cnn-expected | cnn-mnist | am | am-expected | grad-check | grad | grad-expected | forward-size (primal | forward | reverse) | forward-check | forward-run | forward-expected | train | train-expected | mnist-train | mnist-trained | train-cnn | train-cnn-expected | mnist-train-cnn | cnn-mnist-trained | rng | rng-expected | rng-stats | perm | perm-expected | perm-big | bench-matmul N REPS)\n"
+usage = "// usage: agda-mlir-gen (hello | poly | raw | random N SEED | expected N SEED | linalg | linalg-expected | io | io-expected | tio | tio-expected | mlp | mlp-expected | mnist | cnn | cnn-expected | cnn-mnist | am | am-expected | grad-check | grad | grad-expected | forward-size (primal | forward | reverse) | forward-check | forward-run | forward-expected | train | train-expected | mnist-train | mnist-trained | train-cnn | train-cnn-expected | mnist-train-cnn | cnn-mnist-trained | rng | rng-expected | rng-stats | perm | perm-expected | perm-big | forward-bench N (primal | A | B | C) | forward-bench-names | bench-matmul N REPS)\n"
+
+withNum : (ℕ → String) → Maybe ℕ → String
+withNum k (just n) = k n
+withNum k _        = usage
 
 withNums : (ℕ → ℕ → String) → Maybe ℕ → Maybe ℕ → String
 withNums k (just n) (just s) = k n s
@@ -124,6 +129,8 @@ select ("grad" ∷ _) = Grad.mlir
 select ("forward-check" ∷ _) = proj₁ Forward.forwardCheck Data.String.Base.++ "\n"
 select ("forward-run" ∷ _) = Forward.forwardRun
 select ("forward-expected" ∷ _) = Forward.forwardExpected
+select ("forward-bench-names" ∷ _) = FwdBench.workNames
+select ("forward-bench" ∷ n ∷ v ∷ _) = withNum (λ k → FwdBench.benchBy k v usage) (readMaybe 10 n)
 select ("forward-size" ∷ "primal" ∷ _) = Forward.primal
 select ("forward-size" ∷ "forward" ∷ _) = Forward.forward
 select ("forward-size" ∷ "reverse" ∷ _) = Forward.reverse
