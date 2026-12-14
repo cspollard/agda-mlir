@@ -60,6 +60,7 @@ through MLIR.
 | `make test-grad` | Reverse-mode gradients agree with finite differences and, emitted, with the oracle |
 | `make size-forward` | Op counts of forward-mode AD (`D f`) against the primal and the reverse mode, before and after fusion |
 | `make test-forward` | Forward-mode derivatives agree with finite differences and, emitted, with the oracle |
+| `make bench-forward` | Run time of `D f` against the primal on larger programs (matmul, MLP, softmax), for three compilations of the rules |
 | `make test-io` | Effectful programs: stdout, stderr, files and exit code equal the reference handler's |
 | `make test-rng` | Random-number generators, Feistel permutations and the data-dependent gather: bit-exact against the oracle and a NumPy replay, plus statistical checks |
 | `make mnist` | MNIST inference (MLP, CNN) against NumPy. Downloads MNIST into `build/mnist/raw` on first run |

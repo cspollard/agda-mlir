@@ -48,7 +48,7 @@ LINALG_PIPELINE := $(FUSE_PIPELINE) $(SCHEDULE_PIPELINE) \
   --convert-index-to-llvm --convert-func-to-llvm --convert-cf-to-llvm --convert-ub-to-llvm \
   --reconcile-unrealized-casts
 
-.PHONY: check html htmlserve profile gen size-forward test-forward hello poly raw test-random test-linalg test-io test-grad test-rng mnist mnist-train mnist-train-cnn bench clean
+.PHONY: check html htmlserve profile gen size-forward bench-forward test-forward hello poly raw test-random test-linalg test-io test-grad test-rng mnist mnist-train mnist-train-cnn bench clean
 .PRECIOUS: $(BUILD)/%.mlir $(BUILD)/%.ll
 
 check: $(LIBS)
@@ -114,6 +114,9 @@ size-forward: $(GEN)
 
 # Forward-mode derivatives D f (AD.Forward.Linalg): in the oracle they agree
 # with central differences of the primal; emitted, with the oracle's D f.
+bench-forward: $(GEN)
+	MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) LINALG_PIPELINE="$(LINALG_PIPELINE)" test/forward-bench.sh
+
 test-forward: $(GEN)
 	@$(GEN) forward-check | tee $(BUILD)/forward.out
 	@! grep -q FAIL $(BUILD)/forward.out

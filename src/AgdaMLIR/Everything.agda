@@ -53,6 +53,7 @@ import NN.Softmax
 import Testing.Linalg
 import Testing.Bench
 import Testing.Forward
+import Testing.ForwardBench
 import Testing.IO
 import Testing.TensorIO
 import NN.MLP

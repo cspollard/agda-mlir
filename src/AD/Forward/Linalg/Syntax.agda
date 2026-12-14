@@ -20,18 +20,19 @@ open import Data.Empty using (⊥)
 open import Data.List.Base using (List; []; _∷_; _++_)
 open import Data.Product.Base using (Σ-syntax; _,_)
 open import Data.Unit.Base using (tt)
-open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl)
 
 open import Syntax.Ty
 open import Signature.Arith using (S; isFloat)
 open import Signature.Real using (Body)
 open import Signature.Linalg
 open import Linear.Index using (results; _⇒ⁱ_)
-open import Linear.Index.Affine using (idᵃ; fromⁱ)
+open import Linear.Index.Affine using (idᵃ; fromⁱ; dimsᵃ)
 open import Signature.Arith using (mul)
 open import Signature.Real using (ge)
 open import Data.Sum.Base using (inj₁; inj₂)
 open import Data.Bool.Base using (true; _∧_) renaming (T to True)
+open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl; subst; sym; trans; cong)
+open import Data.List.Properties using (++-assoc)
 open import Signature.Linalg.MapFuse.Base using (_++ᵐ_; L; R)
 open import Syntax.Sig using (Sig; _⊕_)
 import Syntax.Free Body as B
@@ -90,6 +91,18 @@ bodyDD s Ss b = bodyD b B.∘ (zipArgs s Ss B.∘ B.⟨ L s Ss Ss , R s Ss Ss �
 ------------------------------------------------------------------------
 -- The derivative of the generators
 
+resultsAll-++ : ∀ {Z Gs Fs} (gs : Maps Z Gs) (fs : Maps Z Fs) → resultsAll (gs ++ᵐ fs) ≡ resultsAll gs ++ resultsAll fs
+resultsAll-++ []       fs = refl
+resultsAll-++ (g ∷ gs) fs = trans (cong (dimsᵃ g ++_) (resultsAll-++ gs fs)) (sym (++-assoc (dimsᵃ g) (resultsAll gs) (resultsAll fs)))
+
+-- A mapReduce sum's side condition holds for the doubled maps.
+mrDup : ∀ s {Z Ss T} (fs : Maps Z Ss) (g : Z ⇒ⁱ T) → True (validMapReduce s sumᶜ fs g) → True (validMapReduce s sumᶜ (fs ++ᵐ fs) g)
+mrDup s {Z} fs g w =
+  both tt (both (subst (λ l → True (covers {Z} (l ++ results g))) (sym (resultsAll-++ fs fs))
+                       (covers-dup {Z} (resultsAll fs) (results g)
+                          (∧-fst (covers {Z} (resultsAll fs ++ results g)) (distinct (results g)) (∧-snd true _ w))))
+                (∧-snd (covers {Z} (resultsAll fs ++ results g)) (distinct (results g)) (∧-snd true _ w)))
+
 -- The side condition of the reduction inside a mapReduce.
 mrSum : ∀ s {Z Ss T} (fs : Maps Z Ss) (g : Z ⇒ⁱ T) → True (validMapReduce s sumᶜ fs g) → True (validReduce s sumᶜ g)
 mrSum s {Z} fs g w = ∧-snd (covers {Z} (resultsAll fs ++ results g)) (distinct (results g)) (∧-snd true _ w)
@@ -107,6 +120,17 @@ mrFloat s {Z} fs g w = ∧-fst (isFloat s) (covers {Z} (resultsAll fs ++ results
 maskᴮ : ∀ s {Z T} → .{fl : True (isFloat s)} → Args (Z ∷ T ∷ Z ∷ []) s B.⇒ S s
 maskᴮ s {fl = fl} = B.gen (inj₁ (mul s)) B.∘ B.⟨ B.gen (inj₂ (ge s {fl})) B.∘ B.⟨ B.π₁ , B.π₁ B.∘ B.π₂ ⟩
                                           , B.π₁ B.∘ B.π₂ B.∘ B.π₂ ⟩
+
+-- The mask of a mapReduce max, from the bundle body's two results and the max y.
+maskPair : ∀ s → .{fl : True (isFloat s)} → (S s × S s) × S s B.⇒ S s
+maskPair s {fl = fl} = B.gen (inj₁ (mul s)) B.∘ B.⟨ B.gen (inj₂ (ge s {fl})) B.∘ B.⟨ B.π₁ B.∘ B.π₁ , B.π₂ ⟩
+                                                  , B.π₂ B.∘ B.π₁ ⟩
+
+-- Its body over the doubled arguments and y as the last input: the bundle
+-- body is evaluated once.
+maskDD : ∀ s Ss T → .{fl : True (isFloat s)} → Args Ss s B.⇒ S s → Args ((Ss ++ Ss) ++ T ∷ []) s B.⇒ S s
+maskDD s Ss T {fl = fl} b =
+  maskPair s {fl = fl} B.∘ B.⟨ bodyDD s Ss b B.∘ L s (Ss ++ Ss) (T ∷ []) , B.π₁ B.∘ R s (Ss ++ Ss) (T ∷ []) ⟩
 
 -- The derivative of a sum reduction (linear), and of a max reduction.
 sumTangent : ∀ s {Z T} (g : Z ⇒ⁱ T) → .{w : True (validReduce s sumᶜ g)} → Fwd.Bun (Tsr Z s) ⇒ Fwd.Bun (Tsr T s)
@@ -127,8 +151,18 @@ Dᴳ : Fwd.Gens
 Dᴳ (map s fs b) = pairD s fs b
 Dᴳ (reduce s sumᶜ g {w}) = sumTangent s g {w}
 Dᴳ (reduce s maxᶜ g {w}) = maxTangent s g {w}
-Dᴳ (mapReduce s sumᶜ fs g b {w}) = sumTangent s g {mrSum s fs g w} ∘ pairD s fs b
-Dᴳ (mapReduce s maxᶜ fs g b {w}) = maxTangent s g {mrMax s fs g w} ∘ pairD s fs b
+-- mapReduce sum: one pass with two accumulators.
+Dᴳ (mapReduce s sumᶜ {Ss = Ss} fs g b {w}) =
+  ι₂ (mapReducePair s (fs ++ᵐ fs) g (bodyDD s Ss b) {mrDup s fs g w}) ∘ (appendΣ s Ss Ss ∘ unzipIns s Ss)
+-- mapReduce max: the max y in one fused pass; the tangent in a second,
+-- a masked sum of the bundle body (a map into a reduction, which the
+-- pipeline fuses): no intermediate tensor of the iteration space.
+Dᴳ (mapReduce s maxᶜ {Z} {Ss} {T} fs g b {w}) =
+  ⟨ Y ∘ (π₁ ∘ unzipIns s Ss)
+  , ι₁ (reduce s sumᶜ g {∧-snd (isFloat s) (distinct (results g)) (mrMax s fs g w)})
+    ∘ (ι₁ (map s ((fs ++ᵐ fs) ++ᵐ (fromⁱ g ∷ [])) (maskDD s Ss T {fl = mrFloat s fs g w} b))
+       ∘ (appendΣ s (Ss ++ Ss) (T ∷ []) ∘ ⟨ appendΣ s Ss Ss ∘ unzipIns s Ss , ⟨ Y ∘ (π₁ ∘ unzipIns s Ss) , ! ⟩ ⟩)) ⟩
+  where Y = ι₁ (mapReduce s maxᶜ fs g b {w})
 Dᴳ (scatterᵃ s g) = ⟨ ι₁ (scatterᵃ s g) ∘ π₁ , ι₁ (scatterᵃ s g) ∘ π₂ ⟩
 
 ------------------------------------------------------------------------

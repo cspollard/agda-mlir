@@ -154,25 +154,48 @@ bodyDD-ok s Ss b g =
   trans (cong (BR.⟦_⟧ (FB.bodyD b)) (zipArgs-ok s Ss (BR.⟦ L s Ss Ss ⟧ g) (BR.⟦ R s Ss Ss ⟧ g)))
         (FB.D-correct b (BR.⟦ L s Ss Ss ⟧ g) (BR.⟦ R s Ss Ss ⟧ g))
 
+-- The pair body at the doubled arguments, at one point.
+pairStep : ∀ s {Z Ss} (fs : Maps Z Ss) (b : Args Ss s B.⇒ S s) xs vs z →
+           BR.⟦ bodyDD s Ss b ⟧ (LR.gatherAll (fs ++ᵐ fs) (⟦ appendΣ s Ss Ss ⟧ˡ (xs , vs)) z)
+           ≡ (BR.⟦ b ⟧ (LR.gatherAll fs xs z) , FB.T b (LR.gatherAll fs xs z) (LR.gatherAll fs vs z))
+pairStep s {Ss = Ss} fs b xs vs z =
+  trans (bodyDD-ok s Ss b _)
+        (cong₂ _,_ (cong BR.⟦ b ⟧ (gather-L′ fs fs xs vs z))
+                   (cong₂ (FB.T b) (gather-L′ fs fs xs vs z) (gather-R′ fs fs xs vs z)))
+
 -- D of a map: the two components of the pair map are the map and its
 -- tangent.
 pairD-ok : ∀ s {Z Ss} (fs : Maps Z Ss) (b : Args Ss s B.⇒ S s) xs vs →
            Eqˡ (Fwd.Bun (Tsr Z s)) (⟦ pairD s fs b ⟧ˡ (zip (Ins Ss s) xs vs))
                (zip (Tsr Z s) (LR.⟦ map s fs b ⟧ᴳ xs) (Tᴳ (map s fs b) xs vs))
 pairD-ok s {Ss = Ss} fs b xs vs =
-  (λ z → cong (λ w → proj₁ (BR.⟦ bodyDD s Ss b ⟧ (LR.gatherAll (fs ++ᵐ fs) (⟦ appendΣ s Ss Ss ⟧ˡ w) z)))
-              (unzip-ok s Ss xs vs)
-         ∙ cong proj₁ (step z))
-  , (λ z → cong (λ w → proj₂ (BR.⟦ bodyDD s Ss b ⟧ (LR.gatherAll (fs ++ᵐ fs) (⟦ appendΣ s Ss Ss ⟧ˡ w) z)))
-                (unzip-ok s Ss xs vs)
-           ∙ cong proj₂ (step z))
+  (λ z → trans (cong (λ w → proj₁ (BR.⟦ bodyDD s Ss b ⟧ (LR.gatherAll (fs ++ᵐ fs) (⟦ appendΣ s Ss Ss ⟧ˡ w) z)))
+                     (unzip-ok s Ss xs vs))
+               (cong proj₁ (pairStep s fs b xs vs z)))
+  , (λ z → trans (cong (λ w → proj₂ (BR.⟦ bodyDD s Ss b ⟧ (LR.gatherAll (fs ++ᵐ fs) (⟦ appendΣ s Ss Ss ⟧ˡ w) z)))
+                       (unzip-ok s Ss xs vs))
+                 (cong proj₂ (pairStep s fs b xs vs z)))
+
+-- The masked tangent map of a mapReduce max, at one point.
+maxStep : ∀ s {Z Ss T} (fs : Maps Z Ss) (g : Z I.⇒ⁱ T) (b : Args Ss s B.⇒ S s) .{fl : True (isFloat s)}
+          xs vs (Y : P T → Car s) z →
+          BR.⟦ maskDD s Ss T {fl = fl} b ⟧
+            (LR.gatherAll ((fs ++ᵐ fs) ++ᵐ (fromⁱ g ∷ []))
+               (⟦ appendΣ s (Ss ++ Ss) (T ∷ []) ⟧ˡ (⟦ appendΣ s Ss Ss ⟧ˡ (xs , vs) , (Y , lift tt))) z)
+          ≡ Sm._*_ s (O._≥ᶜ_ s (BR.⟦ b ⟧ (LR.gatherAll fs xs z)) (Y (I.⟦ g ⟧ z)))
+                     (FB.T b (LR.gatherAll fs xs z) (LR.gatherAll fs vs z))
+maxStep s {Ss = Ss} {T} fs g b xs vs Y z =
+  trans (cong (λ a → F a r₀) (trans (cong (BR.⟦ bodyDD s Ss b ⟧) e₁) (pairStep s fs b xs vs z)))
+        (cong (F _) r)
   where
-  _∙_ = trans
-  step : ∀ z → BR.⟦ bodyDD s Ss b ⟧ (LR.gatherAll (fs ++ᵐ fs) (⟦ appendΣ s Ss Ss ⟧ˡ (xs , vs)) z)
-               ≡ (BR.⟦ b ⟧ (LR.gatherAll fs xs z) , FB.T b (LR.gatherAll fs xs z) (LR.gatherAll fs vs z))
-  step z = trans (bodyDD-ok s Ss b _)
-                 (cong₂ _,_ (cong BR.⟦ b ⟧ (gather-L′ fs fs xs vs z))
-                            (cong₂ (FB.T b) (gather-L′ fs fs xs vs z) (gather-R′ fs fs xs vs z)))
+  F = λ pt y → Sm._*_ s (O._≥ᶜ_ s (proj₁ pt) y) (proj₂ pt)
+  args = LR.gatherAll ((fs ++ᵐ fs) ++ᵐ (fromⁱ g ∷ []))
+           (⟦ appendΣ s (Ss ++ Ss) (T ∷ []) ⟧ˡ (⟦ appendΣ s Ss Ss ⟧ˡ (xs , vs) , (Y , lift tt))) z
+  r₀ = proj₁ (BR.⟦ R s (Ss ++ Ss) (T ∷ []) ⟧ args)
+  e₁ = gather-L′ (fs ++ᵐ fs) (fromⁱ g ∷ []) (⟦ appendΣ s Ss Ss ⟧ˡ (xs , vs)) (Y , lift tt) z
+  e₂ = gather-R′ (fs ++ᵐ fs) (fromⁱ g ∷ []) (⟦ appendΣ s Ss Ss ⟧ˡ (xs , vs)) (Y , lift tt) z
+  r : r₀ ≡ Y (I.⟦ g ⟧ z)
+  r = trans (cong proj₁ e₂) (cong Y (⟦⟧-fromⁱ g z))
 
 idᵃ-sem : ∀ Z (z : P Z) → ⟦ idᵃ Z ⟧ᵃ z ≡ z
 idᵃ-sem Z z = trans (⟦⟧-fromⁱ (I.idⁱ Z) z) (I.⟦⟧-id Z z)
@@ -199,10 +222,22 @@ Dᴳ-ok : ∀ {A B} (σ : Linalg A B) x v →
 Dᴳ-ok (map s fs b)                xs vs = pairD-ok s fs b xs vs
 Dᴳ-ok (reduce s sumᶜ g)           x v   = (λ p → refl) , (λ p → refl)
 Dᴳ-ok (reduce s maxᶜ g {w})       x v   = maxTangent-ok s g {w} x v
-Dᴳ-ok (mapReduce s sumᶜ fs g b {w}) xs vs = resp (sumTangent s g {mrSum s fs g w}) (pairD-ok s fs b xs vs)
-Dᴳ-ok (mapReduce s maxᶜ fs g b {w}) xs vs =
-  ≋-trans (Fwd.Bun (Tsr _ s)) (resp (maxTangent s g {mrMax s fs g w}) (pairD-ok s fs b xs vs))
-          (maxTangent-ok s g {mrMax s fs g w} (LR.⟦ map s fs b ⟧ᴳ xs) (Tᴳ (map s fs b) xs vs))
+Dᴳ-ok (mapReduce s sumᶜ {Ss = Ss} fs g b {w}) xs vs =
+  (λ p → trans (cong (λ u → proj₁ (LR.⟦ mapReducePair s (fs ++ᵐ fs) g (bodyDD s Ss b) {mrDup s fs g w} ⟧ᴾ u) p)
+                     (cong (⟦ appendΣ s Ss Ss ⟧ˡ) (unzip-ok s Ss xs vs)))
+               (combine-resp s sumᶜ g (λ z → cong proj₁ (pairStep s fs b xs vs z)) p))
+  , (λ p → trans (cong (λ u → proj₂ (LR.⟦ mapReducePair s (fs ++ᵐ fs) g (bodyDD s Ss b) {mrDup s fs g w} ⟧ᴾ u) p)
+                       (cong (⟦ appendΣ s Ss Ss ⟧ˡ) (unzip-ok s Ss xs vs)))
+                 (combine-resp s sumᶜ g (λ z → cong proj₂ (pairStep s fs b xs vs z)) p))
+Dᴳ-ok (mapReduce s maxᶜ {Z} {Ss} {T} fs g b {w}) xs vs =
+  (λ p → cong (λ u → LR.⟦ mapReduce s maxᶜ fs g b {w} ⟧ᴳ (proj₁ u) p) (unzip-ok s Ss xs vs))
+  , combine-resp s sumᶜ g
+      (λ z → trans (cong (λ u → BR.⟦ maskDD s Ss T {fl = mrFloat s fs g w} b ⟧
+                                   (LR.gatherAll ((fs ++ᵐ fs) ++ᵐ (fromⁱ g ∷ []))
+                                      (⟦ appendΣ s (Ss ++ Ss) (T ∷ []) ⟧ˡ
+                                         (⟦ appendΣ s Ss Ss ⟧ˡ u , (LR.⟦ mapReduce s maxᶜ fs g b {w} ⟧ᴳ (proj₁ u) , lift tt))) z))
+                         (unzip-ok s Ss xs vs))
+                   (maxStep s fs g b {fl = mrFloat s fs g w} xs vs (LR.⟦ mapReduce s maxᶜ fs g b {w} ⟧ᴳ xs) z))
 Dᴳ-ok (scatterᵃ s g)              x v   = (λ p → refl) , (λ p → refl)
 
 -- Hence D computes the forward derivative of every Linalg program.

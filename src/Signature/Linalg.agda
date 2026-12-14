@@ -49,7 +49,7 @@
 module Signature.Linalg where
 
 open import Algebra.Bundles.Raw using (RawSemiring)
-open import Data.Bool.Base using (Bool; true; false; _∧_; if_then_else_; not) renaming (T to True)
+open import Data.Bool.Base using (Bool; true; false; _∧_; _∨_; if_then_else_; not) renaming (T to True)
 open import Data.List.Base as List using (List; []; _∷_; _++_; upTo)
 open import Data.Bool.ListAction using (all; any)
 open import Data.Nat.Base using (ℕ; suc; _≡ᵇ_)
@@ -119,6 +119,59 @@ resultsAll (f ∷ fs) = dimsᵃ f ++ resultsAll fs
 covers : ∀ {Z} → List ℕ → Bool
 covers {Z} used = all (_∈ᵇ used) (upTo (rank Z))
 
+-- Doubling a list of read axes keeps the iteration space covered (a
+-- tangent map reads each input and its tangent through the same maps).
+private
+  orˡ : ∀ {a b} → True a → True (a ∨ b)
+  orˡ {true} _ = tt
+
+  orʳ : ∀ a {b} → True b → True (a ∨ b)
+  orʳ true  _ = tt
+  orʳ false t = t
+
+  ∨-mono : ∀ a {b b′} → (True b → True b′) → True (a ∨ b) → True (a ∨ b′)
+  ∨-mono true  f t = tt
+  ∨-mono false f t = f t
+
+  ∧-mono : ∀ {a a′ b b′} → (True a → True a′) → (True b → True b′) → True (a ∧ b) → True (a′ ∧ b′)
+  ∧-mono {true}  f g t = both (f tt) (g t)
+  ∧-mono {false} f g ()
+
+  mem-++ˡ : ∀ x u v → True (x ∈ᵇ u) → True (x ∈ᵇ (u ++ v))
+  mem-++ˡ x []       v ()
+  mem-++ˡ x (y ∷ u)  v t = ∨-mono (x ≡ᵇ y) (mem-++ˡ x u v) t
+
+  mem-++ʳ : ∀ x v u → True (x ∈ᵇ u) → True (x ∈ᵇ (v ++ u))
+  mem-++ʳ x []      u t = t
+  mem-++ʳ x (y ∷ v) u t = orʳ (x ≡ᵇ y) (mem-++ʳ x v u t)
+
+  mem-split : ∀ x u v → True (x ∈ᵇ (u ++ v)) → True ((x ∈ᵇ u) ∨ (x ∈ᵇ v))
+  mem-split x []      v t = t
+  mem-split x (y ∷ u) v t = split (x ≡ᵇ y) t
+    where
+    split : ∀ a → True (a ∨ (x ∈ᵇ (u ++ v))) → True ((a ∨ (x ∈ᵇ u)) ∨ (x ∈ᵇ v))
+    split true  _ = tt
+    split false r = mem-split x u v r
+
+  orElim : ∀ m n {C : Set} → (True m → C) → (True n → C) → True (m ∨ n) → C
+  orElim true  n f g t = f tt
+  orElim false n f g t = g t
+
+  all-mono : ∀ {u u′} (xs : List ℕ) → (∀ x → True (x ∈ᵇ u) → True (x ∈ᵇ u′)) →
+             True (all (_∈ᵇ u) xs) → True (all (_∈ᵇ u′) xs)
+  all-mono []       h t = tt
+  all-mono {u} {u′} (x ∷ xs) h t =
+    ∧-mono {x ∈ᵇ u} {x ∈ᵇ u′} {all (_∈ᵇ u) xs} {all (_∈ᵇ u′) xs} (h x) (all-mono {u} {u′} xs h) t
+
+covers-dup : ∀ {Z} (a g : List ℕ) → True (covers {Z} (a ++ g)) → True (covers {Z} ((a ++ a) ++ g))
+covers-dup {Z} a g = all-mono {a ++ g} {(a ++ a) ++ g} (upTo (rank Z)) h
+  where
+  h : ∀ x → True (x ∈ᵇ (a ++ g)) → True (x ∈ᵇ ((a ++ a) ++ g))
+  h x t = orElim (x ∈ᵇ a) (x ∈ᵇ g)
+            (λ ta → mem-++ˡ x (a ++ a) g (mem-++ˡ x a a ta))
+            (λ tg → mem-++ʳ x (a ++ a) g tg)
+            (mem-split x a g t)
+
 -- How a reduction combines values.
 data Comb : Set where
   sumᶜ maxᶜ : Comb
@@ -157,6 +210,10 @@ data Linalg : Sig where
 data MapPair : Sig where
   mapPair : ∀ s {Z Ss} (fs : Maps Z Ss) (b : Args Ss s A.⇒ (Arith.S s × Arith.S s)) →
             MapPair (Ins Ss s) (Tsr Z s × Tsr Z s)
+  -- The same with each result summed over the fibres of g: a mapReduce
+  -- sum with two accumulators, one pass and no intermediate tensors.
+  mapReducePair : ∀ s {Z Ss T} (fs : Maps Z Ss) (g : Z ⇒ⁱ T) (b : Args Ss s A.⇒ (Arith.S s × Arith.S s)) →
+                  .{True (validMapReduce s sumᶜ fs g)} → MapPair (Ins Ss s) (Tsr T s × Tsr T s)
 
 -- The product body, and binary contraction as a special case.
 mulBody : ∀ s → Args (𝟏 ∷ 𝟏 ∷ []) s A.⇒ Arith.S s
@@ -195,6 +252,9 @@ module Reference {c ℓ} (R : Scalar → RawSemiring c ℓ) (ops : RealOps R) wh
   -- components of the body.
   ⟦_⟧ᴾ : ∀ {A B} → MapPair A B → ⟦ A ⟧ₒ → ⟦ B ⟧ₒ
   ⟦ mapPair s fs b ⟧ᴾ xs = (λ z → proj₁ (Ar.⟦ b ⟧ (gatherAll fs xs z))) , (λ z → proj₂ (Ar.⟦ b ⟧ (gatherAll fs xs z)))
+  ⟦ mapReducePair s fs g b ⟧ᴾ xs =
+    combine s sumᶜ g (λ z → proj₁ (Ar.⟦ b ⟧ (gatherAll fs xs z)))
+    , combine s sumᶜ g (λ z → proj₂ (Ar.⟦ b ⟧ (gatherAll fs xs z)))
 
 ------------------------------------------------------------------------
 -- MLIR printing
@@ -352,3 +412,43 @@ printMapPair (mapPair s {Z} {Ss} fs b) xs (‵ r₁ , ‵ r₂) =
     insClause : List String → List String → String
     insClause [] _        = ""
     insClause ins insTys = " ins(" <> intersperse ", " ins <> " : " <> intersperse ", " insTys <> ")"
+printMapPair (mapReducePair s {Z} {Ss} {T} fs g b) xs (‵ r₁ , ‵ r₂) =
+  case showScalar s of λ sc →
+  case showTy (TTy T s) of λ tO →
+  case argNames Ss {s} (r₁ <> "_a") 0 of λ as →
+  case AE.printBlockWith (r₁ <> "_t") (emit b) (ext ε as) 0 of λ (body , res) →
+  -- With no reduction axis the op is pointwise (see accumulate): write
+  -- empty tensors without reading them.  Otherwise fill with zero and
+  -- accumulate.
+  case covers {Z} (results g) of λ pointwise →
+  outputs pointwise sc tO
+  List.++ ((r₁ <> ", " <> r₂ <> " = linalg.generic {indexing_maps = ["
+       <> intersperse ", " (mapsAll fs List.++ affineMap g ∷ affineMap g ∷ [])
+       <> "], iterator_types = [" <> intersperse ", " (iterators g) <> "]}"
+       <> insClause (names xs) (tys Ss s)
+       <> " outs(" <> out r₁ pointwise <> ", " <> out r₂ pointwise <> " : " <> tO <> ", " <> tO <> ") {")
+  ∷ ("^bb0(" <> intersperse ", " (List.map (λ a → a <> ": " <> sc)
+                                  (names as List.++ (r₁ <> "_c") ∷ (r₂ <> "_c") ∷ [])) <> "):")
+  ∷ List.map ("  " <>_) (body List.++ yield pointwise sc (names res))
+  List.++ ("} -> (" <> tO <> ", " <> tO <> ")") ∷ [])
+  where
+    insClause : List String → List String → String
+    insClause [] _        = ""
+    insClause ins insTys = " ins(" <> intersperse ", " ins <> " : " <> intersperse ", " insTys <> ")"
+
+    out : String → Bool → String
+    out r pointwise = if pointwise then r <> "_init" else r <> "_fill"
+
+    outputs : Bool → String → String → List String
+    outputs true  sc tO = (r₁ <> "_init = tensor.empty() : " <> tO) ∷ (r₂ <> "_init = tensor.empty() : " <> tO) ∷ []
+    outputs false sc tO = zeroFill r₁ sc tO s sumᶜ List.++ zeroFill r₂ sc tO s sumᶜ
+
+    add : String
+    add = if isFloat s then "addf" else "addi"
+
+    yield : Bool → String → List String → List String
+    yield true  sc ys = ("linalg.yield " <> intersperse ", " ys <> " : " <> sc <> ", " <> sc) ∷ []
+    yield false sc ys =
+        (r₁ <> "_q = arith." <> add <> " " <> r₁ <> "_c, " <> intersperse "" (List.take 1 ys) <> " : " <> sc)
+      ∷ (r₂ <> "_q = arith." <> add <> " " <> r₂ <> "_c, " <> intersperse "" (List.drop 1 ys) <> " : " <> sc)
+      ∷ ("linalg.yield " <> r₁ <> "_q, " <> r₂ <> "_q : " <> sc <> ", " <> sc) ∷ []

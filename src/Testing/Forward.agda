@@ -28,11 +28,11 @@ open import Relation.Binary.PropositionalEquality.Core using (refl)
 
 open import Syntax.Ty
 open import Syntax.Sig using (Sig)
-open import Linear.Index using (𝟏; ι; _⊗_; unit; π₁ⁱ)
+open import Linear.Index using (𝟏; ι; _⊗_; unit; π₁ⁱ; idⁱ)
 open import Linear.Index.Affine using (idᵃ)
 open import Signature.Arith using (S; mul)
 open import Signature.Real using (Body)
-open import Signature.Linalg using (Linalg; MapPair; mapPair; map; reduce; mapReduce; sumᶜ; maxᶜ; []; _∷_; Tsr; mulBody)
+open import Signature.Linalg using (Linalg; MapPair; mapPair; mapReducePair; map; reduce; mapReduce; sumᶜ; maxᶜ; []; _∷_; Tsr; mulBody)
 open import Testing.Grad using (mixB; trigB)
 open import AD.Forward.Linalg.Syntax using (D; Σ′)
 import Signature.Linalg.Named as N
@@ -75,6 +75,8 @@ module Cases (Σ′ : Sig) where
       ∷ case (Tsr (ι 3 ⊗ ι 4) f64) (total ∘ sq ∘ L (reduce f64 maxᶜ π₁ⁱ))
       ∷ case (Tsr (ι 3 ⊗ ι 4) f64 × Tsr (ι 3 ⊗ ι 4) f64)
           (total ∘ sq ∘ L (mapReduce f64 maxᶜ (idᵃ _ ∷ idᵃ _ ∷ []) π₁ⁱ (mulBody f64)) ∘ ⟨ π₁ , ⟨ π₂ , ! ⟩ ⟩)
+      ∷ case (Tsr (ι 3 ⊗ ι 4) f64 × Tsr (ι 3 ⊗ ι 4) f64)
+          (total ∘ sq ∘ L (mapReduce f64 sumᶜ (idᵃ _ ∷ idᵃ _ ∷ []) (idⁱ _) (mulBody f64)) ∘ ⟨ π₁ , ⟨ π₂ , ! ⟩ ⟩)
       ∷ case (Tsr (ι 3 ⊗ ι 4) f64 × Tsr (ι 4 ⊗ ι 2) f64)
           (total ∘ sq ∘ L (N.matmul f64 3 4 2) ∘ ⟨ π₁ , ⟨ π₂ , ! ⟩ ⟩)
       ∷ []
@@ -192,6 +194,7 @@ open import Syntax.Free.Universal Σ′ RefCC ⟦_⟧ᵀ using () renaming (Gens
 ⟦_⟧ᵒ : Gens′
 ⟦ inj₁ g ⟧ᵒ = ⟦ inj₂ (inj₁ g) ⟧ᴳ
 ⟦ inj₂ g@(mapPair s {Z} _ _) ⟧ᵒ x = memo {Z} {s} (proj₁ (LinR.⟦ g ⟧ᴾ x)) , memo {Z} {s} (proj₂ (LinR.⟦ g ⟧ᴾ x))
+⟦ inj₂ g@(mapReducePair s {T = T} _ _ _) ⟧ᵒ x = memo {T} {s} (proj₁ (LinR.⟦ g ⟧ᴾ x)) , memo {T} {s} (proj₂ (LinR.⟦ g ⟧ᴾ x))
 
 open Interpret′ ⟦_⟧ᵒ using () renaming (⟦_⟧ to ⟦_⟧ᴰ)
 
