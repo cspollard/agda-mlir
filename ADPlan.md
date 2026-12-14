@@ -145,7 +145,12 @@ makes `ᵀ` a *cartesian* functor `Σ_C L → Σ_C L^op`).  Also write `ev`
 agda-categories `CartesianCategory` over the grammar of 0a, with `Body`
 as `C`; check the 60 s / 4 GB limits on this one module.  If it is
 beyond the limits, find the split (hom equality as a record, reindexing
-in its own module) or stop.
+in its own module) or stop.  The spike also states `D f ∘ zip ≈ zip ∘ E
+(D⃗ f)` (0c, point 3) over scalar `Body` and proves the product,
+projection and composition cases, including `zip` on products and
+`Tan = 𝟘` components, and the functoriality of `E` (`ev` of a
+composite, `ev` of a reindexed term).  Those are where the induction
+could fail; the go decision is not made from reading alone.
 
 **0c. The emission question (the go/no-go).**  The forward emission
 must keep the fused pair kernels (variant C: `mapPair`, `mapReducePair`).
@@ -192,8 +197,10 @@ not fuse multi-result producers: measured).  The proposed resolution,
 Spike on matmul (`mapReduce sum` with `mulBody`) and a two-layer MLP at
 the scalar-plus-kernel level on paper: write `Dσ` as a linear kernel
 with body `D b`, write the pair kernel, and state the lemma of point 3.
-**Go** if the lemma is a pointwise equality of the reference semantics
-and the emitted forward code is unchanged; **no-go** (fall back to
+**Go** if the lemma is a pointwise equality of the reference semantics,
+the scratch proof of 0b went through, and the emitted forward code is no
+worse (`make test-forward` identical; `make size-forward` and
+`make bench-forward` not worse); **no-go** (fall back to
 DesignRoadmap.md options 1, 2, 3) if the forward path would need a
 horizontal-fusion pass over arbitrary programs.
 
@@ -209,7 +216,10 @@ the tensor-level `Λ` entries (`lmap fs b′`, `lreduce`, `lscatter`) and how
 `Tan (Tsr Z s) = Tsr Z (Tan s)` lifts the scalar fibre.
 
 Done when: 0a to 0e are written into §7, 0b has a measured time, and 0c
-has an explicit **go** or **no-go**.
+has an explicit **go** or **no-go**.  The decision also asks whether
+`D⃖` (Stage 3) pays for the machinery: Stage 2 itself adds no capability
+and leaves emitted forward code as it is; its value is the single source
+of `Dσ` and the transpose.
 
 ### Stage 1: the linear fibre language
 
@@ -260,8 +270,10 @@ Done when: `E ∘ D⃗ ≈ D` (up to `zip`) is proved for scalar `Body` and for
 every Linalg generator; `D`'s rules for those generators are the
 override or default of Stage 0c, with no other hand-written forward
 rule; and `make test-forward`, `make bench-forward` (variant C) and
-`make size-forward` give the same results as before the stage (the
-emitted forward code is unchanged, so this checks that nothing moved).
+`make size-forward` give results no worse than before the stage
+(`make test-forward` identical).  Default rules add pairings and
+projections, so term shapes may differ; the semantics and the cost may
+not.
 Add to `make test-forward` one op that uses the default rule, and check
 it against finite differences.
 
@@ -385,9 +397,12 @@ Review of the first draft of this plan.  The in-place edits above
 follow from it; this is the record.
 
 **Sound.**  `Σ_C L` and `Σ_C L^op` are cartesian (CHAD §§5–6, noted in
-DesignRoadmap.md as Thm B; biproducts in the fibres.  Thm C is the sums
-theorem of arXiv 2110.00446, not this.  Neither number checked against
-the PDF); `Universal` already takes a `CartesianCategory` target
+DesignRoadmap.md as Thm B; biproducts in the fibres).  In arXiv
+2103.15776 (checked against `chad.txt`): finite products are in the
+paragraph before Thm B, Thm B (Cor. 7.1) is the universal property, and
+Thm C (Thms 6.1, 6.2) is the cartesian closure of `Σ_C L` and
+`Σ_C L^op`.  The sums theorem is a different "Thm C", in arXiv
+2110.00446; `Universal` already takes a `CartesianCategory` target
 and has `⟦⟧-unique`; the `genD` lemmas exist in `AD.Body.Deriv`,
 `AD.Reverse.Deriv`, `AD.Full.Deriv`; reverse `= ᵀ ∘ D⃗` holds provided
 `ᵀ` preserves products strictly.
@@ -414,8 +429,10 @@ linear generators supply a transpose.
 
 **Second review (2026-12-14), fixed in place.**
 
-6. The CHAD theorem cited for products was Thm C (the sums theorem of
-   arXiv 2110.00446); now CHAD §§5–6 (Thm B in the roadmap's notes).
+6. Theorem labels: the second review took Thm C of 2103.15776 for the
+   sums theorem.  It is the cartesian closure; the sums theorem is the
+   other paper's Thm C (the roadmap's "Sums" bullet).  §8's "Sound"
+   paragraph now says which is which.
 7. `E ∘ D⃗ ≈ D` cannot come from `⟦⟧-unique`: the object maps differ
    (interleaved `Bun` against `A × Tan A`).  Now stated up to `zip` and
    proved by direct induction (Stage 0c, point 3).
