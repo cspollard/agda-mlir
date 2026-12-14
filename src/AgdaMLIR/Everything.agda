@@ -99,6 +99,7 @@ import Linear.Reindex
 import Syntax.Term
 import Syntax.Term.Sound
 import Surface.Linalg
+import Surface.Derived
 import Linear.NatDiv
 import Linear.Einsum.Spec
 import Signature.Linalg.Einsum

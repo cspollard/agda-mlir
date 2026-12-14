@@ -33,7 +33,7 @@ open import Linear.Index.Affine using (idᵃ)
 open import Signature.Arith using (S; mul)
 open import Signature.Real using (Body)
 open import Signature.Linalg using (Linalg; MapPair; mapPair; mapReducePair; map; reduce; mapReduce; sumᶜ; maxᶜ; []; _∷_; Tsr; mulBody)
-open import Testing.Grad using (mixB; trigB)
+open import Testing.Grad using (mixB; trigB; tanhB)
 open import AD.Forward.Linalg.Syntax using (D; Σ′)
 import Signature.Linalg.Named as N
 import Syntax.Free Body as B
@@ -71,6 +71,7 @@ module Cases (Σ′ : Sig) where
       ∷ case Mat (total ∘ sq ∘ sq ∘ sq ∘ sq)
       ∷ case (Mat × Mat) (total ∘ zipMap mixB)
       ∷ case (Mat × Mat) (total ∘ zipMap trigB)
+      ∷ case (Mat × Mat) (total ∘ zipMap tanhB)
       ∷ case (Mat × Mat) (total ∘ sq ∘ zipMap trigB ∘ ⟨ sq ∘ π₁ , π₂ ⟩)
       ∷ case (Tsr (ι 3 ⊗ ι 4) f64) (total ∘ sq ∘ L (reduce f64 maxᶜ π₁ⁱ))
       ∷ case (Tsr (ι 3 ⊗ ι 4) f64 × Tsr (ι 3 ⊗ ι 4) f64)

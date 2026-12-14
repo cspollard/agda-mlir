@@ -51,6 +51,8 @@ open import Syntax.Free.Universal Σ RefCC ⟦_⟧ᵀ using (⟦_⟧ₒ; module 
 open Interpret ⟦_⟧ᴳ using (⟦_⟧)
 
 import Syntax.Free Body as B
+import Surface.Linalg as Su
+import Surface.Derived as Sd
 import Syntax.Free Linalg as F
 open import Syntax.Free Σ hiding (Δ)
 open import Syntax.Free.Subst Linalg Σ using (⟪_⟫)
@@ -90,6 +92,11 @@ mixB = B.gen (inj₂ (sub f64)) B.∘
          , B.gen (inj₂ (div f64)) B.∘ B.⟨ x , y ⟩ ⟩
   where x = B.π₁
         y = B.π₁ B.∘ B.π₂
+
+-- Pointwise  tanh (x·y) + tanh x  (tanh is the derived surface combinator).
+tanhB : S f64 × (S f64 × 𝟙) B.⇒ S f64
+tanhB = Su.body₂ λ x y → tanh (x Su.* y) Su.+ tanh x
+  where tanh = Sd.tanh f64 tt
 
 -- Pointwise  √(x·x + 1) · sin y + cos (x·y)  (√ of a positive).
 trigB : S f64 × (S f64 × 𝟙) B.⇒ S f64
@@ -145,6 +152,8 @@ cases =
       (total ∘ L (map f64 (idᵃ _ ∷ idᵃ _ ∷ []) mixB) ∘ ⟨ π₁ , ⟨ π₂ , ! ⟩ ⟩)
   ∷ case "sqrt, sin and cos pointwise" (Tsr (ι 2 ⊗ ι 3) f64 × Tsr (ι 2 ⊗ ι 3) f64)
       (total ∘ L (map f64 (idᵃ _ ∷ idᵃ _ ∷ []) trigB) ∘ ⟨ π₁ , ⟨ π₂ , ! ⟩ ⟩)
+  ∷ case "tanh pointwise" (Tsr (ι 2 ⊗ ι 3) f64 × Tsr (ι 2 ⊗ ι 3) f64)
+      (total ∘ L (map f64 (idᵃ _ ∷ idᵃ _ ∷ []) tanhB) ∘ ⟨ π₁ , ⟨ π₂ , ! ⟩ ⟩)
   ∷ case "row max (reduce)" _ (total ∘ sq ∘ rowMax)
   ∷ case "row max of a product (mapReduce)" _ (total ∘ sq ∘ rowMaxProd)
   ∷ case "softmax along rows" _

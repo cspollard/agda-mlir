@@ -30,6 +30,12 @@ expands it.
   - tests.
 
   Raw MLIR (`Signature.Raw`) is an escape hatch, not a design.
+
+  Before adding a generator, ask whether the function is definable from
+  existing ones. If it is, write it as a derived combinator in
+  `Surface.Derived` (see `tanh`): differentiation, proofs and emission
+  come for free, and none of the items above apply. Choose a formula that
+  is stable at the extremes (exp overflow gives `inf/inf`).
 - **Scalars are abstract.** Proofs use abstract semirings, or ordered
   Heyting fields from agda-reals when division, order or exp/log are
   needed. Never use Agda floats for reals: Float is a lawless test
