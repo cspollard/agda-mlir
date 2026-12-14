@@ -564,7 +564,7 @@ the other half of the Jacobian/gradient paper (linear transpose).
 
 ## Spike: AD as a CHAD-style functor on the free category
 
-Status: planned (decided 2026-12-14); reading done, plan revised below. Prototype not started.
+Status: reading done; forward-mode prototype done for scalar bodies on branch `dev/AD-restructure` (see "Prototype result"); reverse mode and tensors not started.
 
 **Why a spike, and why now.** Phase 4b (a lawful model for the sum laws)
 is deferred: its junk-value congruences exist only because the reference
@@ -711,6 +711,61 @@ I have not myself re-read the passages, and the body of 2210.08530
 6. *Arrays.* Only `map` is worked out in the literature, so `reduce`,
    einsum and window scatter are our own extension; the spike's one
    non-trivial shape tests our code, not a published result.
+
+### Prototype result: forward mode (branch `dev/AD-restructure`)
+
+Files: `src/AD/Forward.agda` (43 lines), `src/AD/Forward/Correct.agda`
+(82), `src/AD/Forward/Body.agda` (about 150, including the 17 generators).
+`make check` passes; `make profile` total 47.9 s (baseline 47.2 s), the
+new modules 0.07, 0.16 and 0.54 s. Not committed; the full checklist is
+not yet run, since no existing module changed except `Everything`.
+
+**What was built.**
+- `AD.Forward Σ`: the object map `Bun` (`V t = t × t`, products to
+  products) and, for any derivative of each generator
+  `Dᴳ σ : Bun A ⇒ Bun B`, the functor `D : A ⇒ B → Bun A ⇒ Bun B`, which
+  is `Universal` with the free category on the same signature as target.
+  No clause of `D` is written by hand except the generators'.
+- `AD.Forward.Correct`: `D-correct`, `⟦ D f ⟧ (zip x v) ≡ zip (⟦ f ⟧ x)
+  (T f x v)`, given the same statement for the generators. Seven clauses,
+  each `refl` or a `cong`; only the generators have content. This is the
+  CGP shape (`⟦opᴿ⟧ = R[⟦op⟧]`), as predicted, and needs no logical
+  relation and no new semantic category.
+- `AD.Forward.Body`: `Dᴳ` for all 17 `Body` generators, with each
+  agreement with `AD.Body.Correct.Tᴳ` by `refl` (the formulas are the
+  same, and `const s 0` reduces to `0#`); `T≡`, that `T` is the `T` of
+  `AD.Reverse.Correct` that the existing reverse theorems use;
+  `D²` and `D²-correct`; and `fwd-over-rev f = D (R f)` (forward over
+  reverse), which type-checks because `D` and `R` are both syntax over
+  `Body`.
+
+**Against the plan.**
+- *Predicted and confirmed.* Forward mode needs only `Universal` with a
+  cartesian target; no indexed category. Correctness is by induction
+  with only generator obligations. Higher derivatives compose.
+- *Not confirmed or surprising.* The existing AD is already close to
+  this: `R` is syntactic and `T` is the same recursion done
+  semantically, and the existing path theorem (`AD.Reverse.Deriv`)
+  handles domains (`DI`: no tie, bounded away from 0, positive) by
+  hypothesis. So the new content is small: it makes forward mode syntax
+  (emittable) and gives `D∘D` and forward-over-reverse for free; it does
+  not shorten or replace the existing proofs. The existing `deriv`
+  (that `T` is the derivative along paths) still carries the analysis and
+  is still needed; `D-correct` only moves the chain rule from `T`'s
+  definition into the universal property.
+- *Not yet tested.* The derivative-along-paths statement for `D` itself
+  (it follows from `T≡` and the existing `deriv`, but is not assembled);
+  linalg generators (`map`, `reduce`, scatter), whose forward rule needs
+  a `map` over tensors with both primals and tangents, body `D` of the
+  scalar body (this should reuse `Dᴳ` of `Body` through `D`);
+  reverse mode as a functor (still believed not cartesian); and the cost
+  of `D` on large programs (it doubles every scalar and may defeat CSE).
+
+**Interim recommendation.** The forward functor is cheap and correct, so
+keep it. Its value is higher derivatives and forward-over-reverse, not
+shorter proofs. Whether to restructure the reverse mode around a shared
+differential-structure spec (RD.1 to RD.5) is the remaining open
+question; refined domains and guards remain separate research.
 
 **Revised scope and deliverables.**
 1. Forward mode: `Tan` on `Obj`, the bundle `T`, `D[op]` for a small
