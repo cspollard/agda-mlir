@@ -19,7 +19,7 @@
 -- acc ⊙ b(…), and the
 -- axes of Z that g drops as reductions.  `mapReduce` is the fused
 -- form: ⟦ reduce g ∘ map fs b ⟧ = ⟦ mapReduce fs g b ⟧ holds by refl
--- (fusion), see Linalg.Laws for this and the other laws.
+-- (fusion), see Linalg.Theory for this and the other laws.
 --
 -- Window scatter.  A window read (convolution, pooling) has no
 -- projection as index map, so its adjoint, needed by reverse-mode AD

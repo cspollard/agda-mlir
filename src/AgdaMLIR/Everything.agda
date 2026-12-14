@@ -36,6 +36,8 @@ import Linear.Prod
 import Signature.Real
 import Signature.Linalg
 import Signature.Linalg.Theory
+import Signature.Linalg.Theory.Sound
+import Signature.Linalg.MapFuse.Base
 import Signature.Linalg.Laws
 import Signature.Linalg.Fuse
 import Examples.MatMul

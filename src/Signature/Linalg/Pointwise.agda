@@ -57,6 +57,12 @@ syntax Eq A x y = x ≋⟨ A ⟩ y
 ≋-refl (‵ tensor S s) x       = λ p → refl
 ≋-refl (A × B)        (a , b) = ≋-refl A a , ≋-refl B b
 
+≋-sym : ∀ A {x y : ⟦ A ⟧ₒ} → x ≋⟨ A ⟩ y → y ≋⟨ A ⟩ x
+≋-sym 𝟙              _  = _
+≋-sym (‵ scalar s)   e  = sym e
+≋-sym (‵ tensor S s) e  = λ p → sym (e p)
+≋-sym (A × B) {_ , _} {_ , _} (e₁ , e₂) = ≋-sym A e₁ , ≋-sym B e₂
+
 ≋-trans : ∀ A {x y z : ⟦ A ⟧ₒ} → x ≋⟨ A ⟩ y → y ≋⟨ A ⟩ z → x ≋⟨ A ⟩ z
 ≋-trans 𝟙              _         _         = _
 ≋-trans (‵ scalar s)   e         e′        = trans e e′
@@ -98,3 +104,32 @@ gen-resp (mapReduce s c fs g b) e =
 ⟦⟧-resp F.π₁ {_ , _} {_ , _} (e , _) = e
 ⟦⟧-resp F.π₂ {_ , _} {_ , _} (_ , e) = e
 ⟦⟧-resp F.⟨ f , g ⟩   e = ⟦⟧-resp f e , ⟦⟧-resp g e
+
+------------------------------------------------------------------------
+-- Equality in a quotient of the free category (Syntax.Free.Quotient)
+-- by a theory Th whose axioms are sound for ≋: equal morphisms send
+-- ≋-related inputs to ≋-related outputs.  (This is Interpret.Over of
+-- Syntax.Free.Universal for the pointwise equality, written out: the
+-- categorical form needs the objects of a Setoids model to agree with
+-- ⟦_⟧ₒ only up to a cast, as for Codegen.Functor.)
+
+module Respects (Th : F.Theory)
+                (sound : ∀ {A B} {f g : A ⇒ B} → Th f g →
+                         ∀ {x y} → x ≋⟨ A ⟩ y → ⟦ f ⟧ x ≋⟨ B ⟩ ⟦ g ⟧ y) where
+  import Syntax.Free.Quotient Linalg Th as Q
+
+  resp-≈ : ∀ {A B} {f g : A ⇒ B} → f Q.≈ g →
+              ∀ {x y} → x ≋⟨ A ⟩ y → ⟦ f ⟧ x ≋⟨ B ⟩ ⟦ g ⟧ y
+  resp-≈ (Q.axiom a)                    e = sound a e
+  resp-≈ (Q.≈-refl {f = f})             e = ⟦⟧-resp f e
+  resp-≈ {A} {B} (Q.≈-sym p)            e = ≋-sym B (resp-≈ p (≋-sym A e))
+  resp-≈ {A} {B} (Q.≈-trans p q) {_} {y} e = ≋-trans B (resp-≈ p e) (resp-≈ q (≋-refl A y))
+  resp-≈ (Q.∘-resp-≈ p q)               e = resp-≈ p (resp-≈ q e)
+  resp-≈ (Q.assoc {f = f} {g} {h})      e = ⟦⟧-resp (h F.∘ (g F.∘ f)) e
+  resp-≈ (Q.identityˡ {f = f})          e = ⟦⟧-resp f e
+  resp-≈ (Q.identityʳ {f = f})          e = ⟦⟧-resp f e
+  resp-≈ (Q.!-unique f)                 e = _
+  resp-≈ (Q.project₁ {f = f})           e = ⟦⟧-resp f e
+  resp-≈ (Q.project₂ {g = g})           e = ⟦⟧-resp g e
+  resp-≈ {A} {B × C} (Q.unique p q)     e =
+    ≋-sym B (resp-≈ p (≋-sym A e)) , ≋-sym C (resp-≈ q (≋-sym A e))

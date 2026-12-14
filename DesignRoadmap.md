@@ -110,8 +110,8 @@ be split out.
 
 ## Plan for item 1: equational theories, incrementally
 
-Status: phases 1 to 3 are done (commits `dca8f6a`, `fc08a24`, and the
-phase 3 one). The design held up; the notes are under each phase.
+Status: phases 1 to 3 are done (commits `dca8f6a`, `fc08a24`, `be5121f`);
+phase 4a is done on `dev/factorize-model` (see its note). The design held up; the notes are under each phase.
 
 ### Design
 
@@ -244,6 +244,38 @@ pointwise laws need the semiring's `≈`") conflated them.
 - If theories later need two models, a theory inclusion lemma in
   `Quotient` (`f ≈ g` in a smaller theory gives it in a larger one)
   will be needed; add it then.
+
+**4a: done, with a change of method.** The `Setoids` model did not
+work out, and I used a direct induction instead.
+- *Why.* Interpreting into `Setoids` through `Universal` needs the
+  carrier of `⟦ A ⟧ₒ` in `Setoids` to be the carrier of `⟦ A ⟧ₒ` in
+  `Sets`, for a *variable* object `A` (generators have indices like
+  `Ins Ss s`). Both are computed by recursion on `A`, so they agree for
+  constructors but not definitionally for variables. The fix is a cast
+  per object, as in `Codegen.Functor` (`⟦⟧ₒ-id`, about 100 lines of
+  cast lemmas), repeated for `Func`.
+- *What.* `Pointwise.Respects Th sound` proves, by induction on the
+  quotient's `_≈_` (the twelve constructors), that equal morphisms send
+  `≋`-related inputs to `≋`-related outputs, given that each axiom does.
+  It is the relational form of `Interpret.Over`, and uses the existing
+  `⟦⟧-resp` for congruence, in the same direct style.
+- *Result.* `LinalgTh` has two axioms, `fusion` and `mfusion`;
+  `Theory.Sound` proves both sound for `≋` (`fusion` is `gen-resp`;
+  `mfusion` is the old `fuseView-sound`, with its gather lemmas moved
+  there). `MapFuse` now proves `mfuse-≈ : mfuse f ≈ f` in the quotient
+  (11 lines) and `mfuse-sound` is one line. `Fuse.fuse-sound` is
+  likewise one line, now stated for `≋` (it was `≡`, and nothing else
+  uses it). `Laws.Raw` is gone; `Pointwise`'s `≋` machinery stays (the
+  generators respect it, and `Respects` uses it). New module
+  `MapFuse.Base` (the index maps and argument shuffles) lets the theory
+  state `mfusion` without importing the pass.
+- *Cost.* `make profile` total 49.1 s (baseline 47.2 s); slowest
+  module `AD.Full.Correct` 5.4 s; `Pointwise` 0.5 s, `Theory.Sound`
+  0.25 s.
+- *Open.* `Interpret.Over` (Sets, `≡`) and `Pointwise.Respects` (`≋`) are
+  two forms of one induction. Folding them into one means either a
+  cast-free `Setoids` model or generalising `Over` to a relation on
+  hom-sets; neither is cheap. Only `Respects` is used for `LinalgTh`.
 
 **Order inside the phase.** Only 4a: no design decision, removes
 code, gives `mfuse` as an axiom. 4b is deferred (above); the engine of

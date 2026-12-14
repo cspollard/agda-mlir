@@ -3,11 +3,10 @@
 ------------------------------------------------------------------------
 -- Laws of the linalg generators, i.e. proven rewrites.
 --
--- In every model (no algebra needed), for either combiner c:
---   fusion      reduce c g ∘ map fs b  =  mapReduce c fs g b
---               (an axiom of Signature.Linalg.Theory)
---
--- Over lawful semirings (one per scalar type), for sums:
+-- The structural laws (fusion, map-into-map fusion) are axioms of the
+-- theory Signature.Linalg.Theory, proved sound in
+-- Signature.Linalg.Theory.Sound.  Here, over lawful semirings (one per
+-- scalar type), for sums:
 --   reduce-id   reduce sumᶜ id  ≈  id
 --   reduce-∘    reduce sumᶜ g ∘ reduce sumᶜ h  ≈  reduce sumᶜ (g ∘ h)
 --
@@ -25,18 +24,6 @@ open import Signature.Linalg
 open import Signature.Real using (RealOps)
 import Linear.Index as I
 open I using (Prod; P; _⇒ⁱ_; _∘ⁱ_; idⁱ; ⌜_⌝)
-
-module Raw {c ℓ} (R : Scalar → RawSemiring c ℓ) (ops : RealOps R) where
-  open Reference R ops
-  open import Syntax.Free.Core Linalg using (_⇒_)
-  open import Signature.Linalg.Theory using (LinalgTh; fusion)
-  open import Semantics.Reference R using (RefCC)
-  open import Categories.Category.Cartesian.Bundle using (CartesianCategory)
-  module D = CartesianCategory RefCC
-
-  -- The axioms of LinalgTh hold in the reference semantics.
-  th-sound : ∀ {A B} {f g : A ⇒ B} → LinalgTh f g → ⟦ f ⟧ D.≈ ⟦ g ⟧
-  th-sound (fusion s k fs g b) = λ _ → refl
 
 module Lawful {c ℓ} (L : Scalar → Semiring c ℓ)
               (ops : RealOps (λ s → Semiring.rawSemiring (L s))) where
