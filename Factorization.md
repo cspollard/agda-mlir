@@ -12,8 +12,15 @@ anything, trace the import graph of the modules involved.
 - Modules: `Syntax.Sig`, `Syntax.Ty`, `Syntax.Free`,
   `Syntax.Free.{Category,Objects,Subst,Universal,DecEq}`, `Syntax.Term`,
   `Syntax.Term.Sound`.
-- Generic in the signature. Depends only on stdlib and agda-categories,
-  not on tensors, MLIR or reals.
+- Generic in the signature (`Sig = Obj → Obj → Set`, open under `_⊕_`),
+  but **not yet in the base types**: `Syntax.Ty` fixes `Ty` to MLIR
+  scalars (`i1 i32 i64 index f32 f64`) and tensors with shapes from
+  `Linear.Prod`. Extraction therefore starts by parameterising `Ty`
+  (or `Obj`) over a set of base types and moving the MLIR scalars and
+  tensor types into this project. Everything downstream already
+  treats base types as `‵ t`, so this should be a mechanical change,
+  but it touches every module that pattern-matches on `Ty`.
+- Otherwise depends only on stdlib and agda-categories.
 - `Syntax.Free.Universal` gives a strictly cartesian functor into any
   `CartesianCategory`, plus uniqueness. Every interpretation here
   (reference semantics, codegen, AD, rewrites) is built from it.
@@ -58,51 +65,80 @@ here is a syntax transformation on the free cartesian category, and
 its correctness proofs are stated over a set-valued semantics, not
 over MLIR.
 
-Layers, by what they depend on:
+### Layers, by what they depend on
 
 | Layer | Modules | Depends on |
 |---|---|---|
-| Generic | `AD.Reverse`, `AD.Reverse.Correct`, `AD.Reverse.Deriv` | `Syntax.{Free,Sig,Ty}`, `Syntax.Free.Universal` only |
+| Generic | `AD.Reverse`, `AD.Reverse.Correct`, `AD.Reverse.Deriv` | `Syntax.{Free,Sig,Ty}`, `Syntax.Free.Universal` only (plus stdlib, agda-categories) |
 | Scalar primitives | `AD.Body`, `AD.Body.Correct`, `AD.Body.Deriv`, `AD.Body.Deriv.Prim` | `Signature.{Arith,Real}`, `Semantics.{Reference,Lawful}`, agda-reals |
 | Tensor primitives | `AD.Full`, `AD.Full.Correct`, `AD.Full.Deriv`, `AD.Full.Deriv.Max` | the above, plus `Signature.{Cmp,Iota,Linalg,Full}`, `Linear.*` |
 
-- **Generic layer.** It takes the left-additive structure of the base
-  types and each generator's reverse derivative as parameters. It
-  proves the reverse derivative is the transpose of the forward
-  derivative wherever the program is defined (`AD.Reverse.Correct`),
-  and a derivative result (`AD.Reverse.Deriv`). This is the part worth
-  extracting: "reverse derivative categories (Cockett et al.) over a
-  free cartesian category, with correctness theorems", usable with any
+### What the generic layer is
+
+- `AD.Reverse` is parameterised by a signature `Σ`, a `zeroᵗ` and a
+  `plusᵗ` for each base type `t` (both optional, `Maybe`), and each
+  generator's reverse derivative (also optional). A generator with no
+  rule makes every morphism using it have no reverse derivative.
+  `R f : A × B ⇒ A` is defined by structural recursion (reverse
+  derivative categories, Cockett et al., CSL 2020). `Rᵒ` is the same
+  with symbolic zero cotangents.
+- `AD.Reverse.Correct` proves, over a set-valued semantics, a semiring
+  `K` and an inner product on each base type, that
+  `Def f x → ⟨ R f (x , b) , v ⟩ ≈ ⟨ b , T f x v ⟩`, and the same for
+  `Rᵒ`. Each generator contributes the same statement for its own
+  rule. This is the transpose theorem.
+- `AD.Reverse.Deriv` proves that `T` is a derivative along paths, for
+  any relation `D` that says "`q′` is the derivative of `q`" on each
+  base type. Composition, pairing and projections hold by definition
+  (the chain rule is functoriality), so only generators need work.
+- This is the part to extract: reverse (and forward) derivative
+  categories over a free cartesian category, usable with any
   signature.
-- **Forward mode.** The forward derivative `T` already exists inside
-  `AD.Reverse.Correct` as the specification that `R` is proved against.
-  An extracted library should make forward mode a first-class
-  transformation, with the derivative-categories statement that `T` is
-  the true derivative, so forward, reverse and their relationship are
-  stated once. Higher-order and mixed modes fit the same shape.
-- **Primitive layers.** They are instances: one rule and one
-  obligation per generator. They stay with the project's signatures
-  (or in an examples package of the AD library for the scalar
-  signature).
 
-Obstacles to extraction:
+### Work needed before it can move
 
-- The symbolic-zero variant `Rᵒ` and its comments are tuned to this
-  project's emission and IEEE concerns (§1.8 deviations). Keep the
-  deviation discussion with the project; the transformation itself is
-  generic.
-- `AD.Reverse.Deriv` pulls in agda-reals (`IsDerivative`). The AD
-  library would depend on agda-reals, which is fine, but the
-  derivative-correctness layer should be separate from the
-  transposition layer so the latter needs only agda-categories.
-- Lawful-scalar records (`Semantics.Lawful`) mix concerns: the
-  derivative-related ones (`LawfulDeriv`, `LawfulTies`) belong with the
-  AD library, the float and codegen-facing ones do not.
+1. **Parameterise base types.** `AD.Reverse` mentions `Ty` and `‵ t`.
+   It needs the generic `Ty` from §1a, otherwise it inherits the MLIR
+   scalar set. This is the main blocker, and it is shared with the
+   free-category extraction.
+2. **Make forward mode first-class.** `T` exists only as the
+   specification that `R` is proved against, inside
+   `AD.Reverse.Correct`. Give it its own module (`AD.Forward`), with
+   its own statement that it is functorial and is the derivative
+   (`AD.Reverse.Deriv`'s theorem), and state the `R`/`T` relation once.
+   Mixed and higher-order modes fit the same shape.
+3. **Split proof obligations by what they need.**
+   - Transposition (`Correct`): needs a semiring and inner products,
+     so only stdlib and agda-categories.
+   - Derivatives (`Deriv`): needs `IsDerivative`, so agda-reals.
+   Keep them in separate modules so the smaller dependency stays
+   small.
+4. **Split `Semantics.Lawful`.** `LawfulDeriv` and `LawfulTies` belong
+   with the AD library's scalar examples. `LawfulReal`/`LawfulMax`
+   mention float scalars through `Rs ops s` and the oracle, so they
+   stay here.
+5. **Keep the deviations here.** The IEEE issues (§1.8: skipped
+   `0 · y`, `−0 + 0`) concern emission, not the transformation.
+   `Rᵒ`'s comments should be rewritten to say what is true of the
+   transformation, and point to the project for the float caveats.
 
-What it buys: AD can be reasoned about, and its proofs checked, without
-the MLIR pipeline; other backends could reuse it; and the type-checking
-budget (4 GB, 60 s per module) is easier to meet for a smaller
-library.
+### What stays with agda-MLIR
+
+`AD.Body*`, `AD.Full*`, `AD.Body.Deriv.Prim`, `AD.Full.Deriv.Max`:
+they are instances for `Signature.Arith/Real/Cmp/Linalg` and use
+`Linear.*`. The scalar layer (`AD.Body*`) could later move to an
+`examples` package in the AD library, if the scalar signature itself is
+made independent of MLIR types.
+
+### What it buys
+
+- AD can be reasoned about, and its proofs checked, without the MLIR
+  pipeline.
+- Other backends and other signatures can reuse it.
+- The smaller library has a better chance of staying inside the 4 GB
+  and 60 s per-module limits.
+- It gives agda-categories users reverse derivative categories over a
+  free cartesian category, which as far as I know the ecosystem lacks.
 
 ## 4. Not good candidates
 
@@ -117,11 +153,14 @@ library.
 ## 5. Suggested order
 
 1. Upstream `Algebra.Ordered.Lemmas` to agda-reals.
-2. Extract the free cartesian category (§1a).
-3. Extract the generic AD layer (§1b / §3) on top of it, adding
-   forward mode as a first-class transformation.
-4. Offer the derivative rules (§2) to agda-reals, after asking.
-5. Consider the `Linear` core (§1c) last.
+2. Parameterise `Syntax.Ty` over base types inside this repository
+   (§1a); everything else is unaffected if it is done right.
+3. Extract the free cartesian category (§1a).
+4. In this repository, split `AD.Reverse*` into transposition and
+   derivative modules and add `AD.Forward` (§3). Then extract the
+   generic AD layer on top of the free category.
+5. Offer the derivative rules (§2) to agda-reals, after asking.
+6. Consider the `Linear` core (§1c) last.
 
-Steps 2 and 3 are the two libraries this project would then consume,
+Steps 3 and 4 produce the two libraries this project would then consume,
 as it consumes agda-reals now.
