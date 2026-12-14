@@ -8,6 +8,7 @@ import Syntax.Sig
 import Syntax.Free
 import Syntax.Free.Core
 import Syntax.Free.Quotient
+import Syntax.Free.Relation
 import Syntax.Free.Category
 import Syntax.Free.Objects
 import Syntax.Free.Universal

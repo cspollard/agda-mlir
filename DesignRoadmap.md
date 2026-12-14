@@ -111,7 +111,7 @@ be split out.
 ## Plan for item 1: equational theories, incrementally
 
 Status: phases 1 to 3 are done (commits `dca8f6a`, `fc08a24`, `be5121f`);
-phase 4a is done (`fb7a95b`, on `dev/factorize-model`); 4a′ is next. The design held up; the notes are under each phase.
+phase 4a is done (`fb7a95b`, on `dev/factorize-model`); 4a′ is done in the working tree. The design held up; the notes are under each phase.
 
 ### Design
 
@@ -275,7 +275,7 @@ work out, and I used a direct induction instead.
 - *Open.* `Interpret.Over` (Sets, `≡`) and `Pointwise.Respects` (`≋`) are
   two forms of one induction; see 4a′.
 
-**4a′: a relational layer over the one Sets interpretation (planned).**
+**4a′: a relational layer over the one Sets interpretation (done, uncommitted).**
 - *Idea.* The coherence problem is between two interpretations that
   each compute their own objects. Avoid the second one: keep the single
   `Sets` interpretation and put the setoid structure on it as a
@@ -302,7 +302,8 @@ work out, and I used a direct induction instead.
   (`Codegen.Functor` uses it). Its `Sets` instance of `resp-≈` is the
   case `Rᵗ = ≡` of the relational layer, but it cannot be dropped from
   `Over`, which is generic in the target.
-- *Steps.* (1) write the generic module and check it on a trivial
+- *Outcome.* `Syntax.Free.Relation` (0.5 s) has `Equality` (`Eq`, `≋-refl/sym/trans`) and `Resp` (`resp`, `Over.resp-≈`), parameterised by the base relation, its equivalence proof, the generators and their respect proof. `Pointwise` now keeps only the linalg base relation (`Rᵗ`) and `gen-resp`, and re-exports `⟦⟧-resp` and `Respects` from the generic module; no user changed. Profile total 49.4 s (baseline 47.2 s), full checklist passes. `Interpret.Over` was not touched.
+- *Steps (as planned).* (1) write the generic module and check it on a trivial
   instance; (2) port `Pointwise` and its users (`Theory.Sound`,
   `MapFuse`, `Fuse`, and the `import` in `AD.Full.Deriv`); (3)
   `make check`, `make profile`, the full checklist; commit.
