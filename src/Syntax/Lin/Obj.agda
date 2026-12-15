@@ -12,7 +12,7 @@
 
 module Syntax.Lin.Obj where
 
-open import Syntax.Ty using (Obj)
+open import Syntax.Ty using (Ty; Obj; 𝟙; ‵_; _×_)
 
 infixr 7 _⊕_
 data LObj (Base : Set) : Set where
@@ -27,3 +27,10 @@ record LinSig : Set₁ where
   field
     Base : Set
     Λ    : Obj → LObj Base → LObj Base → Set
+
+-- The tangent of an object of the free cartesian category, from the
+-- tangent of each base type: 𝟙 ↦ 𝟘, products ↦ ⊕.
+TanObj : ∀ {Base : Set} → (Ty → LObj Base) → Obj → LObj Base
+TanObj tan 𝟙       = 𝟘
+TanObj tan (‵ t)   = tan t
+TanObj tan (A × B) = TanObj tan A ⊕ TanObj tan B

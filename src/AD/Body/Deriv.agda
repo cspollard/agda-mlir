@@ -62,6 +62,7 @@ open import Data.Sum.Base using (inj₁; inj₂)
 open import Data.Unit.Polymorphic.Base using (⊤; tt)
 open import Level using (_⊔_)
 open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl; cong; cong₂; subst)
+  renaming (sym to ≡sym)
 open import Relation.Binary.PropositionalEquality using (≡-≟-identity)
 open import Relation.Nullary.Decidable.Core using (Dec; yes; no; recompute; T?)
 
@@ -78,7 +79,7 @@ private
 
 open import Semantics.Reference Raw using (⟦_⟧ᵀ; Car)
 open Signature.Real.Reference Raw ops using (⟦_⟧ᴳ; ⟦_⟧ₒ; ⟦_⟧)
-open import AD.Body.Correct Rs ops s₀ law public using (dotS; dotᵗ; DefS; Tᴳ; Defᴳ; T; Def; dot; OK; correct; correctᵒ)
+open import AD.Body.Correct Rs ops s₀ law public using (dotS; dotᵗ; DefS; Tᴳ; Defᴳ; T; Def; dot; OK; correct; correctᵒ; onFloat; onFloat-float)
 import AD.Body.Deriv.Prim
 module PR = AD.Body.Deriv.Prim law dlaw l u l<u
 open PR public using (Der; In; Apart; Pos; NoTie)
@@ -89,7 +90,7 @@ private
   module O = RealOps ops
   module S s = Semiring (Rs s)
   module B = BitOps (RealOps.bits ops)
-  open Semiring (Rs s₀) using (_≈_; 0#; 1#; sym; trans; *-identityˡ)
+  open Semiring (Rs s₀) using (_≈_; 0#; 1#; sym; trans; *-identityˡ; reflexive)
 
 ------------------------------------------------------------------------
 -- Paths and their derivatives
@@ -177,12 +178,14 @@ private
 
 genD : ∀ {A B} (σ : Body A B) → PD.GD σ
 genD (inj₁ (add s)) q q′ (dx , dy) _ = go s (s ≟ˢ s₀) _ _ _ _ dx dy
-  where go : ∀ s → G₂ s (S._+_ s) (λ _ _ v w → S._+_ s v w)
-        go s (yes refl) x y v w dx dy = PR.d-add dx dy
+  where go : ∀ s → G₂ s (S._+_ s) (λ _ _ v w → onFloat s (S._+_ s v w))
+        go s (yes refl) x y v w dx dy =
+          PR.derivative-resp-f′ (λ t _ → reflexive (≡sym (onFloat-float s₀ fl₀ _))) (PR.d-add dx dy)
         go s (no _)     x y v w dx dy = const₂ (S._+_ s) dx dy
 genD (inj₁ (mul s)) q q′ (dx , dy) _ = go s (s ≟ˢ s₀) _ _ _ _ dx dy
-  where go : ∀ s → G₂ s (S._*_ s) (λ x y v w → S._+_ s (S._*_ s v y) (S._*_ s x w))
-        go s (yes refl) x y v w dx dy = PR.d-mul dx dy
+  where go : ∀ s → G₂ s (S._*_ s) (λ x y v w → onFloat s (S._+_ s (S._*_ s v y) (S._*_ s x w)))
+        go s (yes refl) x y v w dx dy =
+          PR.derivative-resp-f′ (λ t _ → reflexive (≡sym (onFloat-float s₀ fl₀ _))) (PR.d-mul dx dy)
         go s (no _)     x y v w dx dy = const₂ (S._*_ s) dx dy
 genD (inj₁ (const s n)) q q′ _ _ = go s (s ≟ˢ s₀)
   where go : ∀ s e → DS s e (λ _ → ⟦ inj₁ (const s n) ⟧ᴳ tt) (λ _ → S.0# s)

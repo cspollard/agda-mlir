@@ -1,7 +1,7 @@
 # AD plan: forward and reverse mode as CHAD-style functors
 
 Status: proposed 2026-12-14; reviewed the same day (§8); **Stage 0 done
-(§7): go; Stage 1 done (§7).**  Supersedes the options table in
+(§7): go; Stage 1 done (§7); Stage 2 in progress: scalar Body done (§7).**  Supersedes the options table in
 [DesignRoadmap.md](DesignRoadmap.md) ("Automatic differentiation:
 literature, current state, options", §D).  Background, measurements and
 the reading notes stay in DesignRoadmap.md ("Spike: AD as a CHAD-style
@@ -610,6 +610,73 @@ Deviations and open points:
 - `AD.Tan` is defined with `if isFloat s`, so `Tan (scalar s)` does not
   reduce for a generic `s`: the integer-tangent refinement (Stage 0,
   caveats 1, 2) is a Stage 2 task.
+
+### Stage 2 progress (2026-12-15)
+
+- `Syntax.Lin.Category` (new, 150 lines, about 2.5 s): `Σ_C L` as an
+  agda-categories `CartesianCategory` (`SLCC`), moved from the spike and
+  parameterised by `tan : Ty → LObj Base`.  Cartesian using only the
+  category, product and `𝟘` laws, as in Stage 0.
+- `AD.Tan`: `TanSig` is now defined by cases on the scalar (it reduces
+  on every closed type and can be matched on), with
+  `TanSig-float : True (isFloat s) → TanSig s t ≡ ⌈ t ⌉` for generic code.
+  It still does not reduce for a variable `s`, so each Body generator
+  case-splits on `s` or uses `TanSig-float`; that is the work of the
+  `Dσ` bullet.
+- `AD.Body.Lin` (new): `ΛB` with `mulL`, `mulR`, `divR`, `negl`, `subl`
+  (as in Stage 0, `subl` a generator so that its `ev` is the primal
+  `sub`).  `Λᵀ`: the first four are self-adjoint, `subl ᵀ = ⟨ id , negl ⟩`.
+  Consequence, not in Stage 0: `(Λᵀ subl)ᵀ` is not `≈ˡ` to `subl`, so the
+  involution `ᵀᵀ` (`Involution`) is not claimed for Body; the transpose
+  theorem and the functor `ᵀ` do not need it.
+- `Syntax.Lin.Model`: the transpose theorem now carries domains, as the
+  derivative theorems do: `Defᴸ l q` per generator, `DefL f x` per term,
+  and `adjoint : DefL f x → …`.
+- `AD.Body.Lin.Adjoint` (new, 0.5 s): the `Space` for a lawful model
+  (carriers `⟦ t ⟧ᵀ`, pairing `dotᵗ` of `AD.Body.Correct`: product at
+  `s₀`, 0 elsewhere and at tensors, into the additive monoid at `s₀`),
+  the semantics of `ΛB`, `adjΛ` for all four generators (`divR` on
+  `q # 0`, via `÷≈`; the rest unconditional) and the transpose theorem
+  `adjoint` for every `Lin` term over Body.  `÷≈` and `0−≈` are copied
+  from `AD.Body.Correct`, where they are private (two small lemmas).
+- `make profile`: 52.6 s in all (was 50.5 s), no module over 2 s.
+- `AD.Body.Lin.Tangent` (`Dᴸ σ` for all 17 Body generators; float-only
+  generators are written at `⌈ s ⌉` and cast along `TanSig-float`, `mul`
+  splits on `s`, `add`/`const`/`ge`/bit operations are one term at every
+  `s`) and `AD.Body.Lin.Forward` (`D⃗` from `Universal`, with the cast
+  along `⟦⟧ₒ-id`).  `TanObj` moved to `Syntax.Lin.Obj`.  Each checks in
+  under 0.5 s.
+- **`E ∘ D⃗ = D` for scalar Body is proved** (`AD.Body.Lin.Correct`,
+  0.7 s; `AD.Body.Lin.Forward.D⃗≡`, 0.2 s):
+  - `D⃗≡ : D⃗ f = (f , tan f)` up to the cast along `⟦⟧ₒ-id`, by
+    induction on `f` (each cast commutes with the structure of `Σ_C L`;
+    lemmas `castId`, `castComp`, `castπ₁`, `castPair`, ...), with `tan`
+    the explicit recursion in `AD.Body.Lin.Tangent`.
+  - `D≡E : ⟦ D f ⟧ (zip x v) ≡ zip (⟦ f ⟧ x) (⟦ ev (tan f) ⟧ (x , v))`
+    for every body, with propositional equality: no law of the scalars
+    is used.  The 17 generator cases split on the scalar type
+    (`byScalar`, `byFloat`, `byWord`, `byWF`) and are then `refl`;
+    composition needs `ev-reindex`.
+  - Sanity: replacing the linear term of `exp` by `divR` makes
+    `Correct.agda` fail, as it should.
+  - `make profile`: 54.5 s.
+- Not yet done: the Linalg generators (`lmap`, `lreduce`, `lscatter`) and
+  their fusion lemmas, the tests of Stage 2 (a default rule checked
+  against finite differences), and `make bench-forward`.
+  **Integer tangents (decided: literal zero).**  `D`'s `add`/`mul` at an
+  integer `s` had the tangent `0 + 0` where `D⃗` has none (Stage 0,
+  caveat 1).  Now `Dᴳ` (`AD.Forward.Body.Syntax`) gives the literal `0`
+  there (`addT`, `mulT`), and `Tᴳ` (`AD.Body.Correct`) the same through
+  `onFloat` (identity at `f32`/`f64`, 0 elsewhere), so `D` and
+  `E ∘ D⃗` can agree on the nose.  `LawfulReal` gained the field
+  `isFloatˢ : True (isFloat s)` (the docs already said "at a float
+  type"; no instance exists), used by the `yes refl` cases of
+  `AD.Body.Correct.genOK` and `AD.Body.Deriv.genD`.  `Dᴳ-ok` in
+  `AD.Forward.Body` splits on `s` for add and mul.  Checked: `make
+  profile` 54.1 s; `make test-forward` output byte-identical to before;
+  `make size-forward` identical.  `make bench-forward` not re-run: only
+  integer add/mul tangents changed, and the unchanged size table
+  suggests the benchmarked programs have none (not checked directly).
 
 ### `tanh` baseline: adding a primitive the current way (2026-12-14)
 

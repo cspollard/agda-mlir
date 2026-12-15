@@ -42,13 +42,15 @@ import Algebra.Properties.Ring as RingProps
 open import Data.Product.Base using (_,_)
 open import Data.Sum.Base using (inj₁; inj₂)
 open import Data.Unit.Polymorphic.Base using (⊤; tt)
-open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl)
+open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl; subst)
+  renaming (sym to ≡sym)
 open import Relation.Nullary.Decidable.Core using (Dec; yes; no)
 import Relation.Binary.Reasoning.Setoid as SetoidReasoning
 
 open import Syntax.Ty
 open import Syntax.DecEq using (_≟ˢ_)
-open import Signature.Arith using (add; mul; const)
+open import Signature.Arith using (add; mul; const; isFloat)
+open import Data.Bool.Base using () renaming (T to True)
 open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp)
 open import AD.Body using (zeroᵗ; plusᵗ; Rᴳ; Zᴳ; Rᵒ)
 
@@ -63,7 +65,7 @@ import AD.Reverse.Correct zeroᵗ plusᵗ Rᴳ Zᴳ (Rs s₀) ⟦_⟧ᵀ as RC
 private
   module O = RealOps ops
   module S s = Semiring (Rs s)
-  open LawfulReal law using (_#_; _<_; -_; isOrderedHeytingField; −-def; ÷-def; field′)
+  open LawfulReal law using (isFloatˢ; _#_; _<_; -_; isOrderedHeytingField; −-def; ÷-def; field′)
 
 ------------------------------------------------------------------------
 -- Inner products, derivatives and domains
@@ -81,9 +83,21 @@ DefS : ∀ s → Dec (s ≡ s₀) → (Car s₀ → Set ℓ₂) → Car s → Se
 DefS s (yes refl) P x = P x
 DefS s (no _)     P x = ⊤
 
+-- Tangents exist at float types only: add and mul have the literal 0 at
+-- an integer type (as D, AD.Forward.Body.Syntax); `onFloat` is the
+-- identity at a float type and 0 at the others.
+onFloat : ∀ s → Car s → Car s
+onFloat f32 a = a
+onFloat f64 a = a
+onFloat s   a = S.0# s
+
+onFloat-float : ∀ s → True (isFloat s) → ∀ a → onFloat s a ≡ a
+onFloat-float f32 _ a = refl
+onFloat-float f64 _ a = refl
+
 Tᴳ : ∀ {A B} → Body A B → ⟦ A ⟧ₒ → ⟦ A ⟧ₒ → ⟦ B ⟧ₒ
-Tᴳ (inj₁ (add s))     (x , y) (v , w) = S._+_ s v w
-Tᴳ (inj₁ (mul s))     (x , y) (v , w) = S._+_ s (S._*_ s v y) (S._*_ s x w)
+Tᴳ (inj₁ (add s))     (x , y) (v , w) = onFloat s (S._+_ s v w)
+Tᴳ (inj₁ (mul s))     (x , y) (v , w) = onFloat s (S._+_ s (S._*_ s v y) (S._*_ s x w))
 Tᴳ (inj₁ (const s n)) _       _       = S.0# s
 Tᴳ (inj₂ (sub s))     (x , y) (v , w) = O._−_ s v w
 Tᴳ (inj₂ (div s))     (x , y) (v , w) =
@@ -193,15 +207,17 @@ zero₂ s e b v w =
 
 genOK : ∀ {A B} (σ : Body A B) → M.OK (gen σ) (Rᴳ σ)
 genOK (inj₁ (add s)) = λ { (x , y) b (v , w) _ → go s (s ≟ˢ s₀) b v w }
-  where go : ∀ s e (b v w : Car s) → dotS s e b v + dotS s e b w ≈ dotS s e b (S._+_ s v w)
-        go s (yes refl) b v w = sym (distribˡ b v w)
+  where go : ∀ s e (b v w : Car s) → dotS s e b v + dotS s e b w ≈ dotS s e b (onFloat s (S._+_ s v w))
+        go s (yes refl) b v w =
+          subst (λ u → b * v + b * w ≈ b * u) (≡sym (onFloat-float s₀ isFloatˢ _)) (sym (distribˡ b v w))
         go s (no _)     b v w = 0+0
 genOK (inj₁ (mul s)) = λ { (x , y) b (v , w) _ → go s (s ≟ˢ s₀) x y b v w }
   where go : ∀ s e (x y b v w : Car s) →
              dotS s e (S._*_ s b y) v + dotS s e (S._*_ s b x) w
-             ≈ dotS s e b (S._+_ s (S._*_ s v y) (S._*_ s x w))
+             ≈ dotS s e b (onFloat s (S._+_ s (S._*_ s v y) (S._*_ s x w)))
         go s (yes refl) x y b v w =
-          solve 5 (λ x y b v w → (b :* y) :* v :+ (b :* x) :* w := b :* (v :* y :+ x :* w)) ≈refl x y b v w
+          subst (λ u → (b * y) * v + (b * x) * w ≈ b * u) (≡sym (onFloat-float s₀ isFloatˢ _))
+            (solve 5 (λ x y b v w → (b :* y) :* v :+ (b :* x) :* w := b :* (v :* y :+ x :* w)) ≈refl x y b v w)
         go s (no _)     x y b v w = 0+0
 genOK (inj₁ (const s n)) = λ { _ b v _ → go s (s ≟ˢ s₀) b }
   where go : ∀ s e (b : Car s) → 0# ≈ dotS s e b (S.0# s)
