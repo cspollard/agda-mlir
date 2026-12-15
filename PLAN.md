@@ -550,6 +550,17 @@ applied. Matmul is benchmarked against NumPy/BLAS.
 - **Exit:** gradients agree with finite differences, and an MNIST MLP trained
   from scratch reaches more than 97%.
 
+**Direction since 2026-12-14: [ADPlan.md](ADPlan.md).**  Forward and reverse
+mode as CHAD-style functors `D⃗`, `D⃖` into `Σ_C L` and `Σ_C L^op` over a typed
+linear fibre language (`Syntax.Lin`), both from `Syntax.Free.Universal`, with
+reverse derived by transposition.  Stages 0 and 1 are done, Stage 2 (forward
+mode) is done for scalar bodies and the Linalg generators; Stage 3 (reverse)
+is next.  The code below (`AD.Reverse`, `AD.Body`, `AD.Full`, the bundle
+functor `AD.Forward`) stays the emission path and is retired only after
+Stage 3 passes the same tests; ADPlan.md holds the plan, the stage results
+and the decisions (e.g. integer types have the zero tangent, and `D` gives
+the literal 0 there).
+
 **Progress (2026-12-12): reverse mode done, as a syntax transformation.**
 Rather than a functor into a separate category of linear maps, `AD.Reverse`
 gives every `f : A ⇒ B` its reverse derivative `R f : A × B ⇒ A` (reverse
@@ -1634,6 +1645,8 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 
 ## 5. Status
 
+**2026-12-15 (AD restructuring, on `dev/AD-restructure`; plan and results in [ADPlan.md](ADPlan.md)):** the linear fibre language `Syntax.Lin` with its dagger and a semantic model proving the transpose theorem for every linear term (Stage 1); `Σ_C L` as a cartesian category and the generic forward functor `D⃗` with `D⃗ f = (f , tan f)` (Stage 2); the theorem that the bundle functor `D` agrees with `D⃗`, by `≡` for scalar bodies (`AD.Body.Lin.Correct`, with the integer tangent now the literal 0 in `D`) and up to integer tangents, entry by entry, for every Linalg generator (`AD.Linalg.Lin.Correct`); the transposes of the Linalg generators are Stage 3. `make profile` 58.6 s in total, no module over 1.2 s among the new ones; emitted code unchanged (`make test-forward`, `make size-forward` identical).
+
 **2026-12-12: M0, M1 (skeleton), M2, M3, M4 and M5 done; M6 done (reverse-mode AD, with window reads: an MNIST MLP trained from scratch to 97.54%, the CNN to 97.82%).** M4: effectful programs (`Syntax.Prog`) with loops, branches and scoped files, their reference semantics proven to preserve the Freyd structure, and MLIR via `scf` and `rt_*` calls; `make test-io` matches the reference handler's world exactly. M5: tensor CSV output and input, read at run time (`Testing.TensorIO`), and MLP and CNN inference with weights from disk and their own argmax, checked against the reference world (`Testing.MLP`, `Testing.CNN`) and on MNIST against NumPy (`make mnist`). M3 has: Lin R and index maps as categories; einsum (sized, generic in the sizes) and named ops proven equal to their einsum forms; affine index maps, convolution and pooling with entry theorems; the linalg passes `fuse`, `mfuse` and CSE, each proven; lawful scalars (agda-reals' abstract structures, via the `lib/agda-reals` submodule) with stable softmax and max pooling proven. `make test-linalg`: 1564 output elements of 252 `linalg.generic` ops agree with the oracle. `make bench`: the vectorised matmul reaches 70–85% of single-threaded OpenBLAS at n ≥ 512 (§4). `make profile`: the whole project checks in about 30s, every module in under 6s (`AD.Full.Correct` 4.6s). 2026-12-13: pseudo-random numbers, counter-based and pure, as DSL code over lawless integer bit operations (`NN.Random`; `make test-rng` checks them bit for bit; §4 "Pseudo-random numbers"); then `sqrt`/`sin`/`cos` with AD rules (proven, `sqrt` with domain 0 < x), Box–Muller normals, and in-program He initialisation for the MNIST MLP (97.49%) and CNN (97.63%); then shuffling: Feistel permutations as DSL code, a data-dependent `gather` (clamping out of range, §1.8), and training on a shuffled in-memory training set (MLP 97.55% in 2.1 s, CNN 97.42% in 8.1 s; §4 "Pseudo-random numbers", step 4); then derivatives proven: for scalar bodies the forward derivative `T` is the true derivative (agda-reals' `IsDerivative`) along paths where the domain holds uniformly and away from ties, so the reverse derivative computes the true gradient (`AD.Body.Deriv`), then the same for tensor programs, with max reductions away from ties (`AD.Full.Deriv`), and for the MNIST loss given a strict row maximum (`NN.Loss.Deriv`; M6 "T is the derivative"). Pinned toolchain: Homebrew LLVM 23.1.7
 (MLIR) and Agda 2.7.0.1 with GHC 9.4.8. `make hello poly raw` prints `hello`, `10`, `10`. Everything except
 `Driver.Main` is `--without-K --safe`. `make check` type-checks it all.
@@ -1730,6 +1743,12 @@ can't import it.
 | `AD.Full.Deriv.Max` | (M6) max reductions away from ties: under `StrictMax` (a strict maximiser per fibre, above −∞, throughout [l, u]) `combine maxᶜ g` has derivative `T`'s indicator form (`d-maxred`); folds with a strict maximum (`fold-at`) |
 | `AD.Full.Deriv` | (M6) tensor programs: `deriv`, `domain`, `reverse-deriv`, `gradient`, `gradient¹` (losses into tensor 𝟏), `gradient-line`, `gradient¹-line` |
 | `NN.Loss.Deriv` | (M6) the MNIST cross-entropy: `loss-DI` (domain along any path with a strict row maximum) and `loss-gradient` (Rᵒ computes the true gradient) |
+| `Syntax.Lin`, `.Obj`, `.Core`, `.Quotient`, `.Dagger`, `.Space`, `.Model` | (ADPlan Stage 1) the linear fibre language over a primal context: objects `LObj` (`𝟘`, `⌈ b ⌉`, `⊕`), terms (`idˡ`, `∘ˡ`, `0ˡ`, `+ˡ`, projections, pairing, `lgen`), their equality `≈ˡ`, the dagger `ᵀ` from a transpose per generator, and a semantic model in Sets with the transpose theorem `⟨ fᵀ b , v ⟩ ≈ ⟨ b , f v ⟩`, per-generator domains `Defᴸ` |
+| `Syntax.Lin.Category` | (ADPlan Stage 2) `Σ_C L`: pairs `(f , f′)`, composition by reindexing, as a `CartesianCategory` |
+| `AD.Tan` | (ADPlan) tangent of a type: itself at a float scalar or tensor, `𝟘` at an integer one |
+| `AD.Lin.Tangent`, `AD.Lin.Forward` | (ADPlan Stage 2) generic in the signature and linear generators: `tan f` and the functor `D⃗` from `Universal`, with `D⃗ f = (f , tan f)` |
+| `AD.Body.Lin`, `.Adjoint`, `.Tangent`, `.Forward`, `.Correct` | (ADPlan Stage 2) scalar linear generators (`mulL`, `mulR`, `divR`, `negl`, `subl`) with transposes and `adjΛ`; `Dᴸ` of the 17 body generators; `D⃗`; the theorem `⟦ D f ⟧ (zip x v) ≡ zip (⟦ f ⟧ x) (⟦ ev (tan f) ⟧ (x , v))` |
+| `AD.Linalg.Lin`, `.Tangent`, `.Forward`, `.Correct` | (ADPlan Stage 2) linear generators `lmap`, `lreduce`, `lscatter`, `lmask`; `Dᴸ` of the Linalg generators; `D⃗`; `D≡E`: `D-correct` plus `T-rel`, the relation of `T f` to the semantic evaluation of `tan f` (entry by entry, up to integer tangents) |
 | `AD.Full.Correct` | (M6) the same for `Signature.Full`: tensor zero/plus, `lt`, `cast` (floats ≠ s₀), `iota`, linalg `map`/`reduce`/`mapReduce` with sum and max, `scatterᵃ`, and inputs read through any affine (window) map; domains = the body's at each iteration point |
 | `Linear.Einsum.Adjoint` | (M6) gather and scatter are adjoint: `⟨ a , scatterᶠ φ w ⟩ ≈ Σ_z a (φ z) · w z` for any function φ (index maps: `adjˡ`/`adjʳ`; affine maps with windows: via φ = `⟦ f ⟧ᵃ`) |
 | `Testing.Grad` | (M6) gradients vs central finite differences in the f64 oracle (16 losses, including sqrt/sin/cos, including convolutions, pools and the CNN), and the emitted gradient programs vs the oracle (`make test-grad`) |

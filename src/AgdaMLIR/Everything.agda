@@ -33,6 +33,12 @@ import AD.Body.Lin.Adjoint
 import AD.Body.Lin.Tangent
 import AD.Body.Lin.Forward
 import AD.Body.Lin.Correct
+import AD.Lin.Tangent
+import AD.Lin.Forward
+import AD.Linalg.Lin
+import AD.Linalg.Lin.Tangent
+import AD.Linalg.Lin.Forward
+import AD.Linalg.Lin.Correct
 import Semantics.Tensor
 import Semantics.Reference
 import Semantics.Float

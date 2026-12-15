@@ -1,7 +1,7 @@
 # AD plan: forward and reverse mode as CHAD-style functors
 
 Status: proposed 2026-12-14; reviewed the same day (§8); **Stage 0 done
-(§7): go; Stage 1 done (§7); Stage 2 in progress: scalar Body done (§7).**  Supersedes the options table in
+(§7): go; Stage 1 done (§7); Stage 2 in progress: scalar Body and the Linalg generators' forward mode done (§7); Linalg transposes are Stage 3.**  Supersedes the options table in
 [DesignRoadmap.md](DesignRoadmap.md) ("Automatic differentiation:
 literature, current state, options", §D).  Background, measurements and
 the reading notes stay in DesignRoadmap.md ("Spike: AD as a CHAD-style
@@ -337,6 +337,21 @@ not.
 Add to `make test-forward` one op that uses the default rule, and check
 it against finite differences.
 
+**Status (2026-12-15).**  Proved for scalar `Body` (plain `≡`, syntactic
+`ev`) and for every Linalg generator (§7, "Stage 2 progress"), with
+three differences from the text above: (1) a fourth linear generator,
+`lmask`, for the max reductions; (2) for Linalg the theorem is
+`D-correct` plus a relation `T-rel` to the *semantic* evaluation of
+`tan f`, up to the tangents of integer tensors, because tensors are
+functions (no extensionality) and the tangent `D` computes at an integer
+tensor is a sum of zeros; (3) `D`'s Linalg rules are unchanged, not yet
+derived as defaults (`zip ∘ E (σ , Dσ) ∘ unzip`), so "no other
+hand-written forward rule" is open.  Remaining for Stage 2: the
+default-rule test against finite differences, the default-rule
+derivation (or a decision to keep the fused rules as the only
+overrides, with `D-correct` as their proof), and `make bench-forward`.
+The Linalg transposes moved to Stage 3.
+
 ### Stage 2b: intrinsics (route C of §2a)
 
 After Stage 2's `D⃗`.  Add `Intrinsic`, `expand`, the semantics through
@@ -352,16 +367,50 @@ against the baseline in §7.
 
 ### Stage 3: reverse mode as `D⃖`
 
+Carried in from Stages 1–2 (state at 2026-12-15): the dagger `ᵀ`, the
+model's transpose theorem and `adjΛ` exist for the scalar `Body`
+generators (`AD.Body.Lin.Adjoint`; `subl` is a generator, so `Λᵀ` is
+not an involution on `ΛB`, and nothing needs it).  `ΛL` (Linalg, Stage 2)
+has no transposes yet.  `AD.Tan` gives integer types the zero tangent, so
+their cotangent is `𝟘` and zero cotangents of integer type cost nothing.
+
+- **Linalg transposes and `adjΛ`** (the first task; `AD.Linalg.Lin`):
+  - `lreduce g` ↦ the gather through `g`, i.e. `lmap s (fromⁱ g ∷ []) π₁`
+    (a broadcast); `lscatter g` ↦ the gather through the affine `g`,
+    `lmap s (g ∷ []) π₁`; `lmask` is self-adjoint (a diagonal).
+  - `lmap s fs b` ↦ one *weighted scatter* per input `i`:
+    `w ↦ (t ↦ Σ_{z : fᵢ z = t} ∂ᵢb(xs at z) · w z)`.  This needs a new
+    generator (`lscatterW s fs b i`, the shape `AD.Full` writes by hand)
+    and the partials `∂ᵢb`, which come from the body's linear part
+    (`tan b` at unit directions).  That requires the link
+    `T b a da ≡ ev (tan b) (a , da)` at float scalars, which follows
+    from `AD.Body.Lin.Correct.D≡E` and `AD.Forward.Body.D-correct`
+    (not yet stated).
+  - The pairing on tensors is a real one (`Σ_z x z · y z` at the model's
+    float type `s₀`); `AD.Body.Lin.Adjoint.space` uses 0 at tensors,
+    which is enough for Body (no tensors) and for the Stage 2 evaluation
+    (only `Car`, zero and plus), not for `adjΛ` of `ΛL`.  The proofs
+    swap sums (`Linear.Sum`: `∑-comm`, sifting `∑-δˡ`/`∑-δʳ`) and are
+    the gather/scatter duality `AD.Full.Correct` already proves for
+    `map`, `reduce`, `mapReduce` and `scatterᵃ`; read it first and reuse
+    its lemmas.
+  - Domains: `Defᴸ` stays `⊤` except `divR` (non-zero divisor).
 - `Σ_C L^op` as a `CartesianCategory`; `D⃖` by `Universal`, with
-  generators `(σ , (Dσ)ᵀ)`, so no reverse rule is written.
+  generators `(σ , (Dσ)ᵀ)`, so no reverse rule is written.  Generic in
+  the signature like `AD.Lin.Forward`: the cast lemmas there are the
+  template.
 - Theorem: `D⃖ f` and `D⃗ f` have transposed linear parts, for every `f`
   (from `⟦⟧-unique`, both functors agreeing on generators).
-- Emission `E^op` (Stage 0c) to the current shape `A × Cot B ⇒ Cot A`.  Keep symbolic zeros
-  (`Rᵒ` in `AD.Reverse`), now as zeros of the biproduct.
+- Emission `E^op` (Stage 0c) to the current shape `A × Cot B ⇒ Cot A`.
+  Keep symbolic zeros (`Rᵒ` in `AD.Reverse`), now as zeros of the
+  biproduct.  As in Stage 2, for Linalg the comparison with the emitted
+  program is entry by entry (`Signature.Linalg.Pointwise`), and integer
+  tensors need the same care (a sum of zeros is not the literal 0).
 
-Done when: `make test-grad` passes; `make mnist-train` reaches the current
-accuracy (97.5%) at comparable speed (`make bench`); then `AD.Reverse`,
-`AD.Body`, `AD.Full` can be retired in a separate change.
+Done when: `adjΛ` holds for every `ΛL` generator; `make test-grad`
+passes; `make mnist-train` reaches the current accuracy (97.5%) at
+comparable speed (`make bench`); then `AD.Reverse`, `AD.Body`, `AD.Full`
+can be retired in a separate change.
 
 ### Stage 4: generators with bodies (kernels)
 
@@ -660,9 +709,50 @@ Deviations and open points:
   - Sanity: replacing the linear term of `exp` by `divR` makes
     `Correct.agda` fail, as it should.
   - `make profile`: 54.5 s.
-- Not yet done: the Linalg generators (`lmap`, `lreduce`, `lscatter`) and
-  their fusion lemmas, the tests of Stage 2 (a default rule checked
-  against finite differences), and `make bench-forward`.
+- Linalg generators (forward mode).
+  - `AD.Linalg.Lin`: `ΛL` with four linear generators, typed by AD.Tan's
+    tangents so none has a side condition and each is the zero map at an
+    integer scalar: `lmap s fs b` (reads the primal inputs; direction
+    `vs ↦ z ↦ T b (xs at z) (vs at z)`, `T` the scalar body's forward
+    derivative), `lreduce s g` (sum over fibres), `lscatter s g` (the
+    same for affine `g`), and `lmask s g` (`v ↦ [x z ≥ y (g z)] · v z`,
+    reading `(x , y)`).  `lmask` is not in the Stage 2 text: a max
+    reduction's tangent reads the primal input and the max, and a
+    sum-reduction generator cannot.  `Dᴸ` (`AD.Linalg.Lin.Tangent`):
+    map ↦ `lmap`; reduce sum, scatter ↦ `lreduce`, `lscatter`;
+    reduce max ↦ `lreduce ∘ lmask`; mapReduce sum ↦ `lreduce ∘ lmap`;
+    mapReduce max ↦ `lreduce ∘ lmask ∘ lmap` (the mask reads the
+    tensor `map s fs b` and the max).  This is the decomposition that
+    `AD.Forward.Linalg.Syntax` emits fused.
+  - `tan` and `D⃗` are now generic (`AD.Lin.Tangent`, `AD.Lin.Forward`:
+    any Σ and Λ, given `Dᴸ`); `AD.Body.Lin.{Tangent,Forward}` and
+    `AD.Linalg.Lin.{Tangent,Forward}` are their instances, so
+    `D⃗≡ : D⃗ f = (f , tan f)` holds for Linalg with no new proof.
+  - `AD.Linalg.Lin.Correct`: the semantics `⟦_⟧ᴸ` of `ΛL` (it *is* the
+    `Tᴳ` of `AD.Forward.Linalg`, read through `fromVec`/`toVec`, which
+    turn the tangent of an integer type into the zero tensor and back),
+    and `D≡E`: for every Linalg program `f`, `D-correct` (the emitted `D`
+    computes `(f x , T f x v)`) together with `T-rel` (that `T f x v` is
+    related to `⟦ tan f ⟧ˡ x u`; the relation is entry-by-entry
+    equality at float types and nothing at integer types, whose
+    tangent is the zero object).  The statement is a relation, not
+    `≡`: tensors are functions (no extensionality), and the tangent of an
+    integer-typed tensor that `D` computes is a sum of zeros, which is
+    not the literal 0 of a semiring.  So `E ∘ D⃗ = D` is up to the
+    integer tangents, which are junk in `D` and absent in `D⃗`.  Unlike
+    Body, `E` here is the semantic evaluation (`Mod.Semantics`), not a
+    syntactic `ev` into the target signature: a syntactic `ev` for
+    tensors would need zero and sum tensors as `Linalg` programs and
+    adds nothing the semantic one lacks.
+  - Not done in Stage 2 for Linalg: the transposes (gather ↔ scatter with
+    weights, broadcast ↔ sum) and their `adjΛ`; they are the Stage 3
+    obligation, and `lmap`'s needs the partial derivatives of the body.
+  - Checks: `make profile` 58.6 s total, the new modules at most
+    1.1 s each (`AD.Linalg.Lin.Correct`); breaking `Dᴸ (reduce max)`
+    (dropping the mask) makes `Correct` fail.
+- Not yet done: the Stage 2 tests (a default rule checked against finite
+  differences) and `make bench-forward` (`D` itself is unchanged by the
+  Linalg work).
   **Integer tangents (decided: literal zero).**  `D`'s `add`/`mul` at an
   integer `s` had the tangent `0 + 0` where `D⃗` has none (Stage 0,
   caveat 1).  Now `Dᴳ` (`AD.Forward.Body.Syntax`) gives the literal `0`

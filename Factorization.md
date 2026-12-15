@@ -70,6 +70,7 @@ over MLIR.
 | Layer | Modules | Depends on |
 |---|---|---|
 | Generic | `AD.Reverse`, `AD.Reverse.Correct`, `AD.Reverse.Deriv` | `Syntax.{Free,Sig,Ty}`, `Syntax.Free.Universal` only (plus stdlib, agda-categories) |
+| Linear fibre (CHAD, ADPlan.md) | `Syntax.Lin*`, `AD.Tan`, `AD.Lin.Tangent`, `AD.Lin.Forward` | `Syntax.{Free,Sig,Ty}`, `Syntax.Free.Universal`, agda-categories; generic in the signature (added 2026-12-15; the Body and Linalg instances `AD.Body.Lin*`, `AD.Linalg.Lin*` belong with the scalar and tensor layers) |
 | Scalar primitives | `AD.Body`, `AD.Body.Correct`, `AD.Body.Deriv`, `AD.Body.Deriv.Prim` | `Signature.{Arith,Real}`, `Semantics.{Reference,Lawful}`, agda-reals |
 | Tensor primitives | `AD.Full`, `AD.Full.Correct`, `AD.Full.Deriv`, `AD.Full.Deriv.Max` | the above, plus `Signature.{Cmp,Iota,Linalg,Full}`, `Linear.*` |
 
