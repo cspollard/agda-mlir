@@ -26,7 +26,13 @@ import Syntax.Lin.Quotient
 import Syntax.Lin.Dagger
 import Syntax.Lin.Space
 import Syntax.Lin.Model
+import Syntax.Lin.Category
 import AD.Tan
+import AD.Body.Lin
+import AD.Body.Lin.Adjoint
+import AD.Body.Lin.Tangent
+import AD.Body.Lin.Forward
+import AD.Body.Lin.Correct
 import Semantics.Tensor
 import Semantics.Reference
 import Semantics.Float

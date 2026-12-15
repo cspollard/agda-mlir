@@ -10,20 +10,36 @@
 
 module AD.Tan where
 
-open import Data.Bool.Base using (if_then_else_)
+open import Data.Bool.Base using () renaming (T to True)
+open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl)
 open import Syntax.Ty
 open import Syntax.Lin.Obj
 open import Signature.Arith using (isFloat)
 
--- The base linear types are the types themselves.
+-- The base linear types are the types themselves.  Defined by cases on
+-- the scalar type, so that it reduces on every closed type and can be
+-- matched on; generic code uses `TanSig-float`.
 TanSig : Scalar → Ty → LObj Ty
-TanSig s t = if isFloat s then ⌈ t ⌉ else 𝟘
+TanSig i1    t = 𝟘
+TanSig i32   t = 𝟘
+TanSig i64   t = 𝟘
+TanSig index t = 𝟘
+TanSig f32   t = ⌈ t ⌉
+TanSig f64   t = ⌈ t ⌉
+
+-- For a generic scalar type, the evidence `True (isFloat s)` (a
+-- generator's irrelevant side condition) gives the float tangent.
+TanSig-float : ∀ s t → .(True (isFloat s)) → TanSig s t ≡ ⌈ t ⌉
+TanSig-float i1    t ()
+TanSig-float i32   t ()
+TanSig-float i64   t ()
+TanSig-float index t ()
+TanSig-float f32   t _ = refl
+TanSig-float f64   t _ = refl
 
 Tan : Ty → LObj Ty
 Tan (scalar s)   = TanSig s (scalar s)
 Tan (tensor P s) = TanSig s (tensor P s)
 
 TanO : Obj → LObj Ty
-TanO 𝟙       = 𝟘
-TanO (‵ t)   = Tan t
-TanO (A × B) = TanO A ⊕ TanO B
+TanO = TanObj Tan

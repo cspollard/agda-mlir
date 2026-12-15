@@ -47,9 +47,20 @@ private
   zeroᴮ : ∀ s {A} → A ⇒ S s
   zeroᴮ s = gen (inj₁ (const s 0)) ∘ !
 
+  -- The tangents of add and mul: the formulas at a float type, the
+  -- literal 0 at an integer type (whose tangent is zero: AD.Tan), so
+  -- that integer index arithmetic carries no tangent code.
+  addT mulT : ∀ s → (S s × S s) × (S s × S s) ⇒ S s
+  addT f32    = addᴮ f32 x₂′ y₂′
+  addT f64    = addᴮ f64 x₂′ y₂′
+  addT s      = zeroᴮ s
+  mulT f32    = addᴮ f32 (mulᴮ f32 x₂′ y₂) (mulᴮ f32 x₂ y₂′)
+  mulT f64    = addᴮ f64 (mulᴮ f64 x₂′ y₂) (mulᴮ f64 x₂ y₂′)
+  mulT s      = zeroᴮ s
+
 Dᴳ : Fwd.Gens
-Dᴳ (inj₁ (add s)) = ⟨ addᴮ s x₂ y₂ , addᴮ s x₂′ y₂′ ⟩
-Dᴳ (inj₁ (mul s)) = ⟨ mulᴮ s x₂ y₂ , addᴮ s (mulᴮ s x₂′ y₂) (mulᴮ s x₂ y₂′) ⟩
+Dᴳ (inj₁ (add s)) = ⟨ addᴮ s x₂ y₂ , addT s ⟩
+Dᴳ (inj₁ (mul s)) = ⟨ mulᴮ s x₂ y₂ , mulT s ⟩
 Dᴳ (inj₁ (const s n)) = ⟨ gen (inj₁ (const s n)) , zeroᴮ s ⟩
 Dᴳ (inj₂ (sub s {fl})) = ⟨ sub′ x₂ y₂ , sub′ x₂′ y₂′ ⟩
   where sub′ = λ f g → gen (inj₂ (sub s {fl})) ∘ ⟨ f , g ⟩

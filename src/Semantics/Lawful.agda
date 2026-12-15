@@ -42,6 +42,8 @@ open import Level using (_⊔_; suc)
 open import Relation.Binary.Core using (Rel)
 
 open import Syntax.Ty using (Scalar)
+open import Data.Bool.Base using () renaming (T to True)
+open import Signature.Arith using (isFloat)
 open import Signature.Real using (RealOps)
 open import Algebra.Structures using (IsIdempotentCommutativeMonoid)
 open import Algebra.Bundles using (Monoid)
@@ -62,6 +64,10 @@ record LawfulReal {c ℓ} (Rs : Scalar → Semiring c ℓ)
   infix 4 _#_ _<_
   infix 8 -_
   field
+    -- s is a float type: the tangent of an integer type is zero
+    -- (AD.Tan), and the forward derivative T of AD.Body.Correct is
+    -- the literal 0 there.
+    isFloatˢ : True (isFloat s)
     _#_ _<_ : Rel Carrier ℓ₂
     -_      : Op₁ Carrier
     isOrderedHeytingField : IsOrderedHeytingField _≈_ _#_ _+_ _*_ -_ 0# 1# _<_

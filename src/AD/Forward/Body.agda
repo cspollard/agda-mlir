@@ -54,8 +54,18 @@ open FC.Model ⟦_⟧ᵀ ⟦_⟧ᴳ Tᴳ Dᴳ public using (zip) renaming (⟦_�
 -- Each generator's derivative term agrees with Tᴳ.
 Dᴳ-ok : ∀ {A B} (σ : Body A B) x v →
         ⟦ Dᴳ σ ⟧ˢ (zip A x v) ≡ zip B (⟦ σ ⟧ᴳ x) (Tᴳ σ x v)
-Dᴳ-ok (inj₁ (add s))      (x , y) (v , w) = refl
-Dᴳ-ok (inj₁ (mul s))      (x , y) (v , w) = refl
+Dᴳ-ok (inj₁ (add f32))   (x , y) (v , w) = refl
+Dᴳ-ok (inj₁ (add f64))   (x , y) (v , w) = refl
+Dᴳ-ok (inj₁ (add i1))    (x , y) (v , w) = refl
+Dᴳ-ok (inj₁ (add i32))   (x , y) (v , w) = refl
+Dᴳ-ok (inj₁ (add i64))   (x , y) (v , w) = refl
+Dᴳ-ok (inj₁ (add index)) (x , y) (v , w) = refl
+Dᴳ-ok (inj₁ (mul f32))   (x , y) (v , w) = refl
+Dᴳ-ok (inj₁ (mul f64))   (x , y) (v , w) = refl
+Dᴳ-ok (inj₁ (mul i1))    (x , y) (v , w) = refl
+Dᴳ-ok (inj₁ (mul i32))   (x , y) (v , w) = refl
+Dᴳ-ok (inj₁ (mul i64))   (x , y) (v , w) = refl
+Dᴳ-ok (inj₁ (mul index)) (x , y) (v , w) = refl
 Dᴳ-ok (inj₁ (const s n))  x       v       = refl
 Dᴳ-ok (inj₂ (sub s))      (x , y) (v , w) = refl
 Dᴳ-ok (inj₂ (div s))      (x , y) (v , w) = refl
