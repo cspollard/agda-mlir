@@ -20,8 +20,22 @@
 --                    to every maximiser (the convention of
 --                    AD.Forward.Linalg)
 --
--- The transposes (gather ↔ scatter, broadcast ↔ sum) and their adjoint
--- laws are Stage 3: nothing here needs them.
+-- Stage 3 adds the generators the transposes need (the transposes are
+-- AD.Linalg.Lin.Transpose, their adjoint laws AD.Linalg.Lin.Adjoint):
+--
+--   lgather s g      v ↦ z ↦ v (g z), the broadcast along an affine g:
+--                    the transpose of lscatter g, and (through fromⁱ) of
+--                    lreduce g.  It reads no primal value, which is why
+--                    it is a generator and not an `lmap` with body π₁
+--                    (that would read a tensor that is not in the
+--                    context of lreduce).
+--   ltrans s fs b    at the primal inputs xs, the cotangent w of the map
+--                    goes to the cotangent of every input i,
+--                      t ↦ Σ_{z : fᵢ z = t} (∂ᵢ b (xs at z) · w z),
+--                    the weighted scatter; the weights are those of the
+--                    transpose of the body's linear part, (tan b)ᵀ.  One
+--                    generator for all the inputs, so no position index.
+--                    It is the transpose of lmap, and lmap its transpose.
 ------------------------------------------------------------------------
 
 module AD.Linalg.Lin where
@@ -42,6 +56,9 @@ data ΛL : Obj → LObj Ty → LObj Ty → Set where
   lreduce  : ∀ s {Z T} (g : Z ⇒ⁱ T) → ΛL 𝟙 (TanO (Tsr Z s)) (TanO (Tsr T s))
   lscatter : ∀ s {Z T} (g : Z ⇒ᵃ T) → ΛL 𝟙 (TanO (Tsr Z s)) (TanO (Tsr T s))
   lmask    : ∀ s {Z T} (g : Z ⇒ⁱ T) → ΛL (Tsr Z s × Tsr T s) (TanO (Tsr Z s)) (TanO (Tsr Z s))
+  lgather  : ∀ s {Z T} (g : Z ⇒ᵃ T) → ΛL 𝟙 (TanO (Tsr T s)) (TanO (Tsr Z s))
+  ltrans   : ∀ s {Z Ss} (fs : Maps Z Ss) (b : Args Ss s B.⇒ S s) →
+             ΛL (Ins Ss s) (TanO (Tsr Z s)) (TanO (Ins Ss s))
 
 ΛLSig : LinSig
 ΛLSig = record { Base = Ty ; Λ = ΛL }

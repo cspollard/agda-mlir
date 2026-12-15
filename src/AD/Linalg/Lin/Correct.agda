@@ -2,8 +2,9 @@
 
 ------------------------------------------------------------------------
 -- Forward mode through Σ_C L agrees with the bundle functor D for the
--- Linalg generators (ADPlan.md, Stage 2).  Semantics of the linear
--- generators ΛL in any lawful model, and the theorem
+-- Linalg generators (ADPlan.md, Stage 2).  The semantics of the linear
+-- generators ΛL in any lawful model is AD.Linalg.Lin.Semantics (shared
+-- with the transpose theorem, AD.Linalg.Lin.Adjoint).  The theorem
 --
 --   ⟦ D f ⟧ (zip x v)  ≋  zip (⟦ f ⟧ x) (T f x v)        (D-correct)
 --   T f x v            ∼  ⟦ tan f ⟧ˡ x u                 (T-rel)
@@ -65,7 +66,6 @@ import AD.Forward.Body Rs ops s₀ law as FB
 open import Signature.Linalg.Pointwise Raw ops using (Rᵗ; Rᵗ-eq; combine-resp; gen-resp)
 open import AD.Body.Lin.Adjoint Rs ops s₀ law using (space; K; zeroᵇ)
 open Vec K Ty space using (Vec)
-import Syntax.Lin.Model Linalg ΛLSig K space ⟦_⟧ᵀ as Mod
 import AD.Forward.Linalg Rs ops s₀ law as AFL
 open AFL using (Tᴳ; ⟦_⟧ᵖ; resp-ᵖ; Dᴳ; D-correct)
 import AD.Forward Linalg AFL.Σ′ as Fwd
@@ -74,62 +74,8 @@ import AD.Forward.CorrectRel {Linalg} {AFL.Σ′} ⟦_⟧ᵀ Rᵗ Rᵗ-eq as FR
 module Sm s = Semiring (Rs s)
 module O = RealOps ops
 
-------------------------------------------------------------------------
--- Tangent vectors of a float type are the type, of an integer type
--- nothing: read one as a value, write a value as one.
-
-fromVec : ∀ s t → Vec (TanSig s t) → ⟦ t ⟧ᵀ
-fromVec f32   t v = v
-fromVec f64   t v = v
-fromVec i1    t _ = zeroᵇ t
-fromVec i32   t _ = zeroᵇ t
-fromVec i64   t _ = zeroᵇ t
-fromVec index t _ = zeroᵇ t
-
-toVec : ∀ s t → ⟦ t ⟧ᵀ → Vec (TanSig s t)
-toVec f32   t w = w
-toVec f64   t w = w
-toVec i1    t _ = tt
-toVec i32   t _ = tt
-toVec i64   t _ = tt
-toVec index t _ = tt
-
-fromVec-toVec : ∀ s t .(fl : True (isFloat s)) (w : ⟦ t ⟧ᵀ) → fromVec s t (toVec s t w) ≡ w
-fromVec-toVec f32   t _ w = refl
-fromVec-toVec f64   t _ w = refl
-fromVec-toVec i1    t ()
-fromVec-toVec i32   t ()
-fromVec-toVec i64   t ()
-fromVec-toVec index t ()
-
--- At one entry of a tensor.
-fvt : ∀ s Q .(fl : True (isFloat s)) (w : ⟦ tensor Q s ⟧ᵀ) (z : P Q) →
-      fromVec s (tensor Q s) (toVec s (tensor Q s) w) z ≡ w z
-fvt s Q fl w z = cong (λ f → f z) (fromVec-toVec s (tensor Q s) fl w)
-
--- The entries of the direction's inputs at an iteration point.
-gatherT : ∀ s {Z Ss} → Maps Z Ss → Vec (TanO (Ins Ss s)) → P Z → LR.⟦ Args Ss s ⟧ₒ
-gatherT s []       _       z = lift U.tt
-gatherT s (f ∷ fs) (v , u) z = fromVec s _ v (⟦ f ⟧ᵃ z) , gatherT s fs u z
-
-------------------------------------------------------------------------
--- The semantics of the linear generators: Tᴳ of AD.Forward.Linalg
-
-⟦_⟧ᴸ : ∀ {A X Y} → ΛL A X Y → LR.⟦ A ⟧ₒ → Vec X → Vec Y
-⟦ lmap s {Z} fs b ⟧ᴸ xs u =
-  toVec s (tensor Z s) (λ z → FB.T b (LR.gatherAll fs xs z) (gatherT s fs u z))
-⟦ lreduce s {Z} {T} g ⟧ᴸ _ u =
-  toVec s (tensor T s) (LR.combine s sumᶜ g (fromVec s (tensor Z s) u))
-⟦ lscatter s {Z} {T} g ⟧ᴸ _ u =
-  toVec s (tensor T s) (Linear.Einsum.Base.scatterᶠ (Raw s) ⟦ g ⟧ᵃ (fromVec s (tensor Z s) u))
-⟦ lmask s {Z} {T} g ⟧ᴸ (x , y) u =
-  toVec s (tensor Z s) (λ z → Sm._*_ s (O._≥ᶜ_ s (x z) (y (I.⟦ g ⟧ z))) (fromVec s (tensor Z s) u z))
-
--- No generator has a domain.
-Defᴸ : ∀ {A X Y} → ΛL A X Y → LR.⟦ A ⟧ₒ → Set
-Defᴸ _ _ = ⊤
-
-module Sem = Mod.Semantics LR.⟦_⟧ᴳ ⟦_⟧ᴸ Defᴸ
+open import AD.Linalg.Lin.Semantics Rs ops s₀ law
+  using (fromVec; toVec; fromVec-toVec; fvt; gatherT; ⟦_⟧ᴸ; Defᴸ; module Sem)
 
 ------------------------------------------------------------------------
 -- The relation between a tangent of D and a direction
