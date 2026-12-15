@@ -31,6 +31,9 @@ through MLIR.
 | [docs/STYLE.md](docs/STYLE.md) | Agda style rules, resource limits, proof conventions, the pre-commit checklist |
 | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | How to measure, how the pipeline and schedule work, how to add a schedule rule, current numbers |
 | [PLAN.md](PLAN.md) | Design (§1), milestones (§2), risks (§3), detailed work log and next steps (§4), status and module-by-module reference (§5) |
+| [ADPlan.md](ADPlan.md) | The plan for automatic differentiation as CHAD-style functors (forward `D⃗`, reverse `D⃖`) over a linear fibre language: design, stages 0–6, results of each finished stage (§7). Stages 0–1 and most of 2 are done |
+| [DesignRoadmap.md](DesignRoadmap.md) | Review of the architecture, open design questions, the literature notes and spikes behind ADPlan.md |
+| [Factorization.md](Factorization.md) | Which parts of the project could be separate libraries |
 | PLAN.md §1.8 | Every place where emitted code deviates from IEEE 754 or from what the proofs say. Must be kept current |
 
 ## Requirements

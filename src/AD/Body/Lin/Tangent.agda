@@ -93,13 +93,7 @@ Dᴸ (inj₂ (remui s))    = 0ˡ
 Dᴸ (inj₂ (uitofp s t)) = 0ˡ
 
 -- The linear part of D⃗ f, by recursion on the syntax: the unique
--- cartesian extension of Dᴸ (the first component of D⃗ f is f;
--- AD.Body.Lin.Forward proves that this is what D⃗ computes).
-tan : ∀ {A B} → A ⇒ B → Lin A (TanO A) (TanO B)
-tan id          = idˡ
-tan (g ∘ f)     = reindex f (tan g) ∘ˡ tan f
-tan (gen σ)     = Dᴸ σ
-tan !           = 0ˡ
-tan π₁          = π₁ˡ
-tan π₂          = π₂ˡ
-tan ⟨ f , g ⟩   = ⟨ tan f , tan g ⟩ˡ
+-- cartesian extension of Dᴸ (AD.Lin.Tangent; the first component of D⃗ f
+-- is f, AD.Body.Lin.Forward proves that this is what D⃗ computes).
+import AD.Lin.Tangent {Body} ΛB as T
+open T.Extend Dᴸ public using (tan)
