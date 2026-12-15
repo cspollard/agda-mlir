@@ -1,7 +1,7 @@
 # AD plan: forward and reverse mode as CHAD-style functors
 
 Status: proposed 2026-12-14; reviewed the same day (§8); **Stage 0 done
-(§7): go; Stage 1 done (§7); Stage 2 in progress: scalar Body and the Linalg generators' forward mode done (§7); Linalg transposes are Stage 3.**  Supersedes the options table in
+(§7): go; Stage 1 done (§7); Stage 2 done for the Body and Linalg generators' forward mode (§7); Stage 3 in progress: the Linalg transposes, `adjΛ` and `D⃖` with `D⃖ = (·ᵀ) ∘ D⃗` done (§7); emission, tests and benchmarks are Stage 3b (started 2026-12-15).**  Supersedes the options table in
 [DesignRoadmap.md](DesignRoadmap.md) ("Automatic differentiation:
 literature, current state, options", §D).  Background, measurements and
 the reading notes stay in DesignRoadmap.md ("Spike: AD as a CHAD-style
@@ -412,6 +412,57 @@ passes; `make mnist-train` reaches the current accuracy (97.5%) at
 comparable speed (`make bench`); then `AD.Reverse`, `AD.Body`, `AD.Full`
 can be retired in a separate change.
 
+### Stage 3b: reverse mode for the full signature, and emission
+
+Added 2026-12-15 after Stage 3's proofs (§7, "Stage 3 progress" and
+"Emission `E^op`: scoping").  Stage 3 proved `adjΛ` and `D⃖` for the Body
+and Linalg signatures separately; the programs of the tests and MNIST are
+over `Signature.Full`, and an emitted `ev` needs tensor zeros and sums,
+so the emission is over `Full`.  Steps, each with its own check, in
+order; "Done when" is Stage 3's.
+
+- **3b.1 Linear signature of `Full`** (`AD.Full.Lin`, new): `Λ` for the
+  Cmp and Iota generators, and the sum of Body, Cmp, Linalg, Iota.
+  `Dᴸ`, `Λᵀ`, `adjΛ`, `D⃗`, `D⃖`, `D⃖≡` for `Full`, and the forward
+  agreement for the new generators.  Open points: `lt` (derivative 0),
+  `cast` between floats (the `DefCast` restriction of `AD.Full.Correct`:
+  no cotangent at `s₀`), `iota`/`uitofpᵀ`/`scalarᵀ` (0), `gather`
+  (tangent: the same gather; transpose: a scatter by the data-dependent
+  index, a new generator `lscatterIx` with its adjoint law).
+- **3b.2 `ev` into `Full`** for every linear generator (the map in the
+  scoping note), and `ev-sem`: `⟦ ev t ⟧ (x , v) = ⟦ t ⟧ˡ x v`, on terms
+  whose objects are float or tensor-of-float (a predicate preserved by
+  `reindex`, `ᵀ`, `tan`).  Consequence: the emitted program is adjoint to
+  `T f`.
+- **3b.3 Symbolic zeros**: a simplifier on linear terms, sound for `≈ˡ`;
+  a PLAN.md §1.8 entry (skipped `0 · y`).
+- **3b.4 `E^op`** and `grad` through it behind a flag; `make test-grad`,
+  `make mnist-train`, `make mnist-train-cnn`, `make bench` against the
+  current `Rᵒ` (accuracies 97.55% and 97.42%, comparable speed).
+- **3b.5 Retire** `AD.Reverse`, `AD.Body`, `AD.Full` in a separate
+  change, after 3b.4.
+
+Status is recorded under §7 as each step lands.
+
+**3b.1 progress (2026-12-15).**  Done, each module checks in under 2 s:
+`Syntax.Lin.Subst` (`embL`: embed a linear term along a primal
+substitution and a map of linear generators), `Syntax.Lin.SubstSem`
+(`embL-sem`, `primal-sem`: the embedding preserves the semantics, so an
+embedded generator keeps its adjoint law), `AD.Full.Lin` (`ΛF` = Body ⊕
+`ΛC` (`lext`, `ltrunc`) ⊕ Linalg ⊕ `ΛI` (`lgatherIx`, `lscatterIx`),
+`Dᴸ`, `Λᵀ`, `tan`) and `AD.Full.Lin.Reverse` (`D⃖`, `D⃖≡` for Full, by
+the generic functor).  **Update (later the same day):** `AD.Full.Lin.Adjoint` (1.4 s) gives the
+semantics `⟦_⟧ᴸ`, the domain `Defᴸ`, `adjΛ` for every generator of `ΛF`
+and the transpose theorem `adjoint` for Full.  The embedded Body and
+Linalg generators reuse their laws through `embL-sem`; `lext`/`ltrunc`
+are adjoint when neither float is `s₀` (that is their `Defᴸ`, the
+restriction of `AD.Full.Correct.DefCast`); `lgatherIx`/`lscatterIx` are
+adjoint by `gs-float` with φ (y , z) = (clamp (i y) , z), a function, not
+an affine map.  Not yet: the forward `D⃗` for Full and `D⃗≡` (the
+agreement of `tan` with the specification `Tᴳ` of `AD.Full.Correct`), and
+the relation of `(tan f)ᵀ` to the current `R`.  Everything now checks
+(`Everything` total 60.0 s, was 58.1 s; new modules ≤ 1.5 s).
+
 ### Stage 4: generators with bodies (kernels)
 
 - One `Kernel c fs g b` generator in Linalg (reads `fs`, write map `g`,
@@ -767,6 +818,114 @@ Deviations and open points:
   `make size-forward` identical.  `make bench-forward` not re-run: only
   integer add/mul tangents changed, and the unchanged size table
   suggests the benchmarked programs have none (not checked directly).
+
+### Stage 3 progress (2026-12-15)
+
+Done (all checked: `make check`; `make profile` 58.1 s in all, peak 1.9 GB,
+no new module over 1.2 s):
+
+- `AD.Linalg.Lin` gained two generators, and `AD.Linalg.Lin.Transpose` has
+  `Λᵀ` for all six.  Deviations from the Stage 3 text:
+  - `lgather s g` (a broadcast along an affine `g`, reads nothing) is the
+    transpose of `lscatter g` and, through `fromⁱ`, of `lreduce g`.  The
+    text's `lmap s (fromⁱ g ∷ []) π₁` does not typecheck there: `lreduce`
+    is over the primal context 𝟙, which holds no tensor for `lmap` to read.
+  - `ltrans s fs b` is *one* generator for the weighted scatter to every
+    input (the cotangent of the inputs as a tuple), not `lscatterW` per
+    input, so no position index is needed.  Its weights are the components
+    of `(tan b)ᵀ` (the Body transpose, `AD.Body.Lin.Adjoint`), not partials
+    read off `tan b` at unit directions: that is what lets the Body
+    `adjoint` theorem do the per-point work.  `lmap` and `ltrans` are each
+    other's transposes; `lmask` is its own.  `Λᵀ` is not an involution
+    (the transpose of `lgather` is `lscatter`), and nothing needs it.
+- `AD.Body.Lin.Adjoint`: the one `space` now pairs tensors of `s₀` by the
+  sum over positions (0 at other scalars), as `AD.Full.Correct` does; it
+  was 0 at tensors.  Only one `Space` is used (two would make `Vec`
+  differ on stuck types).  `AD.Linalg.Lin.Semantics` (new) holds
+  `fromVec`/`toVec`, `⟦_⟧ᴸ` for all six generators and `Defᴸ`, moved out of
+  `AD.Linalg.Lin.Correct` (whose theorem is unchanged).  `Defᴸ` is now the
+  body's `DefL (tan b)` at every iteration point for `lmap` and `ltrans`
+  (a division needs a divisor apart from 0), `⊤` for the rest.
+- `AD.Body.Lin.Link` (new, 0.5 s): the link the plan called "not yet
+  stated", `T f x v ∼ ⟦ tan f ⟧ˡ x u` for every Body morphism, related as
+  in `AD.Linalg.Lin.Correct` (equal at a float scalar, nothing at an
+  integer).  By induction on `f`; each generator splits on its scalar and
+  is then a computation.  It did not need `D≡E`.
+- `AD.Linalg.Lin.Adjoint` (new, 1.2 s): `adjΛ` for **every** `ΛL`
+  generator and the transpose theorem `adjoint` for every Linalg linear
+  term, on `DefL`.  `lreduce`, `lscatter`: `Linear.Einsum.Adjoint`
+  (`adjˡᶠ`, the lemma behind `AD.Full.Correct`'s `reduce`); `lgather`,
+  `ltrans`: the other two with the symmetry of the pairing (`dotC`);
+  `lmask`: a diagonal; `lmap`: `scatterIns-dot` (a sum over iteration
+  points of the pairing of `(tan b)ᵀ` with the gathered arguments) then
+  the Body `adjoint` at each point, then `Link`.  The tangent of an
+  integer type is the zero object, so integer cases are `≈refl` or a sum
+  of zeros; the float cases are written once (`dot-Tan`: the pairing of
+  tangents is the pairing of their entries).  Checked to be able to
+  fail: `Λᵀ lmask = 0ˡ` makes `Adjoint` fail.
+- `Syntax.Lin.CategoryOp` (new, 0.2 s): `Σ_C L^op` as a
+  `CartesianCategory` (morphisms `(f , f′ : Lin A (TanO B) (TanO A))`,
+  composition `f′ ∘ˡ reindex f g′`, projections `(π , ι)`, pairing
+  `[ f′ , g′ ]ˡ`).  It uses the coproduct and `𝟘-init` laws of `≈ˡ`.
+- `AD.Lin.Reverse` (new, generic like `AD.Lin.Forward`) with instances
+  `AD.Body.Lin.Reverse`, `AD.Linalg.Lin.Reverse`: `D⃖` by `Universal`
+  from the generators `(σ , (Dᴸ σ)ᵀ)`, and `D⃖≡ : D⃖ f = (f , (tan f)ᵀ)` up
+  to `≋` (so up to `≈ˡ` on the linear part: the transpose commutes with
+  reindexing only up to `≈ˡ`, `ᵀ-reindex`).  So the linear parts of `D⃖ f`
+  and `D⃗ f` are transposes, for every `f`, in Body and in Linalg.
+
+Not done (Stage 3's "Done when" is not met):
+
+- **Emission `E^op`** to `A × Cot B ⇒ Cot A`, with symbolic zeros, and the
+  entry-by-entry comparison with the emitted program.  No pipeline file was
+  touched, so `make test-grad`, `make mnist-train` and `make bench` were
+  not run and cannot have changed; the claims "same accuracy at comparable
+  speed" are untested.  `AD.Reverse`, `AD.Body`, `AD.Full` stay.
+- The semantic soundness of `≈ˡ` in the model (the model has the dot laws
+  of the space but not the laws of `plusV`): the adjoint theorem is about
+  the term `(tan f)ᵀ`, and `D⃖≡` says `D⃖ f` has that linear part only up to
+  `≈ˡ`, so "the emitted `D⃖ f` is adjoint to `T f`" is one step from proved.
+  Likewise `(tan f)ᵀ` is not yet related to the existing `R` by a theorem.
+- Max reductions: `lmask` marks every maximiser (the current `≥`
+  convention); the even split is Stage 4.
+
+**Emission `E^op`: scoping (2026-12-15, nothing implemented).**  Reading
+`AD.Reverse`, `AD.Full` and the Stage 3 modules, the emission is not a
+step but a stage of its own.  What it needs, in the order I would do it:
+
+1. *The target is `Signature.Full`, not Linalg.*  A syntactic `ev` at
+   tensors needs a zero tensor and a sum of tensors as programs (`zeroᵗ`,
+   `plusᵗ` of `AD.Full`; Linalg alone cannot make a tensor from nothing:
+   `AD.Linalg.Lin.Correct` evaluates semantically for this reason), and
+   the programs the tests and MNIST use also contain `cast`, `iota`,
+   `uitofpᵀ`, `scalarᵀ` and `gather`.  So first a linear signature and
+   `Dᴸ`, `Λᵀ`, `adjΛ` for `Signature.Full` as a whole (a sum of the Body,
+   Cmp, Linalg and Iota ones).  `gather` has no reverse rule today
+   (`AD.Full`); its transpose is a scatter by a data-dependent index, a
+   new linear generator.  A cast between floats has no cotangent at `s₀`
+   (the `DefCast` restriction of `AD.Full.Correct`).
+2. *`ev` for `ΛL` into `Full`*: `lgather` = `map` with one input and body
+   `π₁`; `lscatter` = `scatterᵃ`; `lreduce` = `scatterᵃ (fromⁱ g)` (not
+   `reduce`, which needs the evidence `validReduce`); `lmask` = a `map`
+   over `(x, y through g, v)` with body `ge · mul`; `lmap` = a `map` whose
+   body is `ev (tan b)`; `ltrans` = per input one `scatterᵃ` of a `map`
+   whose body is a component of `ev ((tan b)ᵀ)`, which is what
+   `AD.Full.Cot` writes by hand.  Each is written at `⌈ s ⌉` and cast
+   along `TanSig-float`, as `AD.Body.Lin.Tangent` does.
+3. *`ev-sem`*: `⟦ ev t ⟧ (x , v) ≡ ⟦ t ⟧ˡ x v`.  For Body this holds only
+   for terms whose objects are all scalar (`plusO` at a tensor is `π₁`),
+   so it needs a predicate on terms preserved by `reindex`, `ᵀ` and `tan`.
+   Then the emitted program is adjoint to `T f` by `AD.Linalg.Lin.Adjoint`
+   and `AD.Body.Lin.Link`, with no new analysis.
+4. *Symbolic zeros*: a pass on linear terms removing `0ˡ ∘ˡ f`, `f +ˡ 0ˡ`
+   and `⟨ 0ˡ , 0ˡ ⟩ˡ` before `ev` (sound by `≈ˡ`, so by the dagger
+   laws), replacing `Rᵒ`; `ι₁ˡ`/`ι₂ˡ` of a transposed projection are the
+   source of most of the zeros.  The Rᵒ deviation note of `AD.Reverse`
+   (skipping `0 · y`) carries over and needs the same PLAN.md §1.8 entry.
+5. *Hooking up* `grad` (Surface) to `E^op ∘ D⃖` behind a flag, and
+   comparing with `make test-grad` (665 entries), `make mnist-train`
+   (97.55%) and `make bench`.  Only then can `AD.Reverse`, `AD.Body`,
+   `AD.Full` be retired.
 
 ### `tanh` baseline: adding a primitive the current way (2026-12-14)
 

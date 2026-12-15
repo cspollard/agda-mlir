@@ -7,8 +7,11 @@
 -- of Syntax.Lin.Model holds for every linear term over Body.
 --
 -- As in AD.Body.Correct, the pairing is the product at s₀ and 0 at
--- every other scalar type and at tensors (absent from bodies), and
--- the pairing lands in the additive monoid of the scalars at s₀.
+-- every other scalar type; the pairing lands in the additive monoid
+-- of the scalars at s₀.  Tensors do not occur in bodies, but the same
+-- space carries the Linalg generators (AD.Linalg.Lin.Adjoint): the
+-- pairing of two tensors of s₀ is the sum over positions of the
+-- products (0 at the other scalar types), as in AD.Full.Correct.
 -- Domains: divR needs a divisor apart from 0 (that is where ÷-def is
 -- used); nothing else needs one.
 ------------------------------------------------------------------------
@@ -43,7 +46,8 @@ private
 open import Semantics.Reference Raw using (⟦_⟧ᵀ; Car)
 open Signature.Real.Reference Raw ops using (⟦_⟧ᴳ; ⟦_⟧ₒ)
 open import AD.Body.Correct Rs ops s₀ law
-  using (dotS; DefS; dotᵗ; dotS-zeroˡ; dotS-zeroʳ)
+  using (dotS; DefS; dotS-zeroˡ; dotS-zeroʳ)
+open import Linear.Index using (P; ⌜_⌝)
 
 private
   module O = RealOps ops
@@ -63,6 +67,7 @@ private
     using (solve; _:*_; _:=_)
   open import Algebra.Ordered.Lemmas field′ using (*-cancelʳ)
   open SetoidReasoning setoid
+  open import Linear.Sum (Rs s₀) using (∑; ∑-cong; ∑-zero; ∑-+)
 
   -- As in AD.Body.Correct (where they are private): division by an
   -- element apart from 0 is multiplication by 1 ÷ y, and 0 − a is - a.
@@ -88,7 +93,37 @@ plusᵇ : ∀ t → ⟦ t ⟧ᵀ → ⟦ t ⟧ᵀ → ⟦ t ⟧ᵀ
 plusᵇ (scalar s)   a a′ = S._+_ s a a′
 plusᵇ (tensor _ s) a a′ = λ i → S._+_ s (a i) (a′ i)
 
+-- The pairing of two tensors of s: at s₀ the sum over positions of the
+-- products, else 0.
+dotTE : ∀ s Z → Dec (s ≡ s₀) → (P Z → Car s) → (P Z → Car s) → Car s₀
+dotTE s Z (yes refl) a b = ∑ ⌜ Z ⌝ (λ p → a p * b p)
+dotTE s Z (no _)     a b = 0#
+
+dotᵗ : ∀ t → ⟦ t ⟧ᵀ → ⟦ t ⟧ᵀ → Car s₀
+dotᵗ (scalar s)   = dotS s (s ≟ˢ s₀)
+dotᵗ (tensor Z s) = dotTE s Z (s ≟ˢ s₀)
+
 private
+  dotTE-zeroˡ : ∀ s Z e (v : P Z → Car s) → dotTE s Z e (λ _ → S.0# s) v ≈ 0#
+  dotTE-zeroˡ s Z (yes refl) v = ∑-zero ⌜ Z ⌝ (λ p → zeroˡ (v p))
+  dotTE-zeroˡ s Z (no _)     v = ≈refl
+
+  dotTE-zeroʳ : ∀ s Z e (b : P Z → Car s) → dotTE s Z e b (λ _ → S.0# s) ≈ 0#
+  dotTE-zeroʳ s Z (yes refl) b = ∑-zero ⌜ Z ⌝ (λ p → zeroʳ (b p))
+  dotTE-zeroʳ s Z (no _)     b = ≈refl
+
+  dotTE-+ˡ : ∀ s Z e (a a′ v : P Z → Car s) →
+             dotTE s Z e (λ p → S._+_ s (a p) (a′ p)) v ≈ dotTE s Z e a v + dotTE s Z e a′ v
+  dotTE-+ˡ s Z (yes refl) a a′ v =
+    trans (∑-cong ⌜ Z ⌝ (λ p → distribʳ (v p) (a p) (a′ p))) (∑-+ ⌜ Z ⌝ _ _)
+  dotTE-+ˡ s Z (no _)     a a′ v = sym (+-identityˡ 0#)
+
+  dotTE-+ʳ : ∀ s Z e (v a a′ : P Z → Car s) →
+             dotTE s Z e v (λ p → S._+_ s (a p) (a′ p)) ≈ dotTE s Z e v a + dotTE s Z e v a′
+  dotTE-+ʳ s Z (yes refl) v a a′ =
+    trans (∑-cong ⌜ Z ⌝ (λ p → distribˡ (v p) (a p) (a′ p))) (∑-+ ⌜ Z ⌝ _ _)
+  dotTE-+ʳ s Z (no _)     v a a′ = sym (+-identityˡ 0#)
+
   dotS-+ˡ : ∀ s e (a a′ v : Car s) →
             dotS s e (S._+_ s a a′) v ≈ dotS s e a v + dotS s e a′ v
   dotS-+ˡ s (yes refl) a a′ v = distribʳ v a a′
@@ -105,12 +140,12 @@ space = record
   ; zeroᵇ  = zeroᵇ
   ; plusᵇ  = plusᵇ
   ; dotᵇ   = dotᵗ
-  ; dot-0ˡ = λ { (scalar s) v → dotS-zeroˡ s (s ≟ˢ s₀) v ; (tensor _ _) v → ≈refl }
-  ; dot-0ʳ = λ { (scalar s) v → dotS-zeroʳ s (s ≟ˢ s₀) v ; (tensor _ _) v → ≈refl }
+  ; dot-0ˡ = λ { (scalar s) v → dotS-zeroˡ s (s ≟ˢ s₀) v ; (tensor Z s) v → dotTE-zeroˡ s Z (s ≟ˢ s₀) v }
+  ; dot-0ʳ = λ { (scalar s) v → dotS-zeroʳ s (s ≟ˢ s₀) v ; (tensor Z s) v → dotTE-zeroʳ s Z (s ≟ˢ s₀) v }
   ; dot-+ˡ = λ { (scalar s) a a′ v → dotS-+ˡ s (s ≟ˢ s₀) a a′ v
-               ; (tensor _ _) a a′ v → sym (+-identityˡ 0#) }
+               ; (tensor Z s) a a′ v → dotTE-+ˡ s Z (s ≟ˢ s₀) a a′ v }
   ; dot-+ʳ = λ { (scalar s) v a a′ → dotS-+ʳ s (s ≟ˢ s₀) v a a′
-               ; (tensor _ _) v a a′ → sym (+-identityˡ 0#) }
+               ; (tensor Z s) v a a′ → dotTE-+ʳ s Z (s ≟ˢ s₀) v a a′ }
   }
 
 K : _
