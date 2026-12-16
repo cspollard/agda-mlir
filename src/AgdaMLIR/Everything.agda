@@ -35,6 +35,9 @@ import AD.Body.Lin.Tangent
 import AD.Body.Lin.Forward
 import AD.Body.Lin.Correct
 import AD.Body.Lin.Link
+import AD.Body.Lin.Eval
+import AD.Body.Lin.Scalar
+import AD.Body.Lin.EvalSem
 import AD.Body.Lin.Reverse
 import AD.Lin.Tangent
 import AD.Lin.Forward
@@ -52,6 +55,10 @@ import Syntax.Lin.SubstSem
 import AD.Full.Lin
 import AD.Full.Lin.Reverse
 import AD.Full.Lin.Adjoint
+import AD.Full.Lin.Forward
+import AD.Full.Lin.Correct
+import AD.Full.Lin.Eval
+import AD.Full.Lin.EvalSem
 import Semantics.Tensor
 import Semantics.Reference
 import Semantics.Float
