@@ -56,7 +56,7 @@ import Surface.Derived as Sd
 import Syntax.Free Linalg as F
 open import Syntax.Free Σ hiding (Δ)
 open import Syntax.Free.Subst Linalg Σ using (⟪_⟫)
-open import AD.Full using (grad)
+open import AD.Select using (grad)
 
 private
   variable

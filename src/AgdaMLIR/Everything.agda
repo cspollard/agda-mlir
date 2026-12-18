@@ -24,6 +24,7 @@ import Syntax.Lin.Obj
 import Syntax.Lin.Core
 import Syntax.Lin.Quotient
 import Syntax.Lin.Dagger
+import Syntax.Lin.Simplify
 import Syntax.Lin.Space
 import Syntax.Lin.Model
 import Syntax.Lin.Category
@@ -37,6 +38,7 @@ import AD.Body.Lin.Correct
 import AD.Body.Lin.Link
 import AD.Body.Lin.Eval
 import AD.Body.Lin.Scalar
+import AD.Body.Lin.ScalarS
 import AD.Body.Lin.EvalSem
 import AD.Body.Lin.Reverse
 import AD.Lin.Tangent
@@ -59,6 +61,9 @@ import AD.Full.Lin.Forward
 import AD.Full.Lin.Correct
 import AD.Full.Lin.Eval
 import AD.Full.Lin.EvalSem
+import AD.Full.Lin.Emit
+import AD.Select
+import AD.Full.Lin.Cotangent
 import Semantics.Tensor
 import Semantics.Reference
 import Semantics.Float

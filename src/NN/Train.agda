@@ -24,7 +24,7 @@ open import Signature.Linalg using (Linalg; map; []; _∷_; Tsr)
 open import Signature.Full using (Σ)
 import Syntax.Free Body as B
 open import Syntax.Free Σ hiding (Δ)
-open import AD.Full using (grad)
+open import AD.Select using (grad)
 
 private
   L : ∀ {X Y} → Linalg X Y → X ⇒ Y
