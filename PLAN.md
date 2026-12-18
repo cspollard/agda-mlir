@@ -260,6 +260,14 @@ adds one should add an entry.
   `+0`). On MNIST, compiled without contraction, training is
   float-identical to the version with explicit zeros (same parameters
   as before, 97.54%).
+  The same deviation will apply to the replacement of `Rᵒ`
+  (ADPlan.md Stage 3b): `Syntax.Lin.Simplify` drops the literal `0ˡ`
+  from the transpose of the tangent (`0ˡ ∘ f`, `f ∘ 0ˡ`, `f + 0ˡ`,
+  `⟨ 0ˡ , 0ˡ ⟩`, `[ 0ˡ , 0ˡ ]`), which is the same skipped `0 · y`;
+  its fusion rules (`⟨ a , 0ˡ ⟩ + ⟨ 0ˡ , b ⟩ = ⟨ a , b ⟩`, `[ f , 0ˡ ] =
+  f ∘ π₁`, ...) drop the same `x + 0`, exact except at `x = −0`.
+  The emission built on it (`AD.Full.Lin.Emit`, `grad` through `AD.Select.useLin`)
+  is off by default, so today's default output is unchanged.
 - For scalar bodies the forward derivative `T` is proven to be the
   true derivative (`AD.Body.Deriv`, 2026-12-13): along any
   differentiable path, on an interval where the domain conditions hold

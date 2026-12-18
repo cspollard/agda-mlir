@@ -1,7 +1,7 @@
 # AD plan: forward and reverse mode as CHAD-style functors
 
 Status: proposed 2026-12-14; reviewed the same day (§8); **Stage 0 done
-(§7): go; Stage 1 done (§7); Stage 2 done for the Body and Linalg generators' forward mode (§7); Stage 3 in progress: the Linalg transposes, `adjΛ` and `D⃖` with `D⃖ = (·ᵀ) ∘ D⃗` done (§7); Stage 3b (reverse mode for `Full` and emission): 3b.1 and 3b.2 done (2026-12-16), 3b.3 (symbolic zeros) is next; see "Handover" under Stage 3b.**  Supersedes the options table in
+(§7): go; Stage 1 done (§7); Stage 2 done for the Body and Linalg generators' forward mode (§7); Stage 3 in progress: the Linalg transposes, `adjΛ` and `D⃖` with `D⃖ = (·ᵀ) ∘ D⃗` done (§7); Stage 3b (reverse mode for `Full` and emission): 3b.1 and 3b.2 done (2026-12-16), 3b.3 (symbolic zeros) done as a simplifying dagger (2026-12-18), 3b.4 (`E^op`) built and measured, off by default (2026-12-18); see "Handover" under Stage 3b.**  Supersedes the options table in
 [DesignRoadmap.md](DesignRoadmap.md) ("Automatic differentiation:
 literature, current state, options", §D).  Background, measurements and
 the reading notes stay in DesignRoadmap.md ("Spike: AD as a CHAD-style
@@ -602,6 +602,7 @@ whole checklist before any commit, and commit only when the user asks.
 | `AD.Body.Lin*`, `AD.Linalg.Lin*` | linear generators, `Dᴸ`, `Λᵀ`, `adjΛ`, `Link` (`T` = `⟦tan⟧ˡ`) for Body and Linalg |
 | `AD.Full.Lin`, `.Adjoint`, `.Forward`, `.Reverse`, `.Correct` | 3b.1: the linear signature `ΛF` of Full, `adjoint`, `D⃗`, `D⃖`, `T-rel` |
 | `AD.Body.Lin.Eval`, `.Scalar`, `.EvalSem` | 3b.2: scalar-body `ev`, the predicate `okT` (all objects scalar), `ev-sem`, `ev-tan`, `ev-tanᵀ` |
+| `Syntax.Lin.Simplify`, `AD.Full.Lin.Cotangent` | 3b.3: `_ᵀˢ`, `adjointˢ` (in `Syntax.Lin.Model`), `cot`, `ev-adjoint` |
 | `AD.Full.Lin.Eval`, `.EvalSem` | 3b.2: `ev : Lin Γ X Y → Maybe (Γ × lobj X ⇒ lobj Y)` over `Signature.Full`, and `ev-sem : EvSem t (ev t)` |
 
 **Facts a newcomer will trip over.**
@@ -632,30 +633,120 @@ whole checklist before any commit, and commit only when the user asks.
   that property.
 
 **Next steps, in order.**
-1. *One theorem for 3b.2's goal* (small, optional but cheap): for `f` of
-   Full, `ev ((tan f)ᵀ) = just e` implies `e` is adjoint to `T f`
-   entry by entry: compose `AD.Full.Lin.EvalSem.ev-sem`,
-   `AD.Full.Lin.Adjoint.adjoint` and `AD.Full.Lin.Correct.T-rel`, on
-   `DefL`.  Note `Defᴸ` of the casts (no cotangent at `s₀`) and of
-   `divR` carries over.
-2. *3b.3 symbolic zeros*: a simplifier on linear terms removing `0ˡ ∘ˡ f`,
-   `f ∘ˡ 0ˡ`, `f +ˡ 0ˡ`, `0ˡ +ˡ f`, `⟨ 0ˡ , 0ˡ ⟩ˡ` (the transpose of a
-   projection is `ι₁ˡ = ⟨ idˡ , 0ˡ ⟩ˡ`, the main source of zeros), proved
-   sound for `≈ˡ` (so for the model by the laws of `Syntax.Lin.Quotient`;
-   note the model has the dot laws but not the laws of `plusV`, §7).
-   Replaces `Rᵒ` of `AD.Reverse`.  Skipping `0 · y` is a float deviation:
-   add the PLAN.md §1.8 entry in the same change (the `Rᵒ` note in
-   `AD.Reverse` has the wording).  Zero cotangents of integer type cost
-   nothing already (`AD.Tan`).
-3. *3b.4 `E^op`*: build `A × Cot B ⇒ Cot A` from `ev ((tan f)ᵀ)` of the
-   simplified term; hook `grad` (Surface) behind a flag; run `make
-   test-grad` (665 entries), `make mnist-train` (97.55%),
-   `make mnist-train-cnn` (97.42%) and `make bench` against the current
-   `Rᵒ`.  Watch generated-code size: `ev` of a chain rule repeats
-   primal terms (CSE shares them today) and `ltrans` emits one
-   `scatterᵃ` of a `map` per input where `AD.Full` emits a `mapReduce`
-   for index maps (fusion is a 3b.4 decision, with a measurement).
-   Integer tensors: a sum of zeros is not the literal 0, as in Stage 2.
+1. *Done (2026-12-18): the theorem for 3b.2's goal*, `AD.Full.Lin.Cotangent`:
+   `ev t = just e`, with `t` adjoint to `tan f` (`adjoint` for `(tan f)ᵀ`,
+   `adjointˢ` for `cot f`), gives vectors `a`, `u` with `e (x , b′)` a value
+   for `a`, `T f x w` a value for `u` (`T-rel`) and `⟨ a , v ⟩ ≈ ⟨ b , u ⟩`,
+   on `DefL (tan f) x` (`ev-adjoint`, `ev-adjointᵀ`, `ev-adjointˢ`).
+2. *Done (2026-12-18): 3b.3 symbolic zeros*, as `Syntax.Lin.Simplify`: smart
+   constructors `_∘ˢ_`, `_+ˢ_`, `⟨_,_⟩ˢ`, `[_,_]ˢ` that drop the literal `0ˡ`
+   (`0ˡ ∘ f`, `f ∘ 0ˡ`, `f + 0ˡ`, `0ˡ + f`, `⟨ 0ˡ , 0ˡ ⟩`, `[ 0ˡ , 0ˡ ]`), and
+   the dagger `_ᵀˢ` built from them, with `f ᵀˢ ≈ˡ f ᵀ` (`ᵀˢ≈ᵀ`).  Design
+   decision: the zeros come from transposing, so the simplifier *is* the
+   dagger, not a pass over terms.  A pass over terms cannot be proved
+   sound in the model: dropping `g ∘ 0ˡ` needs `⟦ g ⟧ 0 = 0`, which holds
+   only up to `≈` for generators (no `plusV`/`zeroV` laws, no
+   extensionality).  The semantic statement is the transpose theorem for
+   `_ᵀˢ`, `Sem.AdjointS.adjointˢ` (`Adj t f`: every smart constructor
+   preserves it, because a zero adjoint makes every pairing with the
+   image vanish; `⟨ 0 , 0 ⟩` is judgmentally `0`, `[ 0 , 0 ]` needs the
+   pairing laws).  `cot f = (tan f) ᵀˢ` is in `AD.Full.Lin.Cotangent`,
+   with `cot≈ᵀ`.  The 3b.4 measurement showed that the zeros left in
+   `ι₁ˡ ∘ g`, `ι₁ ∘ c + ι₂ ∘ c′` and `[ f , 0ˡ ]` (all from `ι₁ˡ = ⟨ idˡ ,
+   0ˡ ⟩ˡ`; `ev` turns each into an add of a zero) were about all of the
+   extra code of `Rᵉ`, so *fusion rules* were added (2026-12-18; all of them, with a worked example
+   and the proof map, are in docs/SIMPLIFY.md), on two
+   non-zero operands (the zero views run first): `⟨ a , 0ˡ ⟩ ∘ g = ⟨ a ∘ g ,
+   0ˡ ⟩` (and the mirror), `π ∘ ⟨ a , b ⟩ = a`, `[ a , b ] ∘ ⟨ c , d ⟩ = a ∘ c
+   + b ∘ d`, `(f ∘ π) ∘ ⟨ a , b ⟩ = f ∘ a`, `⟨ a , b ⟩ + ⟨ c , d ⟩ = ⟨ a + c ,
+   b + d ⟩`, `[ f , 0ˡ ] = f ∘ π₁`; and the pairing is eta-expanded against
+   an *atom* (a generator under projections), which the chain rule meets as
+   `lgen ltrans …`.  A pairing is never pushed into a composite whole (that
+   would copy the argument).  Each rule is a law of `≈ˡ` (`compN-sound`, ...)
+   and holds at the level of pairings in the model (`_≃_` in
+   `Sem.AdjointS`, `compN-dot`, ...: not an equation of functions, as the
+   model has no unit laws), which is all `Adj` sees, so `adjointˢ` stands.
+   The scalar fragment of the Body evaluator is closed under them
+   (`AD.Body.Lin.ScalarS`, `okT-ᵀˢ`); `cotBody`, `contrib` and the Linalg
+   adjoint now use `ᵀˢ` (`ev-tanᵀˢ`, `adjointˢ`).  Mutations of three rules
+   fail to check.  A second step (2026-12-18, same day): the transpose of a
+   `mapReduce` is `ltrans ∘ lgather`, so the input pair's transpose met
+   `D ∘ (ltrans ∘ lgather)`, neither a pair nor an atom.  Rule R,
+   `f ∘ (h ∘ r) = (f ∘ h) ∘ r` with `f ∘ h` simplified first (`compR`, used by
+   `∘ˢ`), fixes it; it is the sound direction of reassociation (the simplified
+   part is applied last, to the genuine `⟦ r ⟧ b`; the converse is not), and it
+   needs no copying (the inner `f ∘ h` is itself done by `compR`: the
+   `ltrans ∘ lmask` of g7 needs that).  With it g8 and g9 equal `Rᵒ` (4 ops/3
+   generics, 7/4) and g7 has its generics and fewer ops (9 ops/4 generics
+   against 13/4); g4 is 38 ops against 34.  The Full-level term of g4 has no
+   zero left; what remains is inside the scalar bodies (see below).  Then
+   two small changes (same day): `f ∘ idˡ = f` in `compR`, and *cheap* terms
+   (`size ≤ 32`) are eta-expanded by the atom rules instead of atoms only.
+   Together: the `mnist-train` step 500 → 487 scalar ops (`Rᵒ` 469), ops with a
+   literal `0.0` operand 26 → 15 (`Rᵒ` 5), g4 38 → 36; training time unchanged
+   (2.5 s, 9.1 s).
+   Training is unchanged (2.5 s, 97.51%; 9.0 s, 97.43%).
+   The float deviation (skipped `0 · y`, dropped `x + 0`) is the existing
+   PLAN.md §1.8 entry for `Rᵒ`, extended.
+3. *3b.4 `E^op`: built, correct on the tests, slower; off by default
+   (2026-12-18).*  `AD.Full.Lin.Emit`: `Rᵉ f = fromCot ∘ ev (cot f) ∘ ⟨ π₁ ,
+   toCot ∘ π₂ ⟩` (`toCot`/`fromCot` drop the cotangent at integer types
+   and put the literal 0 back), `gradᵉ`.  `AD.Select.useLin` picks `grad`
+   (a constant: flip it and rebuild the generator, ~30 s; the
+   scripts use `build/agda-mlir-gen`).  Results with `useLin = true`
+   against the default (`Rᵒ`), one run each on one machine:
+
+   First measurement (before the fusion rules above):
+
+   | | `Rᵒ` | `Rᵉ` |
+   |---|---|---|
+   | `make test-grad` | 665 entries, 17 programs ok | same, same |
+   | grad-check (oracle vs finite differences) | 17 cases ok | 17 cases ok |
+   | `mnist-train` | 2.3 s, 97.55% | 3.5 s, 97.53% (NumPy replay 97.53%) |
+   | `mnist-train-cnn` | 8.5 s, 97.42% | 10.4 s, 97.43% (NumPy replay 97.42%) |
+   | gradient programs, linalg.generic as emitted | 230 | 667 |
+   | after fusion (`make size-forward`), generics | 1–4 | 1–6 |
+   | after fusion, scalar ops (g0…g9) | 1, 10, 14, 27, 34, 39, 5, 13, 4, 7 | 3, 18, 26, 44, 70, 62, 7, 19, 14, 16 |
+
+   Correct, but 1.5–2× the scalar ops after fusion and 20–50% slower
+   training.  Diagnosis (2026-12-18): 224 of its 315 `addf` had a literal
+   `0.0` operand (4 of 111 for `Rᵒ`), and the excess over `Rᵒ` after
+   fusion was those adds (g0: `((x+0)+(x+0))+0` for `x+x`) plus an add of a
+   zero tensor; the scatter/`mapReduce` and repeated-primal-term suspicions
+   were not borne out on these cases.  After the fusion rules, with
+   `useLin = true` (same session as the `Rᵒ` runs, one run each):
+
+   | | `Rᵒ` | `Rᵉ` |
+   |---|---|---|
+   | `make test-grad` | 665 entries, 17 programs ok | same, same |
+   | `mnist-train` | 2.2 s, 97.55% | 2.5 s, 97.51% (NumPy replay 97.53%) |
+   | `mnist-train-cnn` | 8.3 s, 97.42% | 9.0 s, 97.43% (NumPy replay 97.42%) |
+   | after fusion (`make size-forward`), scalar ops g0…g9 | 1, 10, 14, 27, 34, 39, 5, 13, 4, 7 | 1, 10, 14, 27, 38, 39, 5, 11, 4, 7 (before R: …, 6, 9) |
+   | after fusion, generics | 1, 1, 3, 3, 3, 4, 2, 4, 3, 4 | 1, 1, 3, 3, 3, 4, 2, 5, 3, 4 (before R: …, 4, 6) |
+
+   g0–g3, g5, g6 equal `Rᵒ` (ops and generics), g7 has fewer ops.  The
+   g7, g8, g9 match `Rᵒ` since rule R (see above); the training rows are
+   from after it.  What is left (the whole `mnist-train` step after fusion:
+   500 scalar ops and 30 generics against 469 and 29, before the two small
+   changes): chains of `x + 0` of length 3–5.  Two causes.  (1) Scalar
+   bodies: the Body-level `cot` of `tanhB` ends in a sum `f + ⟨ ⟨ 0 , a ⟩ , 0 ⟩`
+   of a composite and a pair with zero components, which only an
+   eta-expansion of the composite (a copy) removes; the size bound handles
+   the small ones.  (2) The weight updates: the fused SGD generic is
+   `w − (g + 0 + 0 + 0 + 0)/N` where `Rᵒ` has `w − g/N`, because every use of
+   the parameter tuple contributes `⟨ 0 , … , g , … , 0 ⟩` and the sum of the
+   uses is a big composite plus such a pair.  That one cannot be cured by a
+   bounded copy: it needs sharing (a `let` in `Lin`) or a zero-aware sum
+   in `ev`, whose proof needs `x + 0 = x` exactly.  It costs about 0.3 s of
+   the 2.5 s (4 extra adds over 100k weights per step); the other
+   difference in the step is one extra generic that materialises the
+   broadcast `lgather` as a `100×10×128` tensor.  `mnist-train` ends at a different
+   accuracy from `Rᵒ` (97.58% against 97.55%): float reassociation, as
+   the replay differs from both at the 1e-2 level in the parameters.
+   (`make bench` not run.)  `useLin` stays `false` until `make bench` and
+   the rest of the checklist, and 3b.5.  Nothing yet proves `Rᵉ` itself against
+   `T f` (the wrappers `toCot`/`fromCot`); `AD.Full.Lin.Cotangent` proves
+   it for `ev (cot f)`.
 4. *3b.5*: retire `AD.Reverse`, `AD.Body`, `AD.Full` in a separate change
    (also needs the relation of `(tan f)ᵀ` to the old `R`, if wanted).
 5. Not planned until needed: `scatterIx` (above); even split of max

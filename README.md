@@ -30,6 +30,7 @@ through MLIR.
 | [README.md](README.md) | Setup, make targets, layout (this file) |
 | [docs/STYLE.md](docs/STYLE.md) | Agda style rules, resource limits, proof conventions, the pre-commit checklist |
 | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | How to measure, how the pipeline and schedule work, how to add a schedule rule, current numbers |
+| [docs/SIMPLIFY.md](docs/SIMPLIFY.md) | The simplifying dagger `_ᵀˢ`: every rewrite and fusion rule, what is deliberately not a rule, and how the proofs line up |
 | [PLAN.md](PLAN.md) | Design (§1), milestones (§2), risks (§3), detailed work log and next steps (§4), status and module-by-module reference (§5) |
 | [ADPlan.md](ADPlan.md) | The plan for automatic differentiation as CHAD-style functors (forward `D⃗`, reverse `D⃖`) over a linear fibre language: design, stages 0–6, results of each finished stage (§7). Stages 0–1 and most of 2 are done |
 | [DesignRoadmap.md](DesignRoadmap.md) | Review of the architecture, open design questions, the literature notes and spikes behind ADPlan.md |
@@ -60,7 +61,7 @@ through MLIR.
 | `make hello poly raw` | Smoke tests: print `hello`, `10`, `10` |
 | `make test-random [N=… SEED=…]` | Random well-typed programs: verify and agree with the oracle |
 | `make test-linalg` | Tensor programs (`linalg.generic`) agree with the oracle; the schedule leaves window scatters alone |
-| `make test-grad` | Reverse-mode gradients agree with finite differences and, emitted, with the oracle |
+| `make test-grad` | Reverse-mode gradients agree with finite differences and, emitted, with the oracle (`AD.Select.useLin` switches `grad` to the emission of the transposed forward mode, `AD.Full.Lin.Emit`; off by default, slower: ADPlan.md Stage 3b) |
 | `make size-forward` | Op counts of forward-mode AD (`D f`) against the primal and the reverse mode, before and after fusion |
 | `make test-forward` | Forward-mode derivatives agree with finite differences and, emitted, with the oracle |
 | `make bench-forward` | Run time of `D f` against the primal on larger programs (matmul, MLP, softmax), for three compilations of the rules |

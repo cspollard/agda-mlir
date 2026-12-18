@@ -89,7 +89,7 @@ open import Signature.Full using (Σ; printΣ; eqΣ)
 open import Signature.Linalg using (printLinalg; printMapPair)
 open import Signature.Linalg.DecEq using (eqLinalg; eqMapPair)
 open import Signature.DecEq using (eq⊕)
-open import AD.Full using (grad)
+open import AD.Select using (grad)
 import Codegen.Functor Linalg as EmitL
 import Codegen.Functor Σ′ as EmitS
 import Codegen.Functor Σ as EmitF

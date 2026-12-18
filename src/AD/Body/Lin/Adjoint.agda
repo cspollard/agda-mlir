@@ -231,3 +231,6 @@ adjΛ (subl s) q b (v , w) _ = subl-adj s (s ≟ˢ s₀) b v w
 -- The transpose theorem for every linear term over Body, on its domain:
 --   DefL f x → ⟨ ⟦ fᵀ ⟧ x b , v ⟩ ≈ ⟨ b , ⟦ f ⟧ x v ⟩.
 open Sem.Adjoint Λᵀ adjΛ public using (adjoint)
+
+-- The same for the transpose that drops zeros (Syntax.Lin.Simplify).
+open Sem.AdjointS Λᵀ adjΛ public using (adjointˢ)
