@@ -267,7 +267,8 @@ adds one should add an entry.
   its fusion rules (`⟨ a , 0ˡ ⟩ + ⟨ 0ˡ , b ⟩ = ⟨ a , b ⟩`, `[ f , 0ˡ ] =
   f ∘ π₁`, ...) drop the same `x + 0`, exact except at `x = −0`.
   The emission built on it (`AD.Full.Lin.Emit`, `grad` through `AD.Select.useLin`)
-  is off by default, so today's default output is unchanged.
+  has been the default `grad` since 2026-12-19 (ADPlan.md, 3b.4); so this
+  deviation now applies to the default reverse mode, as it did to `Rᵒ`.
 - For scalar bodies the forward derivative `T` is proven to be the
   true derivative (`AD.Body.Deriv`, 2026-12-13): along any
   differentiable path, on an interval where the domain conditions hold
