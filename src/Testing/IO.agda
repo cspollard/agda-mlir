@@ -2,7 +2,8 @@
 
 ------------------------------------------------------------------------
 -- M4 test: an effectful program that loops, logs to stderr, writes
--- CSV files and sets its exit code.  `mlir` is the emitted program;
+-- CSV files and sets its exit code, written in the named front end
+-- (Syntax.Prog.Term; this test exercises named files, for, while, if).  `mlir` is the emitted program;
 -- `expected` is the world the reference semantics (at the Float
 -- oracle) predicts, run by the reference handler.  test/io.sh runs
 -- the executable and compares its stdout, stderr, files and exit
@@ -14,14 +15,13 @@
 
 module Testing.IO where
 
-open import Data.Fin.Base using (zero; suc)
 open import Data.List.Base as List using (List; []; _∷_)
 open import Data.Nat.Base using (ℕ)
 open import Data.Product.Base using (_,_)
 open import Data.String.Base using (String; _++_; concat)
 open import Data.Sum.Base using (inj₁; inj₂)
 
-open import Syntax.Ty
+open import Syntax.Ty hiding (fst; snd)
 open import Syntax.Sig using (Sig; _⊕_)
 open import Signature.Arith using (Arith; add; mul; const; S)
 open import Signature.Real using (Real; Body; div; printBody; RealOps)
@@ -32,116 +32,106 @@ open import Codegen.Emit using (_⊕ᴱ_)
 Σ : Sig
 Σ = Body ⊕ Cmp
 
-open import Syntax.Free Σ hiding (Δ)
-open import Syntax.Prog Σ
+open import Syntax.Prog Σ using (Prog)
+open import Syntax.Term Σ using (Cx; Tm; ε; ⟨⟩; _,_; fst; snd; op)
+open import Syntax.Prog.Term Σ
 
 ------------------------------------------------------------------------
 -- Pure shorthands
 
 private
   variable
-    Γ : Obj
+    Γ : Cx
 
-  _+′_ _*′_ : ∀ {s} → Γ ⇒ S s → Γ ⇒ S s → Γ ⇒ S s
-  f +′ g = gen (inj₁ (inj₁ (add _))) ∘ ⟨ f , g ⟩
-  f *′ g = gen (inj₁ (inj₁ (mul _))) ∘ ⟨ f , g ⟩
+infixl 6 _+′_
+infixl 7 _*′_ _/′_
+infix  4 _<′_
 
-  _/′_ : Γ ⇒ S f32 → Γ ⇒ S f32 → Γ ⇒ S f32
-  f /′ g = gen (inj₁ (inj₂ (div f32))) ∘ ⟨ f , g ⟩
+private
+  _+′_ _*′_ : ∀ {s} → Tm Γ (S s) → Tm Γ (S s) → Tm Γ (S s)
+  a +′ b = op (inj₁ (inj₁ (add _))) (a , b)
+  a *′ b = op (inj₁ (inj₁ (mul _))) (a , b)
 
-  _<′_ : ∀ {s} → Γ ⇒ S s → Γ ⇒ S s → Γ ⇒ S i1
-  f <′ g = gen (inj₂ (lt _)) ∘ ⟨ f , g ⟩
+  _/′_ : Tm Γ (S f32) → Tm Γ (S f32) → Tm Γ (S f32)
+  a /′ b = op (inj₁ (inj₂ (div f32))) (a , b)
 
-  lit : ∀ s → ℕ → Γ ⇒ S s
-  lit s n = gen (inj₁ (inj₁ (const s n))) ∘ !
+  _<′_ : ∀ {s} → Tm Γ (S s) → Tm Γ (S s) → Tm Γ (S i1)
+  a <′ b = op (inj₂ (lt _)) (a , b)
 
-  toI64 : Γ ⇒ Index → Γ ⇒ S i64
-  toI64 f = gen (inj₂ (cast index i64)) ∘ f
+  lit : ∀ s → ℕ → Tm Γ (S s)
+  lit s n = op (inj₁ (inj₁ (const s n))) ⟨⟩
 
-  toI32 : Γ ⇒ Index → Γ ⇒ S i32
-  toI32 f = gen (inj₂ (cast index i32)) ∘ f
+  toI64 : Tm Γ Index → Tm Γ (S i64)
+  toI64 a = op (inj₂ (cast index i64)) a
 
-  toF32 : Γ ⇒ S i64 → Γ ⇒ S f32
-  toF32 f = gen (inj₂ (cast i64 f32)) ∘ f
+  toI32 : Tm Γ Index → Tm Γ (S i32)
+  toI32 a = op (inj₂ (cast index i32)) a
 
-  -- In a loop body ((Γ × Index) × state): the index and the state.
-  iv : ∀ {A} → (Γ × Index) × A ⇒ Index
-  iv = π₂ ∘ π₁
+  toF32 : Tm Γ (S i64) → Tm Γ (S f32)
+  toF32 a = op (inj₂ (cast i64 f32)) a
 
-  st : ∀ {A} → (Γ × Index) × A ⇒ A
-  st = π₂
+  -- puts as a whole (branch) program.
+  puts′ : ∀ {H} → Out H → String → Pg H Γ 𝟙
+  puts′ o s = do
+    puts o s
+    skip
 
 ------------------------------------------------------------------------
--- The program
+-- The program, in the named front end (Syntax.Prog.Term)
 
 private
   tablePath halfPath : String
   tablePath = "build/io/table.csv"
   halfPath  = "build/io/half.csv"
 
-  -- table.csv (file 1): a 4×5 multiplication table, one row per i;
-  -- half.csv (file 0, appended): i and i/2 as f32.
-  tables : Prog 2 Γ 𝟙
-  tables =
-    putsᴾ (file (suc zero)) "a,b,c,d,e\n" ⨾
-    putsᴾ (file zero) "i,half\n" ⨾
-    for 4 ! row (ret !)
-    where
-      -- Inner body: i is the outer index, j the inner one.
-      cell : ∀ {Δ} → Prog 2 ((((Δ × Index) × 𝟙) × Index) × 𝟙) 𝟙
-      cell =
-        printᴾ (file (suc zero)) i64
-          (toI64 ((iv ∘ π₁ ∘ π₁) +′ lit index 1) *′ toI64 (iv +′ lit index 1)) ⨾
-        if (iv <′ lit index 4) (putsᴾ (file (suc zero)) ",") (putsᴾ (file (suc zero)) "\n") (ret !)
-      row : ∀ {Δ} → Prog 2 ((Δ × Index) × 𝟙) 𝟙
-      row =
-        for 5 ! cell (ret π₂) ⨾
-        printᴾ (file zero) i64 (toI64 iv) ⨾
-        putsᴾ (file zero) "," ⨾
-        printᴾ (file zero) f32 (toF32 (toI64 iv) /′ lit f32 2) ⨾
-        putsᴾ (file zero) "\n"
-
-  -- Sum of squares of 0..9, logging each step to stderr.
-  sumSquares : Prog 0 Γ (S i32)
-  sumSquares = for 10 (lit i32 0) step (ret π₂)
-    where
-      step : ∀ {Δ} → Prog 0 ((Δ × Index) × S i32) (S i32)
-      step =
-        putsᴾ stderr "step " ⨾ printᴾ stderr index iv ⨾
-        putsᴾ stderr ": acc=" ⨾ printᴾ stderr i32 st ⨾ putsᴾ stderr "\n" ⨾
-        ret (st +′ (toI32 iv *′ toI32 iv))
-
+main : Pg 0 ε (S i32)
+main = do
+  puts stdout "M4: effects and control flow\n"
+  -- table.csv: a 4×5 multiplication table, one row per i;
+  -- half.csv (appended): i and i/2 as f32.
+  withFile tablePath write λ table → do
+    withFile halfPath append λ half → do
+      puts (file table) "a,b,c,d,e\n"
+      puts (file half) "i,half\n"
+      for 4 ⟨⟩ λ i _ → do
+        for 5 ⟨⟩ λ j _ → do
+          print (file table) (toI64 (i +′ lit index 1) *′ toI64 (j +′ lit index 1))
+          if j <′ lit index 4 then puts′ (file table) "," else puts′ (file table) "\n"
+          skip
+        print (file half) (toI64 i)
+        puts (file half) ","
+        print (file half) (toF32 (toI64 i) /′ lit f32 2)
+        puts (file half) "\n"
+        skip
+      skip
+    skip
   -- Fibonacci numbers, with a two-value loop state.
-  fibs : Prog 0 Γ 𝟙
-  fibs =
-    putsᴾ stdout "fib:" ⨾
-    for 12 ⟨ lit i64 0 , lit i64 1 ⟩ step (ret !) ⨾
-    putsᴾ stdout "\n"
-    where
-      step : ∀ {Δ} → Prog 0 ((Δ × Index) × (S i64 × S i64)) (S i64 × S i64)
-      step = putsᴾ stdout " " ⨾ printᴾ stdout i64 (π₁ ∘ st) ⨾
-             ret ⟨ π₂ ∘ st , (π₁ ∘ st) +′ (π₂ ∘ st) ⟩
-
+  puts stdout "fib:"
+  for 12 (lit i64 0 , lit i64 1) λ _ ab → do
+    puts stdout " "
+    print stdout (fst ab)
+    return (snd ab , fst ab +′ snd ab)
+  puts stdout "\n"
   -- Powers of 3 below 1000 (scf.while).
-  powers : Prog 0 Γ 𝟙
-  powers =
-    putsᴾ stdout "pow3:" ⨾
-    while (lit i32 1) (π₂ <′ lit i32 1000)
-          (putsᴾ stdout " " ⨾ printᴾ stdout i32 π₂ ⨾ ret (π₂ *′ lit i32 3))
-          (putsᴾ stdout " (stop " ⨾ printᴾ stdout i32 π₂ ⨾ putsᴾ stdout ")\n")
-
+  puts stdout "pow3:"
+  x ← while (lit i32 1) (λ x → x <′ lit i32 1000) λ x → do
+    puts stdout " "
+    print stdout x
+    return (x *′ lit i32 3)
+  puts stdout " (stop "
+  print stdout x
+  puts stdout ")\n"
+  -- Sum of squares of 0..9, logging each step to stderr.
+  acc ← for 10 (lit i32 0) λ i acc → do
+    puts stderr "step "
+    print stderr i
+    puts stderr ": acc="
+    print stderr acc
+    puts stderr "\n"
+    return (acc +′ toI32 i *′ toI32 i)
   -- Exit code: the sum of squares (285), seen by the shell mod 256.
-  verdict : Prog 0 (Γ × S i32) (S i32)
-  verdict =
-    if (π₂ <′ lit i32 300) (putsᴾ stdout "small\n") (putsᴾ stdout "big\n") (ret (π₂ ∘ π₁))
-
-main : Prog 0 𝟙 (S i32)
-main =
-  putsᴾ stdout "M4: effects and control flow\n" ⨾
-  withFile tablePath write (withFile halfPath append tables (ret !)) (ret !) ⨾
-  fibs ⨾
-  powers ⨾
-  (sumSquares >>=ᴾ verdict)
+  if acc <′ lit i32 300 then puts′ stdout "small\n" else puts′ stdout "big\n"
+  return acc
 
 ------------------------------------------------------------------------
 -- Emitted MLIR
@@ -150,7 +140,7 @@ open import Signature.DecEq using (eq⊕; eqBody; eqCmp)
 open import Codegen.Prog (printBody ⊕ᴱ printCmp) (eq⊕ eqBody eqCmp) using (program)
 
 mlir : String
-mlir = program main
+mlir = program (compileᴾ main)
 
 ------------------------------------------------------------------------
 -- The reference world
@@ -181,4 +171,4 @@ outcome (done w c) = render w (showᶠ i32 c)
 outcome (stuck w)  = render w "stuck"
 
 expected : String
-expected = outcome (exec main)
+expected = outcome (exec (compileᴾ main))

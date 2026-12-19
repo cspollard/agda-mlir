@@ -1035,8 +1035,9 @@ Earlier items, still open where marked:
    (authoring ergonomics next); ADPlan.md §0 lists the parked AD items
    and their triggers.
 2. Effects follow-ups: a surface syntax for `Prog` (contexts by name
-   rather than `π₂ ∘ π₁`), and an effectful block semantics to prove
-   the codegen handler correct.
+   rather than `π₂ ∘ π₁`; done 2026-12-19, `Syntax.Prog.Term`, see
+   "Authoring ergonomics" step 2), and an effectful block semantics to
+   prove the codegen handler correct.
 3. **agda-reals follow-ups** (see "Lawful scalars"): upstream
    `Algebra.Ordered.Lemmas`; bump the submodule as agda-reals moves.
 4. Smaller items, interleaved: surface syntax for convolution and pooling;
@@ -1109,6 +1110,36 @@ the rest.
    `Prog ⟪ Γ ⟫ B`, with a soundness theorem against `Semantics.Prog`.
    Open: whether loop bodies get the state as a named tuple or as
    several names.
+   *Done 2026-12-19.* `Syntax.Prog.Term` (generic in the signature):
+   `Pg H Γ B` is `Prog` over named contexts, `compileᴾ` sends it to
+   `Prog H ⟪ Γ ⟫ B` structurally, and programs are written in `do`
+   notation with steps that name their results: `x ← readFrom p S s`,
+   `y ← value e` (shared, Prog's `share`), `acc ← for n init λ i acc →
+   …`, `x ← while init (λ x → c) λ x → …`, `if c then t else e`,
+   `withFile p m λ f → …` (files are named too, with the same offset
+   trick, so `readT f …` and `printT (file f) …` work in nested
+   scopes), and `p ← block (do …)` for a sub-program (renaming the
+   continuation into each final context). Correctness:
+   `Syntax.Prog.Term.Sound.compile-soundᴾ`, `⟦ compileᴾ p ⟧ᴾ ρ x ≋
+   evalᴾ p ρ x` with `evalᴾ` the environment semantics (pure parts by
+   `Syntax.Term.Sound`'s `eval`). The pure parts are terms over the
+   full signature: the tensor operations now live in `Surface.Tensor`,
+   generic in a signature containing Linalg, with `Surface.Linalg`
+   (unchanged for its users) and the new `Surface.Full` as its
+   instances, and the scalar bodies in `Surface.Body`.
+   Ported: `Testing.Train` (no more `π₂ ∘ π₁ ∘ … ∘ π₁` chains;
+   context types like `Ctx` and `params` are gone) and `Testing.IO`
+   (which exercises named nested files, `for` with a tuple state,
+   `while` and `if`). Both emit the same MLIR as before up to SSA
+   names, and `io`'s expected world is byte-identical.
+   Loop state is one name (use `fst`/`snd` for tuples), as for the
+   other binders. Limits, as in `Syntax.Term`: a name works only where
+   the context's spine is closed (programs built from `ε`); a helper
+   generic in its context cannot use the names it binds, so library
+   helpers (`readFrom`, `writeTo`) use `var here`. Not proven yet: that
+   `block` is the monad's bind (the analogue of `bind-sem`); it needs
+   a renaming lemma for `evalᴾ`. `Testing.TrainCNN` is not ported: step
+   4 replaces both trainers with one combinator.
 3. *Layers as components.* A record of the input and output objects,
    the parameter object, the forward term, and an initialiser (a key
    ⇒ parameters, from `NN.Random`: He for weights, zeros for biases);

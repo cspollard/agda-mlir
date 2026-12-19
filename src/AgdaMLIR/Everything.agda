@@ -135,7 +135,10 @@ import Linear.Lin
 import Linear.Reindex
 import Syntax.Term
 import Syntax.Term.Sound
+import Surface.Body
+import Surface.Tensor
 import Surface.Linalg
+import Surface.Full
 import Surface.Derived
 import Linear.NatDiv
 import Linear.Einsum.Spec
@@ -160,6 +163,8 @@ import Linear.Prod.Fold
 import Semantics.IO
 import Signature.Cmp
 import Syntax.Prog
+import Syntax.Prog.Term
+import Syntax.Prog.Term.Sound
 import Semantics.Prog
 import Codegen.Prog
 import NN.Random

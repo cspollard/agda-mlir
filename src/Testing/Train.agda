@@ -1,7 +1,8 @@
 {-# OPTIONS --without-K --safe #-}
 
 ------------------------------------------------------------------------
--- Training a two-layer MLP with minibatch SGD (M6), as a Prog.
+-- Training a two-layer MLP with minibatch SGD (M6), as a Prog written
+-- in the named front end (Syntax.Prog.Term).
 --
 -- The program reads initial parameters (init_w1.csv, init_b1.csv,
 -- init_w2.csv, init_b2.csv) or, given a seed, generates them (He
@@ -29,7 +30,6 @@
 module Testing.Train where
 
 open import Data.Bool.Base using () renaming (T to True)
-open import Data.Fin.Base using (zero)
 open import Data.List.Base as List using (List; []; _∷_)
 open import Data.Maybe.Base using (Maybe; just; nothing; maybe′)
 open import Data.Nat.Base using (ℕ; suc; pred) renaming (_*_ to _·_)
@@ -38,7 +38,7 @@ open import Data.String.Base using (String; _++_)
 open import Data.Sum.Base using (inj₁; inj₂)
 open import Data.Unit.Base using (tt)
 
-open import Syntax.Ty
+open import Syntax.Ty hiding (fst; snd)
 open import Linear.Index using (Prod; 𝟏; ι; _⊗_)
 open import Linear.Index.Affine using (idᵃ)
 open import Signature.Arith using (S; isFloat; const)
@@ -56,7 +56,9 @@ open import Signature.Iota using (gather; scalarᵀ)
 open import Testing.Oracle using (⟦_⟧ᴳ)
 
 open import Syntax.Free Σ hiding (Δ)
-open import Syntax.Prog Σ
+open import Syntax.Prog Σ using (Prog; Index)
+open import Syntax.Term Σ using (Tm; ε; ⟨⟩; _,_; fst; snd; op; call)
+open import Syntax.Prog.Term Σ using (Pg; compileᴾ; _>>=_; _>>_; return; value; block; for; readFrom; writeTo)
 open import Syntax.Free.Subst Linalg Σ using (rename)
 import NN.Random as R
 import Syntax.Free.Subst R.LI Σ as RS
@@ -95,12 +97,6 @@ module _ (cfg : Config) where
     P : Obj
     P = (T (ι n ⊗ ι h) × T (ι h)) × (T (ι h ⊗ ι m) × T (ι m))
 
-    Ctx : Obj
-    Ctx = (((𝟙 × T (ι n ⊗ ι h)) × T (ι h)) × T (ι h ⊗ ι m)) × T (ι m)
-
-    params : Ctx ⇒ P
-    params = ⟨ ⟨ π₂ ∘ π₁ ∘ π₁ ∘ π₁ , π₂ ∘ π₁ ∘ π₁ ⟩ , ⟨ π₂ ∘ π₁ , π₂ ⟩ ⟩
-
     lin : ∀ {A C} → A FL.⇒ C → A ⇒ C
     lin = rename (λ g → inj₂ (inj₁ g))
 
@@ -117,12 +113,6 @@ module _ (cfg : Config) where
     one : 𝟙 ⇒ Tsr 𝟏 s
     one = lin (FL.gen (map s [] (B.gen (inj₁ (const s 1)))))
 
-    readFrom : ∀ {Γ} → String → ∀ Q → Prog 0 Γ (T Q)
-    readFrom f Q = withFile (path f) read (readTᴾ zero Q s) (ret π₂)
-
-    writeTo : ∀ {Γ} → String → ∀ {Q} → Γ ⇒ T Q → Prog 0 Γ 𝟙
-    writeTo f {Q} t = withFile (path f) write (printTᴾ (file zero) Q s t) (ret !)
-
     -- The training set, in memory: nb·b rows.
     N′ : ℕ
     N′ = pred (nb · b)
@@ -135,70 +125,62 @@ module _ (cfg : Config) where
     r = RS.rename inj₂
 
     -- An index (loop counter) as a rank-0 i32 tensor.
-    asT : ∀ {Γ} → Γ ⇒ Index → Γ ⇒ R.Key
-    asT f = gen (inj₂ (inj₂ (scalarᵀ i32))) ∘ gen (inj₁ (inj₂ (cast index i32))) ∘ f
+    asT : ∀ {Γ} → Tm Γ Index → Tm Γ R.Key
+    asT i = op (inj₂ (inj₂ (scalarᵀ i32))) (op (inj₁ (inj₂ (cast index i32))) i)
 
     -- Rows idx of a data set.
-    rowsOf : ∀ {Γ} k → Γ ⇒ T (ι (suc N′) ⊗ ι k) → Γ ⇒ Tsr (ι b) i32 → Γ ⇒ T (ι b ⊗ ι k)
-    rowsOf k xs idx = gen (inj₂ (inj₂ (gather s i32 N′ (ι b) (ι k)))) ∘ ⟨ xs , idx ⟩
+    rowsOf : ∀ {Γ} k → Tm Γ (T (ι (suc N′) ⊗ ι k)) → Tm Γ (Tsr (ι b) i32) → Tm Γ (T (ι b ⊗ ι k))
+    rowsOf k xs idx = op (inj₂ (inj₂ (gather s i32 N′ (ι b) (ι k)))) (xs , idx)
 
     module _ (st : (X × Y) × P ⇒ P) where
-      -- Batch j of the epoch: rows σ (j·b + i) of the data (context:
-      -- data, epoch, its key, batch j, parameters).
-      batch : ∀ {C} → Prog 0 (((((((C × XS) × YS) × Index) × P) × R.Key) × Index) × P) P
-      batch =
-        share (r (R.permutationRow nb b R.shuffleRounds) ∘ ⟨ π₂ ∘ π₁ ∘ π₁ , asT (π₂ ∘ π₁) ⟩) (
-        ret (st ∘ ⟨ ⟨ rowsOf n (π₂ ∘ π₁ ∘ π₁ ∘ π₁ ∘ π₁ ∘ π₁ ∘ π₁ ∘ π₁) π₂
-                    , rowsOf m (π₂ ∘ π₁ ∘ π₁ ∘ π₁ ∘ π₁ ∘ π₁ ∘ π₁) π₂ ⟩
-                  , π₂ ∘ π₁ ⟩))
-
-      -- Epoch e: its key, then nb batches.
-      epoch : ∀ {C} → Prog 0 ((((C × XS) × YS) × Index) × P) P
-      epoch =
-        share (r R.foldInᵀ ∘ ⟨ r (R.foldIn 2 F′.∘ R.key shuffle) , asT (π₂ ∘ π₁) ⟩) (
-        for nb (π₂ ∘ π₁) batch (ret π₂))
-
       -- Initial parameters: read, or generated from a seed (and written).
-      start : Maybe ℕ → Prog 0 Ctx (S i32) → Prog 0 𝟙 (S i32)
-      start nothing k =
-        readFrom "init_w1.csv" (ι n ⊗ ι h) >>=ᴾ
-        readFrom "init_b1.csv" (ι h)       >>=ᴾ
-        readFrom "init_w2.csv" (ι h ⊗ ι m) >>=ᴾ
-        readFrom "init_b2.csv" (ι m)       >>=ᴾ
-        k
-      start (just sd) k =
-        share (he (ι n ⊗ ι h) n ∘ π₁ ∘ keys) (
-        share (zeros (ι h)) (
-        share (he (ι h ⊗ ι m) h ∘ π₂ ∘ keys) (
-        share (zeros (ι m)) (
-        writeTo "init_w1.csv" (π₂ ∘ π₁ ∘ π₁ ∘ π₁) ⨾
-        writeTo "init_b1.csv" (π₂ ∘ π₁ ∘ π₁) ⨾
-        writeTo "init_w2.csv" (π₂ ∘ π₁) ⨾
-        writeTo "init_b2.csv" π₂ ⨾
-        k))))
+      start : Maybe ℕ → Pg 0 ε P
+      start nothing = do
+        w1 ← readFrom (path "init_w1.csv") (ι n ⊗ ι h) s
+        b1 ← readFrom (path "init_b1.csv") (ι h) s
+        w2 ← readFrom (path "init_w2.csv") (ι h ⊗ ι m) s
+        b2 ← readFrom (path "init_b2.csv") (ι m) s
+        return ((w1 , b1) , (w2 , b2))
+      start (just sd) = do
+        w1 ← value (call (he (ι n ⊗ ι h) n ∘ π₁ ∘ keys) ⟨⟩)
+        b1 ← value (call (zeros (ι h)) ⟨⟩)
+        w2 ← value (call (he (ι h ⊗ ι m) h ∘ π₂ ∘ keys) ⟨⟩)
+        b2 ← value (call (zeros (ι m)) ⟨⟩)
+        writeTo (path "init_w1.csv") w1
+        writeTo (path "init_b1.csv") b1
+        writeTo (path "init_w2.csv") w2
+        writeTo (path "init_b2.csv") b2
+        return ((w1 , b1) , (w2 , b2))
         where
-          keys : ∀ {Γ} → Γ ⇒ R.Key × R.Key
+          keys : 𝟙 ⇒ R.Key × R.Key
           keys = RS.rename inj₂ (R.split F′.∘ R.key sd)
           he : ∀ Q → ℕ → R.Key ⇒ T Q
           he Q fanIn = RS.rename inj₂ (R.he Q s {fl} fanIn)
-          zeros : ∀ {Γ} Q → Γ ⇒ T Q
+          zeros : ∀ Q → 𝟙 ⇒ T Q
           zeros Q = lin (FL.gen (map s [] (B.gen (inj₁ (const s 0))))) ∘ !
 
-      train : Prog 0 𝟙 (S i32)
-      train =
-        start seed (
-        readFrom "train_x.csv" (ι (suc N′) ⊗ ι n) >>=ᴾ
-        readFrom "train_y.csv" (ι (suc N′) ⊗ ι m) >>=ᴾ
-        for epochs (params ∘ π₁ ∘ π₁) epoch (
-        writeTo "w1.csv" (π₁ ∘ π₁ ∘ π₂) ⨾
-        writeTo "b1.csv" (π₂ ∘ π₁ ∘ π₂) ⨾
-        writeTo "w2.csv" (π₁ ∘ π₂ ∘ π₂) ⨾
-        writeTo "b2.csv" (π₂ ∘ π₂ ∘ π₂) ⨾
-        ret (gen (inj₁ (inj₁ (inj₁ (const i32 0)))) ∘ !)))
+      -- Each epoch e shuffles with its key; batch j is the rows
+      -- σ (j·b + i) of the data.
+      train : Pg 0 ε (S i32)
+      train = do
+        p₀ ← block (start seed)
+        xs ← readFrom (path "train_x.csv") (ι (suc N′) ⊗ ι n) s
+        ys ← readFrom (path "train_y.csv") (ι (suc N′) ⊗ ι m) s
+        p ← for epochs p₀ λ e p → do
+          ke ← value (call (r R.foldInᵀ) (call (r (R.foldIn 2 F′.∘ R.key shuffle)) ⟨⟩ , asT e))
+          q ← for nb p λ j p → do
+            idx ← value (call (r (R.permutationRow nb b R.shuffleRounds)) (ke , asT j))
+            return (call st ((rowsOf n xs idx , rowsOf m ys idx) , p))
+          return q
+        writeTo (path "w1.csv") (fst (fst p))
+        writeTo (path "b1.csv") (snd (fst p))
+        writeTo (path "w2.csv") (fst (snd p))
+        writeTo (path "b2.csv") (snd (snd p))
+        return (op (inj₁ (inj₁ (inj₁ (const i32 0)))) ⟨⟩)
 
   -- The program, if the loss has a gradient.
   program : Maybe (Prog 0 𝟙 (S i32))
-  program = step one loss k d Data.Maybe.Base.>>= λ st → just (train st)
+  program = step one loss k d Data.Maybe.Base.>>= λ st → just (compileᴾ (train st))
 
 open import Codegen.Prog printΣ eqΣ using () renaming (program to emitProgram)
 

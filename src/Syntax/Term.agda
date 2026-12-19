@@ -120,10 +120,10 @@ Var Γ _ = ∀ {Δ} .{ok : True (len Γ ≤ᵇ len Δ)} → Tm Δ (typeAt (len �
 -- Where a Var is expected, Agda eta-expands the argument and inserts
 -- fresh metas for Δ and ok; the irrelevant ok cannot then be solved
 -- for an abstract Δ.  So the binders below pass Δ and ok on
--- explicitly: λ {Δ} {ok} → bound {Γ} {A} {Δ} {ok}.
-private
-  bound : ∀ {Γ A} → Var (Γ ▸ A) A
-  bound {Γ} {A} {Δ} = at (len Δ ∸ len (Γ ▸ A)) Δ
+-- explicitly: λ {Δ} {ok} → bound {Γ} {A} {Δ} {ok}.  (Public, for
+-- other binders: Syntax.Prog.Term.)
+bound : ∀ {Γ A} → Var (Γ ▸ A) A
+bound {Γ} {A} {Δ} = at (len Δ ∸ len (Γ ▸ A)) Δ
 
 let′ : Tm Γ A → (Var (Γ ▸ A) A → Tm (Γ ▸ A) B) → Tm Γ B
 let′ {Γ} {A} e k = bind e (k (λ {Δ} {ok} → bound {Γ} {A} {Δ} {ok}))
