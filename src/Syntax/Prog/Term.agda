@@ -35,6 +35,10 @@ open import Syntax.Sig using (Sig)
 module Syntax.Prog.Term (Σ : Sig) where
 
 open import Data.Bool.Base using () renaming (T to True)
+open import Data.Empty using (⊥)
+open import Data.List.Base using (List; []; _∷_; _++_)
+open import Data.Product.Base using (_,_) renaming (_×_ to _∧_)
+open import Data.Unit.Base using (⊤)
 open import Data.Fin.Base using (Fin; zero; suc)
 open import Data.Nat.Base using (ℕ; zero; suc; _∸_; _<ᵇ_)
 open import Data.String.Base using (String)
@@ -216,3 +220,41 @@ readFrom p S s = step (fileᵖ p read (callᵖ (Pr.readT zero S s) ⟨⟩ (ret�
 writeTo : ∀ {S s} → String → Tm Γ (‵ tensor S s) → Step H Γ 𝟙
 writeTo {S = S} {s} p t =
   step (fileᵖ p write (callᵖ (Pr.printT (file zero) S s) t (retᵖ ⟨⟩)))
+
+------------------------------------------------------------------------
+-- Objects of tensors, one file each
+
+-- A name for each tensor of an object (no scalar leaves).
+Names : Obj → Set
+Names 𝟙              = ⊤
+Names (‵ scalar _)   = ⊥
+Names (‵ tensor _ _) = String
+Names (A × B)        = Names A ∧ Names B
+
+-- The names, in order.
+names : ∀ A → Names A → List String
+names 𝟙              _       = []
+names (‵ scalar _)   ()
+names (‵ tensor _ _) n       = n ∷ []
+names (A × B)        (m , n) = names A m ++ names B n
+
+private
+  wk : ∀ {Γ C} → Ren Γ (Γ ▸ C)
+  wk v = there v
+
+-- Read an object, each tensor from the file its name gives (by f).
+readAll : (String → String) → ∀ A → Names A → Step H Γ A
+readAll f 𝟙              _       = value ⟨⟩
+readAll f (‵ scalar _)   ()
+readAll f (‵ tensor S s) n       = readFrom (f n) S s
+readAll f (A × B)        (m , n) = step λ k →
+  run (readAll f A m) (run (readAll f B n)
+    (shareᵖ (var (there here) , var here) (renameᴾ (ext (λ v → wk (wk v))) k)))
+
+-- Write an object, each tensor to the file its name gives (by f).
+writeAll : (String → String) → ∀ A → Names A → Tm Γ A → Step H Γ 𝟙
+writeAll f 𝟙              _       t = value ⟨⟩
+writeAll f (‵ scalar _)   ()      t
+writeAll f (‵ tensor S s) n       t = writeTo (f n) t
+writeAll f (A × B)        (m , n) t = step λ k →
+  run (writeAll f A m (fst t)) (run (writeAll f B n (rename wk (snd t))) (renameᴾ (ext wk) k))

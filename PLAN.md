@@ -1169,6 +1169,22 @@ the rest.
    today: initialise or read, load the data once, shuffle per epoch,
    step per batch, write the parameters. `Testing.Train` and
    `Testing.TrainCNN` become instances of it.
+   *Done 2026-12-19.* `NN.Loop.Task` holds the network (a `Layer`),
+   the input preprocessing, the loss on predictions and targets, the
+   optimiser, a file name per parameter tensor, and the schedule (dir,
+   batches per epoch, epochs, init seed or none, shuffle seed);
+   `NN.Loop.program` is the whole training `Prog`, written once in the
+   named front end. The optimiser is a parameter, as planned for Adam:
+   `NN.Train.Optimiser P` has a state object, an initial state and an
+   update `(P × State) × P ⇒ P × State`, threaded through the loop with
+   the parameters; `SGD P k d` has state `𝟙`, which flattens to no SSA
+   values. Reading and writing a parameter object, one file per tensor,
+   are generic (`Syntax.Prog.Term`: `Names`, `readAll`, `writeAll`).
+   `Testing.Train` and `Testing.TrainCNN` are now a `Task` record each
+   plus their configs (91 and 105 lines, from 199 and 229, most of it
+   the header, configs and test drivers); `Testing.TrainCNN` is thus
+   off raw `Prog` too. All four training programs emit the same MLIR
+   as before up to SSA names (`mnist-train` byte-identical).
 5. *Cleanup*: move the inference programs (`Testing.MLP`,
    `Testing.CNN`) onto the same pieces; update README's examples.
 6. *Bridge theorem* (cheap, any time): `Prog` without scoped
@@ -1183,9 +1199,9 @@ decoupled weight decay). Adam keeps per-parameter state, the first and
 second moment estimates m and v, plus the step count t for bias
 correction. So the optimiser is no longer `P × P ⇒ P` (`sgd`) but
 `(P × S) × P ⇒ P × S`, its state S threaded through the loop. The
-loop combinator of step 4 should take the optimiser as a parameter
-(state object, initial state, update) so that Adam slots in without
-changing it. The update is pointwise: m ← β₁m + (1−β₁)g,
+loop combinator of step 4 takes the optimiser as a parameter
+(`NN.Train.Optimiser`: state object, initial state, update), so Adam
+is one more `Optimiser` and the loop is unchanged. The update is pointwise: m ← β₁m + (1−β₁)g,
 v ← β₂v + (1−β₂)g², p ← p − η·m̂/(√v̂ + ε), with AdamW also subtracting
 η·λ·p. It needs `sqrt` (have) and the powers β₁ᵗ, β₂ᵗ (a scalar
 carried in the state, multiplied each step). Floats: ε guards the

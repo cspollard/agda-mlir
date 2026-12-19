@@ -5,7 +5,8 @@
 --
 -- sgd A k d : A × A ⇒ A updates parameters p by gradients g, leaf by
 -- leaf, p − (k/d)·g on float tensors and scalars (other leaves are
--- kept).  step turns a loss on data and parameters into one SGD step,
+-- kept).  An Optimiser packages an update with its state (SGD has
+-- none); step turns a loss on data and parameters into one optimiser step,
 -- its gradient from grad (AD.Select; nothing if some generator has no
 -- reverse rule).
 ------------------------------------------------------------------------
@@ -64,7 +65,24 @@ sgd (‵ _)            k d = π₁
 sgd (A × C)          k d =
   ⟨ sgd A k d ∘ ⟨ π₁ ∘ π₁ , π₁ ∘ π₂ ⟩ , sgd C k d ∘ ⟨ π₂ ∘ π₁ , π₂ ∘ π₂ ⟩ ⟩
 
--- One step on a batch D, learning rate k/d, for a rank-0 loss.
-step : ∀ {D P s} → 𝟙 ⇒ Tsr 𝟏 s → D × P ⇒ Tsr 𝟏 s → ℕ → ℕ → Maybe (D × P ⇒ P)
-step {P = P} one loss k d =
-  grad one loss >>= λ g → just (sgd P k d ∘ ⟨ π₂ , π₂ ∘ g ⟩)
+-- An optimiser for parameters P: its state, the initial state, and
+-- the update from parameters, state and gradient.  SGD has no state;
+-- Adam would keep its moments (PLAN.md §4, "Later: Adam and AdamW").
+record Optimiser (P : Obj) : Set where
+  field
+    State  : Obj
+    state₀ : 𝟙 ⇒ State
+    update : (P × State) × P ⇒ P × State
+open Optimiser public
+
+-- SGD, learning rate k/d.
+SGD : ∀ P → ℕ → ℕ → Optimiser P
+SGD P k d = record
+  { State = 𝟙 ; state₀ = ! ; update = ⟨ sgd P k d ∘ ⟨ π₁ ∘ π₁ , π₂ ⟩ , ! ⟩ }
+
+-- One optimiser step on a batch D, for a rank-0 loss (nothing if the
+-- loss has no gradient).
+step : ∀ {D P s} → 𝟙 ⇒ Tsr 𝟏 s → D × P ⇒ Tsr 𝟏 s → (o : Optimiser P) →
+       Maybe (D × (P × State o) ⇒ P × State o)
+step one loss o =
+  grad one loss >>= λ g → just (update o ∘ ⟨ π₂ , π₂ ∘ g ∘ ⟨ π₁ , π₁ ∘ π₂ ⟩ ⟩)
