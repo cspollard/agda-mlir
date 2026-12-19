@@ -9,6 +9,12 @@ differentiation: literature, current state, options", §D).  Background,
 measurements and reading notes stay in DesignRoadmap.md ("Spike: AD as a
 CHAD-style functor" and after).
 
+Text written before 2026-12-19 names the hand-written reverse mode
+(`AD.Reverse`, `AD.Body`, `AD.Full` and their `Correct` modules), deleted
+that day.  §7, "Retiring the old reverse mode", maps them to their
+replacements (`AD.Model`, `AD.*.Semantics`, `AD.Model.Deriv`).  That text
+is kept as written.
+
 Before any change read [CLAUDE.md](CLAUDE.md), [docs/STYLE.md](docs/STYLE.md)
 (binding: no `with`, no `rewrite`, no instance arguments, no postulates,
 `--without-K --safe`, ≤ 4 GB heap, < 60 s per module) and
@@ -40,8 +46,10 @@ now stated for `Rᵉ`, the code `grad` emits (step 1).
 | 5 | derivative theorems for the new reverse mode | the restatement that 3b.5 needs: done (finish line, step 1) |
 | 6 | point-dependent fibres (sums, guards) | parked |
 
-**Finish line.**  The AD restructure ends when these four steps are done.
-After that, work returns to the project-level priority in PLAN.md §4.
+**Finish line (reached 2026-12-19).**  The AD restructure ended when these
+four steps were done; all four are.  Work returns to the project-level
+priority in PLAN.md §4 (authoring ergonomics next).  The items below are
+parked, each with its trigger.
 
 1. *Derivative theorems for `Rᵉ`* (the part of Stage 5 that 3b.5 needs).
    - (a) *Domain lemma: done 2026-12-19.*  `Def-tan : M.Def f x → DefL
@@ -69,9 +77,9 @@ After that, work returns to the project-level priority in PLAN.md §4.
    family, so there is no default rule to test against finite
    differences.  `make bench-forward` baseline recorded (the shipped
    rules, variant C, at 1.6–2.7× the primal).  See §7, "Closing Stage 2".
-4. *Merge `dev/AD-restructure` into `main`* (when the user asks), after
-   the STYLE.md checklist passes.  The branch also carries the
-   equational-theories phase 4a (`fb7a95b`).
+4. *Merge `dev/AD-restructure` into `main`: done 2026-12-19* (a
+   fast-forward, after the STYLE.md checklist passed).  The branch also
+   carried the equational-theories phase 4a (`fb7a95b`).
 
 **Parked, each with the trigger that would bring it back.**
 
