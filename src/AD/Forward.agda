@@ -21,9 +21,9 @@
 -- object (Bun (A × B) = Bun A × Bun B, so there is no zip to insert).
 --
 -- D is syntax over the same signature, so it composes with itself
--- (second derivatives) and with the reverse derivative R of AD.Reverse
--- (forward over reverse: Hessian-vector products), and is emitted like
--- any program.
+-- (second derivatives) and with any reverse derivative that is itself
+-- a program (forward over reverse: Hessian-vector products), and is
+-- emitted like any program.
 ------------------------------------------------------------------------
 
 open import Syntax.Sig using (Sig)

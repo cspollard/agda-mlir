@@ -81,7 +81,7 @@ module _ {c ℓ ℓ₂} (Rs : Scalar → Semiring c ℓ)
   open import AD.Full.Lin.Emit using (Rᵉ)
   open Reference (λ s → Semiring.rawSemiring (Rs s)) ops using (combine)
   private module Rf = Semantics.Reference (λ s → Semiring.rawSemiring (Rs s))
-  import AD.Full.Correct Rs ops cops s₀ law as FC
+  import AD.Full.Semantics Rs ops cops s₀ law as FC
   open import Syntax.Free.Universal Σ Rf.RefCC Rf.⟦_⟧ᵀ using (module Interpret)
   open Interpret FC.⟦_⟧ᴳ using (⟦_⟧)
 

@@ -2,13 +2,14 @@
 
 ------------------------------------------------------------------------
 -- The softmax cross-entropy loss and the softmax lie in the domain of
--- the reverse-mode correctness theorem (AD.Full.Correct), everywhere.
+-- the reverse-mode correctness theorem (AD.Full.Lin.Domain.rev-adjoint-Def),
+-- everywhere.
 --
 --   crossEntropy-Def : Def (crossEntropy s fl (suc b′) (suc m′)) (z , y)
 --   softmax-Def      : Def (softmax s fl g d) x
 --
 -- for every point, every float type s and every LawfulReal model at
--- the float type s₀ (the models of AD.Full.Correct).  The conditions of
+-- the float type s₀ (the models of AD.Full.Semantics).  The conditions of
 -- Def are the divisors and the log arguments of the bodies, at s = s₀:
 --   * a divisor of softmax, and the argument of the loss's log, is a
 --     sum of exponentials over a fibre of g, and the fibre of the
@@ -73,8 +74,8 @@ module _ {c ℓ ℓ₂} (Rs : Scalar → Semiring c ℓ)
   (cops : CmpOps (λ s → Semiring.rawSemiring (Rs s)))
   (s₀ : Scalar) (law : LawfulReal Rs ops s₀ ℓ₂) where
 
-  import AD.Full.Correct Rs ops cops s₀ law as FC
-  open import AD.Body.Correct Rs ops s₀ law using (DefS)
+  import AD.Full.Semantics Rs ops cops s₀ law as FC
+  open import AD.Body.Semantics Rs ops s₀ law using (DefS)
   open import Semantics.Reference (λ s → Semiring.rawSemiring (Rs s)) using (Car; fromℕᵇ; fromℕ)
   private module O = RealOps ops
   open Reference (λ s → Semiring.rawSemiring (Rs s)) ops using (combine)
@@ -172,12 +173,12 @@ module _ {c ℓ ℓ₂} (Rs : Scalar → Semiring c ℓ)
   litDef s n = defS (s ≟ˢ s₀) _ _ (λ q → litOK q n)
 
   crossEntropy-Def : ∀ s .(fl : True (isFloat s)) b′ m′ (z y : P (ι (suc b′) ⊗ ι (suc m′)) → Car s) →
-                     FC.Def (lin (crossEntropy s fl (suc b′) (suc m′))) (z , y)
+                     FC.M.Def (lin (crossEntropy s fl (suc b′) (suc m′))) (z , y)
   crossEntropy-Def s fl b′ m′ z y =
     (((lift tt , lift tt) , lift tt) , ((lift tt , ((lift tt , lift tt) , lift tt)) , ((lift tt , ((((lift tt , (lift tt , lift tt)) , (lift tt , lift tt)) , (λ i1 → ((lift tt , (lift tt , lift tt)) , (((lift tt , lift tt) , lift tt) , ((((lift tt , lift tt) , lift tt) , lift tt) , lift tt))))) , lift tt)) , ((lift tt , ((((lift tt , (lift tt , (lift tt , lift tt))) , ((lift tt , (lift tt , lift tt)) , lift tt)) , (λ i2 → ((lift tt , (lift tt , lift tt)) , (((lift tt , lift tt) , lift tt) , (((lift tt , lift tt) , lift tt) , lift tt))))) , lift tt)) , ((lift tt , (((lift tt , lift tt) , ((lift tt , (lift tt , lift tt)) , (lift tt , lift tt))) , (λ i3 → ((lift tt , ((lift tt , lift tt) , ((lift tt , lift tt) , lift tt))) , ((((lift tt , lift tt) , (lift tt , lift tt)) , (lift tt , lift tt)) , ((((((lift tt , (lift tt , lift tt)) , (logDef s (π₁ⁱ {ι (suc b′)} {ι (suc m′)}) (λ p → (O._−_ s) (z p) (combine s maxᶜ (π₁ⁱ {ι (suc b′)} {ι (suc m′)}) z (proj₁ p))) i3 (i3 , zero) (⟦⟧-π₁ {ι (suc b′)} {ι (suc m′)} i3 zero))) , (lift tt , lift tt)) , lift tt) , lift tt) , lift tt)))))) , (((lift tt , lift tt) , lift tt) , (λ i4 → (lift tt , ((lift tt , lift tt) , ((lift tt , (lift tt , lift tt)) , (litDef s b′)))))))))))
 
   softmax-Def : ∀ s .(fl : True (isFloat s)) {Z T} (g : Z ⇒ⁱ T) .(d : True (distinct (results g)))
-                (x : P Z → Car s) → FC.Def (lin (softmax s fl g d)) x
+                (x : P Z → Car s) → FC.M.Def (lin (softmax s fl g d)) x
   softmax-Def s fl {Z} {T} g d x =
     ((lift tt , lift tt) , ((lift tt , (lift tt , lift tt)) , ((lift tt , (((lift tt , lift tt) , (lift tt , lift tt)) , (λ i1 → ((lift tt , (lift tt , lift tt)) , (((lift tt , lift tt) , lift tt) , ((((lift tt , lift tt) , lift tt) , lift tt) , lift tt)))))) , ((lift tt , ((lift tt , lift tt) , lift tt)) , (λ i2 → ((lift tt , (lift tt , lift tt)) , (((lift tt , lift tt) , lift tt) , (((lift tt , lift tt) , lift tt) , (divDef s g (λ p → (O._−_ s) (x (Af.⟦ fromⁱ (idⁱ Z) ⟧ᵃ p)) (combine s maxᶜ g x (Af.⟦ fromⁱ g ⟧ᵃ p))) (Af.⟦ fromⁱ g ⟧ᵃ i2) i2 (≡.sym (⟦⟧-fromⁱ g i2)))))))))))
 
@@ -192,11 +193,11 @@ module _ {c ℓ ℓ₂} (Rs : Scalar → Semiring c ℓ)
 
   -- r computes the transpose of the derivative, as a pairing.
   Unc : ∀ {A B} → A FS.⇒ B → A × B FS.⇒ A → Set (c ⊔ ℓ)
-  Unc {A} {B} f r = ∀ x b v → Semiring._≈_ (Rs s₀) (FC.dot A (⟦ r ⟧ (x , b)) v)
-                                                   (FC.dot B b (FC.T f x v))
+  Unc {A} {B} f r = ∀ x b v → Semiring._≈_ (Rs s₀) (FC.M.dot A (⟦ r ⟧ (x , b)) v)
+                                                   (FC.M.dot B b (FC.M.T f x v))
 
   -- Where the domain is everything, Rᵉ is correct outright.
-  total-correctᵉ : ∀ {A B} (f : A FS.⇒ B) r → (∀ x → FC.Def f x) → Rᵉ f ≡ Mb.just r → Unc f r
+  total-correctᵉ : ∀ {A B} (f : A FS.⇒ B) r → (∀ x → FC.M.Def f x) → Rᵉ f ≡ Mb.just r → Unc f r
   total-correctᵉ f r dom e x b v = rev-adjoint-Def f e x b v (dom x)
 
   -- The softmax cross-entropy loss and the softmax have a reverse

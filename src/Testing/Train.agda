@@ -17,7 +17,7 @@
 -- rows on Z_nb × Z_b, 8 rounds), fetched by the data-dependent gather
 -- (Signature.Iota); for each of the nb batches it takes one SGD step on
 -- the batch's mean softmax cross-entropy (NN.Loss), with the gradient
--- from AD.Full (the gather is outside the differentiated step).  It
+-- from grad (the gather is outside the differentiated step).  It
 -- writes the trained parameters as w1.csv, b1.csv, w2.csv, b2.csv,
 -- which the inference program (Testing.MLP) reads.
 --

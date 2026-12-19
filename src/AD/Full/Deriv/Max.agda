@@ -23,7 +23,7 @@
 --   t ↦ combine maxᶜ g (w t)   has derivative
 --   t ↦ Σ_{z : g z = o} [w t z ≥ y t o] · w′ t z     (y the reduction)
 --
--- which is AD.Full.Correct's T of the max reductions: under StrictMax
+-- which is AD.Full.Semantics's T of the max reductions: under StrictMax
 -- the reduction is w t z* (fold-at; LawfulTies.⊔-lub keeps the other
 -- entries, ties among them included, below it) and the indicator is
 -- 1 at z* (LawfulTies.≥ᶜ-≈, a tie of z* with itself) and 0 elsewhere.

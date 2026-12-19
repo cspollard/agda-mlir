@@ -19,8 +19,8 @@
 --
 -- where ⟨ , ⟩ is `M.dot` of AD.Full.Semantics: the product at s₀ (summed
 -- over a tensor's positions), 0 at every other scalar type.  This is the
--- statement `AD.Reverse.Correct` proved for `Rᵒ` (its `OK`), so the
--- derivative theorems of AD.Full.Deriv can be restated for `Rᵉ` from it.
+-- statement the derivative theorems of AD.Full.Deriv need (through
+-- AD.Full.Lin.Domain.rev-adjoint-Def, on the specification's domain).
 -- When `ev (cot f) = nothing`, `Rᵉ f = nothing` and there is nothing to
 -- prove.
 ------------------------------------------------------------------------

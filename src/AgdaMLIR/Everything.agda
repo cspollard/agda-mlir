@@ -115,15 +115,9 @@ import NN.CNN
 import Testing.CNN
 import Testing.Argmax
 import Signature.Full
-import AD.Reverse
-import AD.Body
-import AD.Full
-import AD.Reverse.Correct
-import AD.Body.Correct
-import AD.Reverse.Deriv
+import AD.Model.Deriv
 import AD.Body.Deriv.Prim
 import AD.Body.Deriv
-import AD.Full.Correct
 import Linear.Deriv
 import AD.Full.Deriv.Max
 import AD.Full.Deriv

@@ -16,8 +16,7 @@
 -- after which the tensors of the generators are plain functions.  The
 -- cases:
 --   lscatter, lreduce  the gather and the scatter are adjoint
---                      (Linear.Einsum.Adjoint, the lemma that proves
---                      reverse mode of reduce in AD.Full.Correct)
+--                      (Linear.Einsum.Adjoint)
 --   lgather            the same, the other way round (the pairing is
 --                      symmetric)
 --   lmask              a diagonal

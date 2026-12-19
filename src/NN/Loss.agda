@@ -10,7 +10,7 @@
 -- with the log-sum-exp computed stably as  mᵢ + log Σⱼ exp (zᵢⱼ − mᵢ),
 -- mᵢ the row maximum.  (When every row of y sums to 1 this is the usual
 -- −(1/b) Σ yᵢⱼ log softmax(z)ᵢⱼ; its gradient in z is
--- (softmax z − y) / b, which AD.Full derives.)
+-- (softmax z − y) / b, which grad derives.)
 ------------------------------------------------------------------------
 
 module NN.Loss where

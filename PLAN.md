@@ -252,7 +252,7 @@ adds one should add an entry.
   reductions do (an all-zero ReLU window passes it to all four
   positions); the NumPy-trained inference CNN's script splits ties
   instead, the training replay follows the rule.
-- Symbolic zeros (`AD.Reverse.Rᵒ`, `grad` until 2026-12-19, now only the reference semantics): a zero cotangent is
+- Symbolic zeros (the hand-written `Rᵒ`, `grad` until 2026-12-19, deleted the same day): a zero cotangent is
   not propagated through rules, so computations such as `0 · y` are
   skipped. They are 0 for finite `y` but NaN in IEEE for `y = ±∞` or
   NaN, so where IEEE gradients would be NaN ours may be finite.
@@ -267,8 +267,8 @@ adds one should add an entry.
   its fusion rules (`⟨ a , 0ˡ ⟩ + ⟨ 0ˡ , b ⟩ = ⟨ a , b ⟩`, `[ f , 0ˡ ] =
   f ∘ π₁`, ...) drop the same `x + 0`, exact except at `x = −0`.
   The emission built on it (`AD.Full.Lin.Emit`, `grad` through `AD.Select`)
-  has been the default `grad` since 2026-12-19 (ADPlan.md, 3b.4); so this
-  deviation now applies to the default reverse mode, as it did to `Rᵒ`.
+  has been `grad` since 2026-12-19 (ADPlan.md, 3b.4), so this deviation
+  applies to `grad`, as it did to `Rᵒ`.
 - For scalar bodies the forward derivative `T` is proven to be the
   true derivative (`AD.Body.Deriv`, 2026-12-13): along any
   differentiable path, on an interval where the domain conditions hold
@@ -567,11 +567,11 @@ mode) is done for scalar bodies and the Linalg generators; Stage 3 (reverse)
 is done up to retiring the old code (the pairing theorem for the new `grad`,
 `AD.Full.Lin.EmitCorrect`, is proved; Stage 4, kernels, is designed only): since 2026-12-19 `grad` is the emission
 of the transposed forward mode (`AD.Full.Lin.Emit`), with the same tests and
-MNIST gates passing (97.51%, 97.43%).  The code below (`AD.Reverse`,
-`AD.Body`, `AD.Full`, the bundle functor `AD.Forward`) stays as the reference
-semantics (the `useLin` switch was removed on 2026-12-19) and is retired in
-3b.5, with its derivative theorems restated for `Rᵉ` in Stage 5; the text
-below describes it.  ADPlan.md holds the plan, the stage results
+MNIST gates passing (97.51%, 97.43%).  The derivative theorems are stated
+for it, and the hand-written reverse mode described below (`AD.Reverse`,
+`AD.Body`, `AD.Full` and their `Correct` proofs) was deleted on 2026-12-19
+(ADPlan.md 3b.5); the text below is its history.  The bundle functor
+`AD.Forward` stays.  ADPlan.md holds the plan, the stage results
 and the decisions (e.g. integer types have the zero tangent, and `D` gives
 the literal 0 there).
 
@@ -1662,7 +1662,7 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 
 ## 5. Status
 
-**2026-12-19 (AD restructuring, on `dev/AD-restructure`; [ADPlan.md](ADPlan.md) 3b.4 to 3b.6, Stage 4):** `grad` is the emission of the transposed forward mode (`Rᵉ`, `AD.Full.Lin.Emit`) with no switch back to the hand-written `Rᵒ` (`AD.Select`); the specification (`dot`, `T`, `Def`, the generators' derivatives) is split from the `Correct` modules into `AD.Model`, `AD.Body.Semantics`, `AD.Full.Semantics`, which all the linear-fibre modules import; and `AD.Full.Lin.EmitCorrect` proves `Rᵉ f` is the transpose of `T f` (`rev-adjointᵉ`), the statement `AD.Reverse.Correct` proved for `Rᵒ`; `AD.Full.Lin.Domain` proves it on the specification's domain `M.Def f x` (`rev-adjoint-Def`, via `Def-tan`).  ADPlan.md was restructured: its §0 now holds the state, the finish line of the AD restructure and the parked items.  The derivative theorems (`AD.Full.Deriv`, `NN.Loss.Deriv`, `NN.Loss.Def`'s `*-correctᵉ`) are restated for `Rᵉ`, so the gradient `grad` emits is the one proved to be the true gradient.  Left for retiring `AD.Reverse`/`AD.Body`/`AD.Full`: the table in ADPlan.md 3b.5 (ADPlan §0 step 2).  Stage 4 (a kernel generator and its transpose) is designed on paper in ADPlan.md and not started.  `make profile` 71.7 s in total, slowest module `AD.Full.Correct` 4.9 s; `make test-grad` (665 entries, 17 programs), `make mnist-train` (97.51%), `make mnist-train-cnn` (97.43%) as before.
+**2026-12-19 (AD restructuring, on `dev/AD-restructure`; [ADPlan.md](ADPlan.md) 3b.4 to 3b.6, Stage 4):** `grad` is the emission of the transposed forward mode (`Rᵉ`, `AD.Full.Lin.Emit`) with no switch back to the hand-written `Rᵒ` (`AD.Select`); the specification (`dot`, `T`, `Def`, the generators' derivatives) is split from the `Correct` modules into `AD.Model`, `AD.Body.Semantics`, `AD.Full.Semantics`, which all the linear-fibre modules import; and `AD.Full.Lin.EmitCorrect` proves `Rᵉ f` is the transpose of `T f` (`rev-adjointᵉ`), the statement `AD.Reverse.Correct` proved for `Rᵒ`; `AD.Full.Lin.Domain` proves it on the specification's domain `M.Def f x` (`rev-adjoint-Def`, via `Def-tan`).  ADPlan.md was restructured: its §0 now holds the state, the finish line of the AD restructure and the parked items.  The derivative theorems (`AD.Full.Deriv`, `NN.Loss.Deriv`, `NN.Loss.Def`'s `*-correctᵉ`) are restated for `Rᵉ`, so the gradient `grad` emits is the one proved to be the true gradient.  The hand-written reverse mode `AD.Reverse`/`AD.Body`/`AD.Full` and its `Correct` proofs are deleted (ADPlan.md 3b.5; `AD.Reverse.Deriv` is now `AD.Model.Deriv`); `make profile` 64.7 s, slowest module `AD.Full.Deriv` 3.9 s, peak 1.9 GB.  Stage 4 (a kernel generator and its transpose) is designed on paper in ADPlan.md and not started.  `make profile` 71.7 s in total, slowest module `AD.Full.Correct` 4.9 s; `make test-grad` (665 entries, 17 programs), `make mnist-train` (97.51%), `make mnist-train-cnn` (97.43%) as before.
 
 **2026-12-15 (AD restructuring, on `dev/AD-restructure`; plan and results in [ADPlan.md](ADPlan.md)):** the linear fibre language `Syntax.Lin` with its dagger and a semantic model proving the transpose theorem for every linear term (Stage 1); `Σ_C L` as a cartesian category and the generic forward functor `D⃗` with `D⃗ f = (f , tan f)` (Stage 2); the theorem that the bundle functor `D` agrees with `D⃗`, by `≡` for scalar bodies (`AD.Body.Lin.Correct`, with the integer tangent now the literal 0 in `D`) and up to integer tangents, entry by entry, for every Linalg generator (`AD.Linalg.Lin.Correct`); the transposes of the Linalg generators are Stage 3. `make profile` 58.6 s in total, no module over 1.2 s among the new ones; emitted code unchanged (`make test-forward`, `make size-forward` identical).
 
@@ -1750,14 +1750,11 @@ can't import it.
 | `NN.Argmax` | (M5) row-wise argmax over `Linalg ⊕ Iota` (first maximum on ties) |
 | `Testing.Argmax` | (M5) argmax on rows with ties, negatives and equal entries, checked by `make test-io` |
 | `Signature.Full` | The full tensor signature `(Body ⊕ Cmp) ⊕ (Linalg ⊕ Iota)`, its printer and generator equality |
-| `AD.Reverse` | (M6) reverse derivative `R f : A × B ⇒ A` of every morphism of a free cartesian category, given base-type zero/plus and generator rules; `grad` seeds the output cotangent |
-| `AD.Body` | (M6) reverse derivatives of scalar bodies (Arith ⊕ Real) |
-| `AD.Full` | (M6) reverse derivatives of `Signature.Full`: linalg cotangents as sum-`mapReduce`s through index maps and, for window reads, as `scatterᵃ` of the per-iteration contributions; max via indicators, casts, comparisons |
-| `AD.Reverse.Correct` | (M6) forward derivative `T`, domains `Def`, inner products on objects; theorem: on its domain, `R f` is the transpose of `T f`, given per-generator obligations |
-| `AD.Body.Correct` | (M6) those obligations for scalar bodies in every `LawfulReal` model (div: `y # 0`, log: `0 < x`) |
-| `AD.Reverse.Deriv` | (M6) generic, over `AD.Model`: `T` is a derivative along paths (`deriv`), given each generator's case; uniform domains `DI` imply `Def` (`domain`) |
+| `AD.Model`, `AD.Body.Semantics`, `AD.Full.Semantics` | (M6, split out 2026-12-19) the specification of AD: inner products `dot`, forward derivative `T`, domains `Def` (generic, `AD.Model`), and per signature the generators' `Tᴳ`, `Defᴳ` and the pairing (`dotS`, `dotTE`; product at s₀, 0 elsewhere) |
+| `AD.Full.Lin.Emit`, `.EmitCorrect`, `.Domain`, `AD.Select` | (ADPlan 3b) `grad`: `Rᵉ`, the emission of the transposed forward mode; `rev-adjointᵉ` and `rev-adjoint-Def` (`Rᵉ f` is the transpose of `T f`, on the domain); the hand-written reverse mode `AD.Reverse`/`AD.Body`/`AD.Full` it replaced was deleted 2026-12-19 |
+| `AD.Model.Deriv` | (M6) generic, over `AD.Model`: `T` is a derivative along paths (`deriv`), given each generator's case; uniform domains `DI` imply `Def` (`domain`) |
 | `AD.Body.Deriv.Prim` | (M6) at s₀ in a `LawfulReal` + `LawfulDeriv` model, on [l, u]: each body primitive maps differentiable paths to differentiable paths with derivative `Tᴳ` (agda-reals' `IsDerivative`); conditions `Apart`, `Pos`, `NoTie` |
-| `AD.Body.Deriv` | (M6) bodies: `deriv`, `domain`, `reverse-deriv` (the old body-level Rᵒ against the true derivative; to be deleted, ADPlan §0 step 2), `gradient`, `gradient-line`; paths `D` (tensors componentwise, `DT`) and `line` shared with `AD.Full.Deriv` |
+| `AD.Body.Deriv` | (M6) bodies: `deriv`, `domain` (used by `AD.Full.Deriv` at every iteration point); paths `D` (tensors componentwise, `DT`) and `line` shared with `AD.Full.Deriv` |
 | `Linear.Deriv` | (M6) over agda-reals: tensor paths differentiable componentwise (`DerT`); pullbacks (`der-pull`), the sum rule over shapes (`der-∑`), constant matrices (`der-lin`) and sums over fibres (`der-scatter`) preserve derivatives |
 | `AD.Full.Deriv.Max` | (M6) max reductions away from ties: under `StrictMax` (a strict maximiser per fibre, above −∞, throughout [l, u]) `combine maxᶜ g` has derivative `T`'s indicator form (`d-maxred`); folds with a strict maximum (`fold-at`) |
 | `AD.Full.Deriv` | (M6) tensor programs: `deriv`, `domain`, `reverse-deriv`, `gradient`, `gradient¹` (losses into tensor 𝟏), `gradient-line`, `gradient¹-line`; for `Rᵉ`, as `grad` emits, since 2026-12-19 |
@@ -1768,11 +1765,10 @@ can't import it.
 | `AD.Lin.Tangent`, `AD.Lin.Forward` | (ADPlan Stage 2) generic in the signature and linear generators: `tan f` and the functor `D⃗` from `Universal`, with `D⃗ f = (f , tan f)` |
 | `AD.Body.Lin`, `.Adjoint`, `.Tangent`, `.Forward`, `.Correct` | (ADPlan Stage 2) scalar linear generators (`mulL`, `mulR`, `divR`, `negl`, `subl`) with transposes and `adjΛ`; `Dᴸ` of the 17 body generators; `D⃗`; the theorem `⟦ D f ⟧ (zip x v) ≡ zip (⟦ f ⟧ x) (⟦ ev (tan f) ⟧ (x , v))` |
 | `AD.Linalg.Lin`, `.Tangent`, `.Forward`, `.Correct` | (ADPlan Stage 2) linear generators `lmap`, `lreduce`, `lscatter`, `lmask`; `Dᴸ` of the Linalg generators; `D⃗`; `D≡E`: `D-correct` plus `T-rel`, the relation of `T f` to the semantic evaluation of `tan f` (entry by entry, up to integer tangents) |
-| `AD.Full.Correct` | (M6) the same for `Signature.Full`: tensor zero/plus, `lt`, `cast` (floats ≠ s₀), `iota`, linalg `map`/`reduce`/`mapReduce` with sum and max, `scatterᵃ`, and inputs read through any affine (window) map; domains = the body's at each iteration point |
 | `Linear.Einsum.Adjoint` | (M6) gather and scatter are adjoint: `⟨ a , scatterᶠ φ w ⟩ ≈ Σ_z a (φ z) · w z` for any function φ (index maps: `adjˡ`/`adjʳ`; affine maps with windows: via φ = `⟦ f ⟧ᵃ`) |
 | `Testing.Grad` | (M6) gradients vs central finite differences in the f64 oracle (16 losses, including sqrt/sin/cos, including convolutions, pools and the CNN), and the emitted gradient programs vs the oracle (`make test-grad`) |
 | `NN.Loss` | (M6) batch-mean softmax cross-entropy with a stable log-sum-exp |
-| `NN.Train` | (M6) `sgd` update on every float leaf; `step`: one SGD step from a loss via `AD.Full` |
+| `NN.Train` | (M6) `sgd` update on every float leaf; `step`: one SGD step from a loss via `grad` |
 | `Testing.Train` | (M6) minibatch SGD training of a two-layer MLP as a `Prog`: training set read once into memory, batches gathered by a per-epoch Feistel permutation (`NN.Random.permutationRow`, `gather`); initial parameters read or, given `seed`, generated in the program (He, `NN.Random.he`); `small` (reference-checked), `mnist` (`make mnist-train`, He init, shuffle seed 0, 97.55%) |
 | `Testing.TrainCNN` | (M6) the same for `NN.CNN` (window reads differentiated by `scatterᵃ`); `small` (reference-checked, `train-cnn`), `mnist` (`make mnist-train-cnn`, He init, shuffle seed 0, 97.42%) |
 | `Testing.Perm` | Feistel permutations (`NN.Random.permutation`, `permutationRow`, `foldInᵀ`), `gather` and `scalarᵀ` against the oracle (`perm`), and the 60000-element permutations for the NumPy replay and statistics (`perm-big`); `make test-rng` |

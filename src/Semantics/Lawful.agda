@@ -65,7 +65,7 @@ record LawfulReal {c ℓ} (Rs : Scalar → Semiring c ℓ)
   infix 8 -_
   field
     -- s is a float type: the tangent of an integer type is zero
-    -- (AD.Tan), and the forward derivative T of AD.Body.Correct is
+    -- (AD.Tan), and the forward derivative T of AD.Body.Semantics is
     -- the literal 0 there.
     isFloatˢ : True (isFloat s)
     _#_ _<_ : Rel Carrier ℓ₂

@@ -32,7 +32,7 @@
 -- has the zero object as direction and is `!`.  `lscatterIx` (the
 -- transpose of gather) has no primal generator to evaluate to (a
 -- scatter-add through a data-dependent index is not in Full), so `ev`
--- is Maybe-valued, as AD.Full's R is: `nothing` exactly for terms that
+-- is Maybe-valued: `nothing` exactly for terms that
 -- mention it.
 ------------------------------------------------------------------------
 
@@ -83,8 +83,8 @@ lobj ⌈ t ⌉      = ‵ t
 lobj (X ⊕ˡ Y)   = lobj X × lobj Y
 
 ------------------------------------------------------------------------
--- Zero and sum at every object (the left-additive structure of AD.Full,
--- without its Maybe: every type has both)
+-- Zero and sum at every object (the left-additive structure; every
+-- type has both)
 
 embedB : ∀ {A C} → A B.⇒ C → A ⇒ C
 embedB = Sub.⟪ (λ g → hB g) ⟫

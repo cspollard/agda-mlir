@@ -20,9 +20,9 @@
 --   gather        lgatherIx: the same gather of the tangent of the
 --                 data, through the (primal) index tensor, whose own
 --                 tangent is the zero object; and its transpose
---                 lscatterIx, a scatter-add through the index.  No
---                 reverse rule exists today (AD.Full): the transpose is
---                 what the linear signature adds.
+--                 lscatterIx, a scatter-add through the index.  It has
+--                 no primal counterpart in Full, so the emitted reverse
+--                 mode reports none (AD.Full.Lin.Eval).
 ------------------------------------------------------------------------
 
 module AD.Full.Lin where

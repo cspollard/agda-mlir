@@ -1,7 +1,7 @@
 {-# OPTIONS --without-K --safe #-}
 
 ------------------------------------------------------------------------
--- The forward derivative T of tensor programs (AD.Full.Correct) is the
+-- The forward derivative T of tensor programs (AD.Full.Semantics) is the
 -- true derivative, and so the reverse derivative (Rᵉ, as grad computes
 -- it) computes the true gradient, in every lawful model (LawfulReal,
 -- LawfulDeriv and LawfulTies at the float type s₀).
@@ -21,7 +21,7 @@
 --                      above the model's −∞ (StrictMax, AD.Full.Deriv.Max)
 --   lt, cast out of s₀ the result (a comparison bit, an integer) is
 --                      constant on [l, u]; a cast between floats needs
---                      neither to be s₀ (as for Def, AD.Full.Correct)
+--                      neither to be s₀ (as for Def, AD.Full.Semantics)
 --   others             nothing
 --
 -- Theorems (A, B objects, f : A ⇒ B of Signature.Full):
@@ -37,7 +37,7 @@
 --              tensor entry of x moves; the rest is fixed)
 --   (and gradient, gradient-line, for f : A ⇒ scalar s₀)
 --
--- Proof.  AD.Reverse.Deriv reduces deriv to one obligation per
+-- Proof.  AD.Model.Deriv reduces deriv to one obligation per
 -- generator (composition, pairs and projections are free), and every
 -- tensor obligation is one of three lemmas or a composite of them:
 --
@@ -114,7 +114,7 @@ private
   Raw s = Semiring.rawSemiring (Rs s)
 
 open import Semantics.Reference Raw using (⟦_⟧ᵀ; Car; RefCC)
-import AD.Full.Correct Rs ops cops s₀ law as FC
+import AD.Full.Semantics Rs ops cops s₀ law as FC
 open FC using (Tcast; DefCast)
 module Sm = FC.Sm
 module BodyR = FC.BodyR
@@ -127,7 +127,7 @@ import AD.Full.Deriv.Max law dlaw ties l u l<u as MX
 open MX public using (StrictMax)
 open import AD.Full.Lin.Emit using (Rᵉ)
 open import AD.Full.Lin.Domain Rs ops cops s₀ law using (rev-adjoint-Def)
-import AD.Reverse.Deriv {Σ} (Rs s₀) ⟦_⟧ᵀ as RD
+import AD.Model.Deriv {Σ} (Rs s₀) ⟦_⟧ᵀ as RD
 open import Syntax.Free Σ using (_⇒_)
 open import Syntax.Free.Universal Σ RefCC ⟦_⟧ᵀ using (⟦_⟧ₒ; module Interpret)
 open Interpret FC.⟦_⟧ᴳ using (⟦_⟧)
@@ -322,7 +322,7 @@ open PD.Domain defᴳ public using (domain)
 ------------------------------------------------------------------------
 -- Corollaries: the reverse derivative against the true derivative
 
-open FC public using (T; Def; dot)
+open FC.M public using (T; Def; dot)
 
 -- Along a path in the domain, T f is the derivative of f, and Rᵉ f (as
 -- grad computes it) is its transpose.

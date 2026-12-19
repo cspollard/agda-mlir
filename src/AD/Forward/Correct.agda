@@ -2,11 +2,11 @@
 
 ------------------------------------------------------------------------
 -- The functor D of AD.Forward computes the forward derivative T of
--- AD.Reverse.Correct, over the Sets interpretation of the signature.
+-- AD.Model, over the Sets interpretation of the signature.
 --
 -- Fix a Sets interpretation of the base types (V′) and of the
 -- generators, and for each generator a tangent map Tᴳ.  The semantic
--- forward derivative T is the one of AD.Reverse.Correct (chain rule by
+-- forward derivative T is the one of AD.Model (chain rule by
 -- recursion on syntax).  If each generator's derivative term Dᴳ σ
 -- evaluates to (⟦ σ ⟧ x , Tᴳ σ x v) on the bundle (x, v), then so does
 -- D f for every f:
@@ -53,7 +53,7 @@ module Model (⟦_⟧ᴳ : Gens)
   open Ev.Interpret ⟦_⟧ᴳ public using (⟦_⟧)
   open Derivative Dᴳ using (D)
 
-  -- The forward derivative (as AD.Reverse.Correct.T).
+  -- The forward derivative (as AD.Model's T).
   T : A F.⇒ B → ⟦ A ⟧ₒ → ⟦ A ⟧ₒ → ⟦ B ⟧ₒ
   T F.id        x v = v
   T (g F.∘ f)   x v = T g (⟦ f ⟧ x) (T f x v)

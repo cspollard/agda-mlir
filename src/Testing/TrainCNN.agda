@@ -16,7 +16,7 @@
 -- (key shuffle)), batch j the rows σ (j·b + i) by
 -- NN.Random.permutationRow and the gather of Signature.Iota); for each
 -- of the nb batches it takes one SGD step on the batch's mean
--- softmax cross-entropy, with the gradient from AD.Full (the
+-- softmax cross-entropy, with the gradient from grad (the
 -- convolution's and the max-pool's window reads are differentiated by
 -- scatter, Signature.Linalg.scatterᵃ).  It writes the trained
 -- parameters as cnn_k.csv, cnn_kb.csv, cnn_w.csv, cnn_wb.csv, which

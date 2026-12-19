@@ -1,7 +1,7 @@
 #!/bin/sh
 # M6: train a 784 -> 128 -> 10 MLP on MNIST from scratch with the
 # generated program (Testing.Train.mnist: minibatch SGD, gradients by
-# AD.Full), then
+# grad), then
 #  1. replay the same SGD in NumPy and compare parameters and accuracy
 #     (test/mnist_train_check.py; exit criterion: test accuracy > 97%);
 #  2. run the inference program (Testing.MLP.mnistTrained) on the trained

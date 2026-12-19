@@ -10,7 +10,7 @@
 -- derivative of f there, with a modulus.  For each primitive this
 -- module shows that composing it with differentiable paths gives a
 -- differentiable path whose derivative is the primitive's forward
--- derivative (the T of AD.Body.Correct) along the paths' derivatives:
+-- derivative (the T of AD.Body.Semantics) along the paths' derivatives:
 --
 --   add, mul, sub, const     the sum/product rules (no condition)
 --   div                      the quotient rule, given that the divisor
@@ -29,7 +29,7 @@
 -- compact interval need not be bounded away from 0 without the fan
 -- theorem), and the quotient and inverse rules of agda-reals ask for
 -- the bounds.  Each implies the pointwise domain condition (Def of
--- AD.Body.Correct) at every point of [l, u] (apart⇒#0, pos⇒0<).
+-- AD.Body.Semantics) at every point of [l, u] (apart⇒#0, pos⇒0<).
 ------------------------------------------------------------------------
 
 open import Algebra.Bundles using (Semiring)

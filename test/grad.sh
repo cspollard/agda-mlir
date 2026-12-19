@@ -1,5 +1,5 @@
 #!/bin/sh
-# M6 test: reverse-mode gradient programs (AD.Full, Testing.Grad)
+# M6 test: reverse-mode gradient programs (grad, Testing.Grad)
 # emitted as MLIR must compile and run, and every gradient entry must
 # agree with the oracle's (f64; relative tolerance for summation order
 # and libm).

@@ -14,7 +14,7 @@
 -- primal argument to be in a domain (a division needs a non-zero
 -- divisor): `Defᴸ l q` is that condition, `DefL f x` the conjunction
 -- over the generators of a term, and the theorem asks for `DefL f x`,
--- as the derivative theorems do for `Def` (AD.Reverse.Correct).  This is the specification reverse mode is
+-- as the derivative theorems do for `Def` (AD.Model).  This is the specification reverse mode is
 -- proved against (ADPlan.md, Stage 3).
 ------------------------------------------------------------------------
 

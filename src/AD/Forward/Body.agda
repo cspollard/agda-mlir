@@ -3,7 +3,7 @@
 ------------------------------------------------------------------------
 -- The forward derivative of scalar bodies (Body = Arith ⊕ Real) as
 -- morphisms of Body, for AD.Forward, and its agreement with the
--- semantic forward derivative Tᴳ of AD.Body.Correct, so that
+-- semantic forward derivative Tᴳ of AD.Body.Semantics, so that
 -- AD.Forward.Correct.D-correct applies to every Body morphism.
 --
 -- On the bundle ((x, x′), (y, y′)) of a binary body, or (x, x′) of a
@@ -46,7 +46,7 @@ private
 open import Semantics.Reference Raw using (⟦_⟧ᵀ)
 open Signature.Real.Reference Raw ops using (⟦_⟧ᴳ)
 
-open import AD.Forward.Body.Syntax public using (Dᴳ; bodyD; fwd-over-rev)
+open import AD.Forward.Body.Syntax public using (Dᴳ; bodyD)
 
 open FC.Model ⟦_⟧ᵀ ⟦_⟧ᴳ Tᴳ Dᴳ public using (zip) renaming (⟦_⟧ to ⟦_⟧ˢ)
 
@@ -95,8 +95,8 @@ D²-correct : ∀ {A B} (f : A ⇒ B) x v w →
              ≡ zip (Fwd.Bun B) (⟦ Fwd.Derivative.D Dᴳ f ⟧ˢ (zip A x v)) (T {Fwd.Bun A} {Fwd.Bun B} (Fwd.Derivative.D Dᴳ f) (zip A x v) w)
 D²-correct {A} {B} f x v w = D-correct {Fwd.Bun A} {Fwd.Bun B} (Fwd.Derivative.D Dᴳ f) (zip A x v) w
 
--- The T of AD.Forward.Correct is the forward derivative the reverse
--- mode is proved against (AD.Reverse.Correct, via AD.Body.Correct).
+-- The T of AD.Forward.Correct is the specification's forward
+-- derivative (AD.Model, via AD.Body.Semantics).
 T≡ : ∀ {A B} (f : A ⇒ B) x v → M.T f x v ≡ T f x v
 T≡ id          x v = refl
 T≡ (g ∘ f)     x v = trans (cong (λ u → M.T g (⟦ f ⟧ˢ x) u) (T≡ f x v)) (T≡ g _ _)

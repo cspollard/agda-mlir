@@ -1,20 +1,21 @@
 {-# OPTIONS --without-K --safe #-}
 
 ------------------------------------------------------------------------
--- The forward derivative T of scalar bodies (AD.Body.Correct) is the
--- true derivative, and so the reverse derivative computes the true
--- gradient, in every lawful model with the analytic laws of
--- Semantics.Lawful.LawfulDeriv, at a float type s₀.
+-- The forward derivative T of scalar bodies (AD.Body.Semantics) is the
+-- true derivative, in every lawful model with the analytic laws of
+-- Semantics.Lawful.LawfulDeriv, at a float type s₀.  (AD.Full.Deriv
+-- uses this at every iteration point of map and mapReduce; the reverse
+-- mode and its gradient theorems are there.)
 --
 -- Fix an interval [l, u] of s₀ scalars with l < u.  A path through the
 -- inputs of a body is q : s₀ → ⟦ A ⟧ₒ.  Its derivative q′ (D A q q′) is
 -- agda-reals' uniform derivative on [l, u] (Derivative.Base: with a
 -- modulus) in every s₀ component; components of other scalar types,
 -- must be constant on [l, u] (they are treated as constants, as by
--- the inner product of AD.Body.Correct); a tensor path has a
+-- the inner product of AD.Body.Semantics); a tensor path has a
 -- derivative componentwise (DT: every entry, at its scalar type, as
 -- above), which bodies never use but AD.Full.Deriv does.  The domain
--- of a body along a path (DI f q, AD.Reverse.Deriv) asks, uniformly on
+-- of a body along a path (DI f q, AD.Model.Deriv) asks, uniformly on
 -- [l, u], of every generator met:
 --
 --   div        the divisor bounded away from 0: 1/(1+K) ≤ ∣ y ∣  (Apart)
@@ -26,14 +27,9 @@
 --   deriv    : D A q q′ → DI f q →
 --              D B (λ t → ⟦ f ⟧ (q t)) (λ t → T f (q t) (q′ t))
 --   domain   : DI f q → t ∈ [l, u] → Def f (q t)
---   reverse-deriv : for Rᵒ f ≡ just r (reverse-derivᴿ: R f), deriv and
---              ⟨ r (q t , b) , q′ t ⟩ ≈ ⟨ b , T f (q t) (q′ t) ⟩ on [l, u]
---   gradient : for f : A ⇒ s₀ with Rᵒ f ≡ just r (as grad computes),
---              t ↦ ⟦ f ⟧ (q t) has derivative t ↦ ⟨ r (q t , 1) , q′ t ⟩
---   gradient-line : the same along the line x + t·v (in every s₀
---              component of x, tensor entries included; other
---              components fixed): the derivative
---              of t ↦ f (x + t·v) is ⟨ ∇f (x + t·v) , v ⟩, ∇f = r (_, 1).
+--   line, line-D : the line x + t·v (in every s₀ component of x,
+--              tensor entries included; other components fixed) has
+--              derivative v.
 --
 -- Ties: max and ge are differentiable only away from ties, so NoTie is
 -- required wherever they occur; at a tie the rule's choice ([x ≥ y]) is
@@ -56,14 +52,12 @@ module AD.Body.Deriv {c ℓ ℓ₂} (Rs : Scalar → Semiring c ℓ)
   (l u : Semiring.Carrier (Rs s₀)) (l<u : LawfulReal._<_ law l u) where
 
 open import Data.Empty using (⊥; ⊥-elim)
-open import Data.Maybe.Base using (just)
 open import Data.Product.Base using (Σ-syntax; _,_; proj₁; proj₂) renaming (_×_ to _∧_)
 open import Data.Sum.Base using (inj₁; inj₂)
 open import Data.Unit.Polymorphic.Base using (⊤; tt)
 open import Level using (_⊔_)
-open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl; cong; cong₂; subst)
+open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl; cong; cong₂)
   renaming (sym to ≡sym)
-open import Relation.Binary.PropositionalEquality using (≡-≟-identity)
 open import Relation.Nullary.Decidable.Core using (Dec; yes; no; recompute; T?)
 
 open import Syntax.Ty
@@ -71,7 +65,6 @@ open import Syntax.DecEq using (_≟ˢ_)
 import Linear.Prod as I
 open import Signature.Arith using (add; mul; const; isWord)
 open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp; BitOps)
-open import AD.Body using (zeroᵗ; plusᵗ; Rᴳ; Zᴳ; R; Rᵒ)
 
 private
   Raw : Scalar → _
@@ -79,18 +72,20 @@ private
 
 open import Semantics.Reference Raw using (⟦_⟧ᵀ; Car)
 open Signature.Real.Reference Raw ops using (⟦_⟧ᴳ; ⟦_⟧ₒ; ⟦_⟧)
-open import AD.Body.Correct Rs ops s₀ law public using (dotS; dotᵗ; DefS; Tᴳ; Defᴳ; T; Def; dot; OK; correct; correctᵒ; onFloat; onFloat-float)
+open import AD.Body.Semantics Rs ops s₀ law public using (dotS; dotᵗ; DefS; Tᴳ; Defᴳ; onFloat; onFloat-float)
+import AD.Body.Semantics Rs ops s₀ law as BS
+open BS.M public using (T; Def; dot)
 import AD.Body.Deriv.Prim
 module PR = AD.Body.Deriv.Prim law dlaw l u l<u
 open PR public using (Der; In; Apart; Pos; NoTie)
-import AD.Reverse.Deriv {Body} (Rs s₀) ⟦_⟧ᵀ as RD
+import AD.Model.Deriv {Body} (Rs s₀) ⟦_⟧ᵀ as RD
 open import Syntax.Free Body using (_⇒_; gen)
 
 private
   module O = RealOps ops
   module S s = Semiring (Rs s)
   module B = BitOps (RealOps.bits ops)
-  open Semiring (Rs s₀) using (_≈_; 0#; 1#; sym; trans; *-identityˡ; reflexive)
+  open Semiring (Rs s₀) using (0#; sym; reflexive)
 
 ------------------------------------------------------------------------
 -- Paths and their derivatives
@@ -284,38 +279,6 @@ defᴳ (inj₂ (uitofp s t′)) q d t t∈ = tt
 open PD.Domain defᴳ public using (domain)
 
 ------------------------------------------------------------------------
--- Corollaries: the reverse derivative against the true derivative
-
--- Along a path in the domain, T f is the derivative of f, and R f
--- (with symbolic zeros, as grad computes it) is its transpose.
-reverse-deriv : ∀ {A B} (f : A ⇒ B) {r} → Rᵒ f ≡ just r → ∀ q q′ → D A q q′ → DI f q →
-                D B (λ t → ⟦ f ⟧ (q t)) (λ t → T f (q t) (q′ t))
-                ∧ (∀ t → In t → ∀ b → dot A (⟦ r ⟧ (q t , b)) (q′ t) ≈ dot B b (T f (q t) (q′ t)))
-reverse-deriv f e q q′ dq di =
-  deriv f q q′ dq di , λ t t∈ b → subst (OK f) e (correctᵒ f) (q t) b (q′ t) (domain f q di t t∈)
-
--- The same for R (explicit zeros).
-reverse-derivᴿ : ∀ {A B} (f : A ⇒ B) {r} → R f ≡ just r → ∀ q q′ → D A q q′ → DI f q →
-                 D B (λ t → ⟦ f ⟧ (q t)) (λ t → T f (q t) (q′ t))
-                 ∧ (∀ t → In t → ∀ b → dot A (⟦ r ⟧ (q t , b)) (q′ t) ≈ dot B b (T f (q t) (q′ t)))
-reverse-derivᴿ f e q q′ dq di =
-  deriv f q q′ dq di , λ t t∈ b → subst (OK f) e (correct f) (q t) b (q′ t) (domain f q di t t∈)
-
-private
-  -- at s₀ the decision is yes refl
-  fin : ∀ (e : Dec (s₀ ≡ s₀)) → e ≡ yes refl → ∀ {g G G′ : P → P} →
-        DS s₀ e g G → (∀ t → In t → G′ t ≈ dotS s₀ e 1# (G t)) → Der g G′
-  fin .(yes refl) refl dg eq = PR.derivative-resp-f′ (λ t t∈ → sym (trans (eq t t∈) (*-identityˡ _))) dg
-
--- The gradient: for a scalar-valued body f with Rᵒ f ≡ just r, the
--- derivative of t ↦ f (q t) is the gradient r (q t , 1) paired with q′ t.
-gradient : ∀ {A} (f : A ⇒ ‵ scalar s₀) {r} → Rᵒ f ≡ just r → ∀ q q′ → D A q q′ → DI f q →
-           Der (λ t → ⟦ f ⟧ (q t)) (λ t → dot A (⟦ r ⟧ (q t , 1#)) (q′ t))
-gradient f e q q′ dq di =
-  fin (s₀ ≟ˢ s₀) (≡-≟-identity _≟ˢ_ refl) (proj₁ rd) (λ t t∈ → proj₂ rd t t∈ 1#)
-  where rd = reverse-deriv f e q q′ dq di
-
-------------------------------------------------------------------------
 -- Lines x + t·v
 
 lineS : ∀ s → Dec (s ≡ s₀) → Car s → Car s → P → Car s
@@ -337,10 +300,3 @@ line-D 𝟙              x       v       = tt
 line-D (‵ scalar s)   x       v       = lineS-D s (s ≟ˢ s₀) x v
 line-D (‵ tensor _ s) x       v       = λ p → lineS-D s (s ≟ˢ s₀) (x p) (v p)
 line-D (A × B)        (x , y) (v , w) = line-D A x v , line-D B y w
-
--- The directional derivative: t ↦ f (x + t·v) has derivative
--- t ↦ ⟨ ∇f (x + t·v) , v ⟩ on [l, u], where ∇f = r (_ , 1) is the
--- gradient that Rᵒ computes.
-gradient-line : ∀ {A} (f : A ⇒ ‵ scalar s₀) {r} → Rᵒ f ≡ just r → ∀ x v → DI f (line A x v) →
-                Der (λ t → ⟦ f ⟧ (line A x v t)) (λ t → dot A (⟦ r ⟧ (line A x v t , 1#)) v)
-gradient-line {A} f e x v di = gradient f e (line A x v) (λ _ → v) (line-D A x v) di

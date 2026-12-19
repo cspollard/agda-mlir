@@ -1163,7 +1163,9 @@ injections of a product index, not strides or windows.
 
 All in `src/AD` (forward mode is on branch `dev/AD-restructure`).
 
-- **Reverse mode** (`AD.Reverse`, `AD.Body`, `AD.Full`).
+- **Reverse mode** (`AD.Reverse`, `AD.Body`, `AD.Full`; deleted
+  2026-12-19 and replaced by the transposed forward mode `Rᵉ`, ADPlan.md
+  3b.5; described here as it was).
   A syntax transformation `R f : A × B ⇒ A` over the same signature, as
   in reverse derivative categories; not a functor.  Per generator,
   hand-written (`AD.Full`): an input's cotangent is a sum-`mapReduce`
