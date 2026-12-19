@@ -49,13 +49,20 @@ the first statement, all type-checked:
   lattice join (`Semantics.Lawful.⊔≈∨`). IEEE `maximumf` satisfies
   them away from NaN.
 
-**Phase 3 is under way, on the lattice route** (§4). `UAT.Net.Deep`
+**Phase 3 is done, on the lattice route** (§4). `UAT.Net.Deep`
 is done: deep networks (`Deep m D n`, D hidden layers), the embedding
 of `Shallow`, networks side by side (`diag`, `∥`), composition of
 affine maps and an appended layer (`∘ᵃ`, `snoc`), and the max, min and
 identity of networks one layer deeper (`maxᵈ`, `minᵈ`, `padᵈ`), each
-with its semantics. Next: `UAT.PL.Lattice`, the Freudenthal hat
-functions and their partition of unity.
+with its semantics. `UAT.PL.Lattice` is done: the Freudenthal hat
+functions, their partition of unity and the interpolation error.
+`UAT.ReLU.Box` is done: `relu-uat-box : IsArchimedean → ∀ d l u →
+DeepReLU-UAT d (suc d) l u`, ReLU networks with d + 1 hidden layers are
+universal on every box in Aᵈ. `UAT.Link.Deep` carries it to the
+compiler: every `Deep` network is a stack of `NN.Layer` dense layers
+with ReLU between them (`deep-link`), so `relu-uat-deep` holds for
+those stacks with d + 1 hidden layers. Left open: depth ⌈log₂(d+1)⌉ + 1
+by balanced trees (§4).
 
 Lemmas about agda-reals' structures alone are staged in `src/Upstream/`
 for agda-reals and listed in [UPSTREAM.md](UPSTREAM.md) (§2).
@@ -127,10 +134,10 @@ UAT
 │   ├── Interval         interpolation by ramps on a grid of step 1/[1+ M ];
 │   │                    the error bound                                   (done)
 │   └── Lattice          Freudenthal hat functions on a grid in a box:
-│                        support, partition of unity, the error bound    (phase 3)
+│                        support, partition of unity, the error bound    (done)
 ├── ReLU
 │   ├── Interval         relu-uat : ReLU-UAT 1 l u                        (done)
-│   └── Box              deep ReLU networks on Πᵢ<d [lᵢ, uᵢ]               (phase 3)
+│   └── Box              deep ReLU networks on Πᵢ<d [lᵢ, uᵢ]               (done)
 ├── Poly
 │   ├── Bernstein        Weierstrass via Bernstein polynomials, with the
 │   │                    modulus (1-D, then on boxes)
@@ -144,7 +151,8 @@ UAT
 │   ├── Context          contextual mapping by attention; softmax → hardmax
 │   └── Theorem          Yun et al.'s theorem                               (phase 6)
 └── Link                 the only part that imports the compiler
-    ├── MLP              UAT.Net.Shallow as NN.MLP (done); Deep as NN.Layer (phase 2, 3)
+    ├── MLP              UAT.Net.Shallow as NN.MLP (done)
+    ├── Deep             UAT.Net.Deep as NN.Layer stacks (done)
     └── …                one module per architecture, as NN gains them
 ```
 
@@ -170,7 +178,8 @@ Each target is a `Set`, in the module named. Phase 0 has the first.
 | `ReLU-UAT d l u`: shallow ReLU networks are universal for uniformly continuous targets on the box | `UAT.Net.Shallow` | 1 (d = 1) |
 | `relu-uat`: `ReLU-UAT 1 l u` holds in every Archimedean field, with width 2 + 2K·(1 + ω n) for u − l ≤ K | `UAT.ReLU.Interval` (done) | 1 |
 | Every such network is an `NN.MLP` (batch 1) whose lawful semantics is `⟦_⟧ˢ`; so `NN.MLP` is universal wherever `Shallow` is | `UAT.Link.MLP` (done) | 2 |
-| Deep ReLU networks of depth ⌈log₂(d+1)⌉ + 1 are universal on boxes, with an explicit size | `UAT.ReLU.Box` | 3 |
+| Every `Deep` network is an `NN.Layer` stack (batch 1) whose lawful semantics is `⟦_⟧ᵈ`; `relu-uat-deep`: such stacks with d + 1 hidden layers are universal on boxes | `UAT.Link.Deep` (done) | 3 |
+| `relu-uat-box`: `DeepReLU-UAT d (suc d) l u`, ReLU networks with d + 1 hidden layers are universal on boxes in every Archimedean field; (N + 1)ᵈ hats, N = K·(1 + ω n) for Σᵢ ∣uᵢ − lᵢ∣ ≤ K. Depth ⌈log₂(d+1)⌉ + 1 by balanced trees is open | `UAT.ReLU.Box` (done) | 3 |
 | Bernstein polynomials converge uniformly, at a rate given by the modulus | `UAT.Poly.Bernstein` | 4 |
 | Deep sets ρ(Σ φ) (φ, ρ ReLU networks, latent dimension N) are universal for permutation-invariant targets on N-element multisets of A | `UAT.Set` | 4 |
 | Message-passing networks are dense in the invariant targets constant on 1-WL classes (n nodes, features in a box) | `UAT.Graph.MPNN` | 5 |
@@ -251,20 +260,47 @@ min of networks:
    (one layer deeper; x ⊔ y = x + (y − x) ⊔ 0, x ⊓ y = x − (x − y) ⊔ 0,
    x = x ⊔ 0 − (−x) ⊔ 0). The lemmas about reals alone are staged in
    `Upstream.Field.Lattice` and `Upstream.Series.Base`.
-2. *`UAT.PL.Lattice`.* The grid tᵥ = l + v·h (v ∈ ℕᵈ, h = 1/[1+ M ])
-   and, with y = (1 + M)(x − tᵥ) (no division), the Freudenthal hat
-   φᵥ(x) = (1 − (maxᵢ yᵢ ⊔ 0) − (maxᵢ (−yᵢ) ⊔ 0)) ⊔ 0. To prove:
-   0 ≤ φᵥ; φᵥ(x) = 0 unless x is within h of tᵥ (ℓ∞); and the partition
-   of unity Σᵥ φᵥ(x) = 1 on the box. The last is the hard step: locate
-   x's cube and the order of its fractional coordinates under ¬¬; the
-   d + 1 nonzero hats are then the consecutive differences of the
-   sorted coordinates, which telescope. The error bound is then a
-   convex combination, as in phase 1 (a Σ form of `convex`).
-3. *`UAT.ReLU.Box`.* Each φᵥ as a `Deep` network (maxima over the d
-   coordinates by a `maxᵈ` tree, depth ⌈log₂ d⌉ + 2), the hats side by
-   side, and the weighted sum Σᵥ f(tᵥ ⊓ u) φᵥ as the output layer; then
-   the box theorem for `Deep`, with sizes. Index the vertices v by
-   mixed radix, so that sums over vertices are `Σ[<]`.
+2. *`UAT.PL.Lattice` (done).* The grid t i k = l i + k·h
+   (h = 1/[1+ M ], vertices v : ℕ → ℕ, v i ≤ N) and the hat at v,
+   written as the length of an interval cut by one grid cell per
+   coordinate:
+   φᵥ(x) = s · ((h ⊓ minᵢ (t i (vᵢ+1) − xᵢ)) − (0 ⊔ maxᵢ (t i vᵢ − xᵢ))) ⊔ 0
+   (s = 1 + M). This is the Freudenthal hat: s times the length of the
+   τ ∈ [0, h) for which x + τ·(1, …, 1) lies in the cube at v. Proved:
+   0 ≤ φᵥ (`hat-nonneg`); a nonzero hat has x within h of tᵥ
+   (`hat-near`); the partition of unity Σᵥ φᵥ(x) = 1 on the box
+   (`Σᵛ-hat`); and the error bound (`bound`), a convex combination.
+   *Plan change:* the partition of unity needs no sorting of
+   coordinates. Sum over vertices one coordinate at a time (`Σᵛ`): the
+   first coordinate's cell shrinks the interval, induction adds up the
+   rest, and the first coordinate's cells add up by telescoping
+   (`Σ-cut-length`, from the lattice identity `cut-⊔0`). The only ¬¬
+   split is "the cut is empty or x is near v", once per vertex in
+   `bound`.
+3. *`UAT.ReLU.Box` (done).* Each term φᵥ·f(pt v) is a `Deep` network
+   (`termᵈ`): the max of 0 and the d maps t i vᵢ − xᵢ by a chain of
+   `maxᵈ` (`loᵈ`), the min likewise (`hiᵈ`), side by side, then one
+   layer for s·f(pt v)·relu (hi − lo). The terms are summed by `Σᵈ`
+   over the vertices (`Σᵛᵈ`, following `Σᵛ`). The grid has
+   N = K·(1 + ω n) steps per coordinate, with Σᵢ ∣uᵢ − lᵢ∣ ≤ K.
+   *Plan changes:* chains instead of balanced trees, since a chain
+   follows `PL.Lattice`'s left fold step by step and needs no
+   associativity; the price is depth d + 1 instead of
+   ⌈log₂(d+1)⌉ + 1. Vertices are summed one coordinate at a time
+   (`Σᵛ`), not by mixed radix. New in `UAT.Net.Deep`: `post`,
+   `constᵈ`, `coordᵈ`, `padTo`, `zeroᵈ`, `⊕ᵈ`, `Σᵈ`, `castᵈ`, `+ᵗ`
+   (a depth addition under which a chain's depth computes), and the
+   statement `DeepReLU-UAT`.
+4. *`UAT.Link.Deep` (done).* `stackᴸ m ws n` is the `NN.Layer`
+   stack `dense ⊳ relu ▹ … ▹ dense` for hidden widths ws; `widths` and
+   `paramsᵈ` read a `Deep` network's. `fwd-link` is by induction on
+   the network, for a forward pass in any context whose input and
+   parameters have the network's values (`Match`); the reference
+   semantics of each layer unfolds by computation, so no substitution
+   lemma is needed. `deep-universal` transfers `DeepReLU-UAT`, and
+   `relu-uat-deep` is the box theorem for `NN.Layer` stacks.
+5. *Open:* balanced `maxᵈ` trees for depth ⌈log₂(d+1)⌉ + 1, proved
+   equal to the chains by associativity and commutativity of ⊔ and ⊓.
 
 **Phase 4: polynomials and deep sets.** `UAT.Poly.Bernstein` (1-D,
 then boxes), `UAT.Poly.Symmetric`, `UAT.Net.Set`, `UAT.Set`.

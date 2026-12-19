@@ -42,10 +42,18 @@ the code. Factorization.md §2 and UAT.md §6 point here.
 | `*-cancelʳ` | `Upstream.Field.Properties` | `Data.Real.Abstract.Field.Properties` | `AD.Body.Lin.Adjoint`, `AD.Body.Deriv.Prim`, `NN.Softmax.Stable` | x·k ≈ y·k, k # 0 ⇒ x ≈ y; from `*-⁻¹-cancelʳ` |
 | `≤⇒-≤0` | `Upstream.Field.Properties` | `Data.Real.Abstract.Field.Properties` | `UAT.PL.Interval` | x ≤ y ⇒ x − y ≤ 0; the dual of `≤⇒0≤-` (in `Field.Abs`) |
 | `convex` | `Upstream.Field.Abs` | `Data.Real.Abstract.Field.Abs` | `UAT.PL.Interval` | ∣(1−ρ)p + ρq∣ ≤ ε for ρ ∈ [0, 1], ∣p∣, ∣q∣ ≤ ε |
+| `∣x-t⊓u∣≤` | `Upstream.Field.Abs` | `Data.Real.Abstract.Field.Abs` | `UAT.PL.Lattice` (`bound`) | x ≤ u, ∣x − t∣ ≤ c ⇒ ∣x − t ⊓ u∣ ≤ c: clamping into the box keeps a grid point close |
 | `x⊔0-[-x]⊔0` | `Upstream.Field.Lattice` | `Data.Real.Abstract.Field.Lattice` | `UAT.Net.Deep` (`id-layer`, `max-layer`, `min-layer`) | x ⊔ 0 − (−x) ⊔ 0 ≈ x |
 | `x+[y-x]⊔0` | `Upstream.Field.Lattice` | `Data.Real.Abstract.Field.Lattice` | `UAT.Net.Deep` (`max-layer`) | x + (y − x) ⊔ 0 ≈ x ⊔ y |
 | `x-[x-y]⊔0` | `Upstream.Field.Lattice` | `Data.Real.Abstract.Field.Lattice` | `UAT.Net.Deep` (`min-layer`) | x − (x − y) ⊔ 0 ≈ x ⊓ y; by agda-reals' `-‿⊔` |
+| `x-x⊓y` | `Upstream.Field.Lattice` | `Data.Real.Abstract.Field.Lattice` | `cut-⊔0` | x − x ⊓ y ≈ (x − y) ⊔ 0 |
+| `[x⊔0-c]⊔0` | `Upstream.Field.Lattice` | `Data.Real.Abstract.Field.Lattice` | `cut-⊔0` | ((x ⊔ 0) − c) ⊔ 0 ≈ (x − c) ⊔ 0 for 0 ≤ c |
+| `cut-⊔0` | `Upstream.Field.Lattice` | `Data.Real.Abstract.Field.Lattice` | `Σ-cut-length` | t ≤ t′: the length of [a, b) ∩ [t, t′) is that of [a, b) ∩ (−∞, t′) minus that of [a, b) ∩ (−∞, t) (lengths (q − p) ⊔ 0); by distributivity, no case split |
 | `Σ-swap` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `UAT.Net.Deep` (`aff-∘`) | finite double sums commute |
+| `Σ-cut-length` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `UAT.PL.Lattice` (`Σᵛ-cut`) | the cells of a monotone grid covering [a, b] split its length (telescoping `cut-⊔0`) |
+| `Σ-0*` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `UAT.Net.Deep` (`constᵈ`), `Σ-δ` | Σᵢ 0 · x i ≈ 0 |
+| `δ` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `UAT.Net.Deep` (`coordᵈ`) | the Kronecker delta on ℕ, as 0# and 1# |
+| `Σ-δ` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `UAT.Net.Deep` (`coordᵈ`) | Σⱼ<m δ i j · x j ≈ x i for i < m |
 | `x≤y⇒x⊔y≈y` | `Upstream.Lattice.Properties` | `Data.Real.Abstract.Lattice.Properties` | `UAT.PL.Interval` (`relu-neg`) | |
 | `y≤x⇒x⊔y≈x` | `Upstream.Lattice.Properties` | `Data.Real.Abstract.Lattice.Properties` | `UAT.PL.Interval` (`relu-pos`) | |
 | `x≤y⇒x⊓y≈x` | `Upstream.Lattice.Properties` | `Data.Real.Abstract.Lattice.Properties` | `UAT.PL.Interval` | |

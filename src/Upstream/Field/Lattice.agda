@@ -8,6 +8,11 @@
 --   x⊔0-[-x]⊔0   x ⊔ 0 − (− x) ⊔ 0 ≈ x
 --   x+[y-x]⊔0    x + (y − x) ⊔ 0 ≈ x ⊔ y
 --   x-[x-y]⊔0    x − (x − y) ⊔ 0 ≈ x ⊓ y
+--   x-x⊓y        x − x ⊓ y ≈ (x − y) ⊔ 0
+--   [x⊔0-c]⊔0    ((x ⊔ 0) − c) ⊔ 0 ≈ (x − c) ⊔ 0, for 0 ≤ c
+--   cut-⊔0       for t ≤ t′, the length of [a, b) ∩ [t, t′) is the
+--                difference of the lengths of [a, b) ∩ (−∞, t′) and
+--                [a, b) ∩ (−∞, t), lengths written (q − p) ⊔ 0
 ------------------------------------------------------------------------
 
 open import Algebra.Core using (Op₁; Op₂)
@@ -23,15 +28,22 @@ module Upstream.Field.Lattice
 
 open import Algebra.Bundles using (CommutativeRing)
 open import Data.Integer.Base using (+_)
+open import Relation.Binary.Bundles using (Setoid)
 
 open IsOrderedHeytingField F
-open IsPseudoOrderedLattice L using (⊔-cong; ⊓-cong)
-open import Data.Real.Abstract.Lattice.Properties L using (⊔-comm; ⊓-comm)
+open IsPseudoOrderedLattice L using (⊔-cong; ⊓-cong; y≤x⊔y)
+open import Data.Real.Abstract.Lattice.Properties L
+  using (⊔-comm; ⊓-comm; ⊔-assoc; ⊓-assoc; ⊔-distribʳ-⊓)
+open import Upstream.Field.Properties F using (≤⇒-≤0)
+open import Upstream.Lattice.Properties L using (x≤y⇒x⊔y≈y; y≤x⇒x⊓y≈y)
 open import Data.Real.Abstract.Field.Lattice F L using (⊔-+-distribʳ; ⊓-+-distribʳ; -‿⊔)
 
 private
   CR : CommutativeRing a ℓ
   CR = record { isCommutativeRing = isCommutativeRing }
+
+  S : Setoid a ℓ
+  S = record { isEquivalence = isEquivalence }
 
 open import Data.Real.Abstract.Solver.Ring CR
 
@@ -62,3 +74,53 @@ x-[x-y]⊔0 x y =
   (trans (⊓-cong (solve 2 (λ x y → (:- (x :- y)) :+ x := y) refl x y)
                  (solve 1 (λ x → (:- con (+ 0)) :+ x := x) refl x))
          (⊓-comm y x))))
+
+x-x⊓y : ∀ x y → (x - (x ⊓ y)) ≈ ((x - y) ⊔ 0#)
+x-x⊓y x y =
+  trans (+-cong refl (-‿cong (sym (x-[x-y]⊔0 x y))))
+        (solve 2 (λ x r → x :- (x :- r) := r) refl x ((x - y) ⊔ 0#))
+
+[x⊔0-c]⊔0 : ∀ {c} → 0# ≤ c → ∀ x → (((x ⊔ 0#) - c) ⊔ 0#) ≈ ((x - c) ⊔ 0#)
+[x⊔0-c]⊔0 {c} 0≤c x =
+  trans (⊔-cong (trans (sym (⊔-+-distribʳ x 0# (- c))) (⊔-cong refl (+-identityˡ (- c)))) refl)
+  (trans (⊔-assoc (x - c) (- c) 0#)
+         (⊔-cong refl (x≤y⇒x⊔y≈y -c≤0)))
+  where
+  -c≤0 : (- c) ≤ 0#
+  -c≤0 = ≤-respˡ-≈ (+-identityˡ (- c)) (≤⇒-≤0 0≤c)
+
+cut-⊔0 : ∀ {t t′} → t ≤ t′ → ∀ a b →
+         (((b ⊓ t′) - (a ⊔ t)) ⊔ 0#) ≈ ((((t′ ⊓ b) - a) ⊔ 0#) - (((t ⊓ b) - a) ⊔ 0#))
+cut-⊔0 {t} {t′} t≤t′ a b = begin
+  ((p - (a ⊔ t)) ⊔ 0#)              ≈⟨ ⊔-cong lhs refl ⟩
+  ((u - c) ⊔ 0#)                    ≈⟨ [x⊔0-c]⊔0 (y≤x⊔y w 0#) u ⟨
+  (((u ⊔ 0#) - c) ⊔ 0#)             ≈⟨ x-x⊓y (u ⊔ 0#) c ⟨
+  ((u ⊔ 0#) - ((u ⊔ 0#) ⊓ c))       ≈⟨ +-cong (⊔-cong (+-cong (⊓-comm b t′) refl) refl)
+                                               (-‿cong (sym rhs)) ⟩
+  ((((t′ ⊓ b) - a) ⊔ 0#) - (((t ⊓ b) - a) ⊔ 0#)) ∎
+  where
+  open import Relation.Binary.Reasoning.Setoid S
+
+  p u w c : A
+  p = b ⊓ t′
+  u = p - a
+  w = t - a
+  c = w ⊔ 0#
+
+  -- a ⊔ t = (t − a) ⊔ 0 + a
+  a⊔t : (a ⊔ t) ≈ (c + a)
+  a⊔t = trans (⊔-comm a t)
+        (sym (trans (sym (⊔-+-distribʳ w 0# a))
+                    (⊔-cong (solve 2 (λ t a → (t :- a) :+ a := t) refl t a) (+-identityˡ a))))
+
+  lhs : (p - (a ⊔ t)) ≈ (u - c)
+  lhs = trans (+-cong refl (-‿cong a⊔t))
+              (solve 3 (λ p a c → p :- (c :+ a) := (p :- a) :- c) refl p a c)
+
+  -- t ⊓ b = p ⊓ t, as t ≤ t′
+  t⊓b : (t ⊓ b) ≈ (p ⊓ t)
+  t⊓b = sym (trans (⊓-assoc b t′ t) (trans (⊓-cong refl (y≤x⇒x⊓y≈y t≤t′)) (⊓-comm b t)))
+
+  rhs : (((t ⊓ b) - a) ⊔ 0#) ≈ ((u ⊔ 0#) ⊓ c)
+  rhs = trans (⊔-cong (trans (+-cong t⊓b refl) (sym (⊓-+-distribʳ p t (- a)))) refl)
+              (⊔-distribʳ-⊓ 0# u w)

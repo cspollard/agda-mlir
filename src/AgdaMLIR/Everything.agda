@@ -184,5 +184,8 @@ import UAT.Net.Shallow
 import UAT.Family
 import UAT.Net.Deep
 import UAT.PL.Interval
+import UAT.PL.Lattice
 import UAT.ReLU.Interval
+import UAT.ReLU.Box
 import UAT.Link.MLP
+import UAT.Link.Deep

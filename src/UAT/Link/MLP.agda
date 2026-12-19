@@ -17,8 +17,8 @@
 -- The program's relu is its max with 0, which LawfulReal leaves free
 -- at 0; with LawfulTies it is the lattice join (Semantics.Lawful.⊔≈∨),
 -- so the model needs LawfulDeriv (the lattice, Archimedes) and
--- LawfulTies at the float type s.  The only UAT module that imports
--- the compiler (UAT.md §2).
+-- LawfulTies at the float type s.  With UAT.Link.Deep, the only UAT
+-- modules that import the compiler (UAT.md §2).
 ------------------------------------------------------------------------
 
 open import Algebra.Bundles using (Semiring)

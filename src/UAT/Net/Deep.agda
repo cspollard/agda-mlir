@@ -17,6 +17,19 @@
 --   maxᵈ, minᵈ     the max and min of two scalar networks of depth D,
 --                  at depth D + 1 (x ⊔ y = x + (y − x) ⊔ 0, and dually)
 --   padᵈ           the same function one layer deeper (x = x ⊔ 0 − (−x) ⊔ 0)
+--   post B N       N with the affine map B after its output layer
+--   constᵈ, coordᵈ the constant c and the map c − x i, at depth 0
+--   padTo D        a depth-0 network as a depth-D one (padᵈ, D times)
+--   zeroᵈ, ⊕ᵈ, Σᵈ  the zero network, the sum of two scalar networks of
+--                  the same depth, a finite sum of them
+--   castᵈ, +ᵗ      depth bookkeeping: casting along D ≡ D′, and an
+--                  addition that recurses on its second argument
+--                  through the first, so suc D +ᵗ n is D +ᵗ suc n
+--
+-- The statement for deep networks (UAT.md, phase 3):
+--
+--   DeepReLU-UAT d D l u   ReLU networks of depth D are universal for
+--                          uniformly continuous targets on the box
 --
 -- Points and outputs are ℕ-indexed families (UAT.md §1); "side by
 -- side" is UAT.Family.pick.  Networks side by side share a depth; padᵈ
@@ -37,15 +50,16 @@ module UAT.Net.Deep
 open import Algebra.Bundles using (CommutativeRing)
 open import Data.Integer.Base using (+_)
 open import Data.Nat.Base as ℕ using (ℕ; zero; suc)
+import Data.Nat.Properties as ℕP
 open import Relation.Binary.PropositionalEquality.Core as ≡ using (_≡_)
 
 open IsOrderedHeytingField F
 open import Data.Real.Abstract.Series.Base F L
-  using (Σ[<_]_; Σ-cong<; Σ-cong; Σ-split; Σ-zero; Σ-+; Σ-*ˡ; Σ-*ʳ)
-open import Upstream.Series.Base F L using (Σ-swap)
+  using (Σ[<_]_; Σ-cong<; Σ-cong; Σ-split; Σ-zero; Σ-+; Σ-*ˡ; Σ-*ʳ; Σ-neg)
+open import Upstream.Series.Base F L using (Σ-swap; Σ-0*; δ; Σ-δ)
 open import Upstream.Field.Lattice F L using (x⊔0-[-x]⊔0; x+[y-x]⊔0; x-[x-y]⊔0)
 
-open import UAT.Base F L using (Point)
+open import UAT.Base F L using (Point; Universal; IsUniformlyContinuousᴮ)
 open import UAT.Family using (pick; pick-<; pick-+; pick-map)
 open import UAT.Net.Shallow F L using (Shallow; ⟦_⟧ˢ; relu)
 
@@ -358,3 +372,102 @@ padᵈ N = snoc N Bid Cid
 
 ⟦padᵈ⟧ : ∀ {m D} (N : Deep m D 1) x → ⟦ padᵈ N ⟧ᵈ x 0 ≈ ⟦ N ⟧ᵈ x 0
 ⟦padᵈ⟧ N x = trans (⟦snoc⟧ N Bid Cid x 0) (id-layer (⟦ N ⟧ᵈ x))
+
+------------------------------------------------------------------------
+-- An affine map after the output layer
+
+post : ∀ {m D n p} → Affine n p → Deep m D n → Deep m D p
+post B (out A)   = out (B ∘ᵃ A)
+post B (hid A N) = hid A (post B N)
+
+⟦post⟧ : ∀ {m D n p} (B : Affine n p) (N : Deep m D n) x j →
+         ⟦ post B N ⟧ᵈ x j ≈ aff B (⟦ N ⟧ᵈ x) j
+⟦post⟧ B (out A)   x j = aff-∘ B A x j
+⟦post⟧ B (hid A N) x j = ⟦post⟧ B N (λ i → relu (aff A x i)) j
+
+------------------------------------------------------------------------
+-- Constants and coordinates, at depth 0
+
+constᵈ : ∀ {m} → A → Deep m 0 1
+constᵈ c = out (record { W = λ _ _ → 0# ; b = λ _ → c })
+
+⟦constᵈ⟧ : ∀ {m} c x → ⟦ constᵈ {m} c ⟧ᵈ x 0 ≈ c
+⟦constᵈ⟧ {m} c x = trans (+-cong (Σ-0* m x) refl) (+-identityˡ c)
+
+coordᵈ : ∀ {m} → ℕ → A → Deep m 0 1
+coordᵈ i c = out (record { W = λ _ j → - δ i j ; b = λ _ → c })
+
+⟦coordᵈ⟧ : ∀ {m} i c x → i ℕ.< m → ⟦ coordᵈ {m} i c ⟧ᵈ x 0 ≈ (c - x i)
+⟦coordᵈ⟧ {m} i c x i<m =
+  trans (+-cong (trans (Σ-cong m (λ j → solve 2 (λ a b → (:- a) :* b := :- (a :* b)) refl (δ i j) (x j)))
+                (trans (Σ-neg (λ j → δ i j * x j) m) (-‿cong (Σ-δ m i x i<m))))
+                refl)
+        (+-comm (- x i) c)
+
+------------------------------------------------------------------------
+-- Padding, zero and sums
+
+padTo : ∀ {m} D → Deep m 0 1 → Deep m D 1
+padTo zero    N = N
+padTo (suc D) N = padᵈ (padTo D N)
+
+⟦padTo⟧ : ∀ {m} D (N : Deep m 0 1) x → ⟦ padTo D N ⟧ᵈ x 0 ≈ ⟦ N ⟧ᵈ x 0
+⟦padTo⟧ zero    N x = refl
+⟦padTo⟧ (suc D) N x = trans (⟦padᵈ⟧ (padTo D N) x) (⟦padTo⟧ D N x)
+
+zeroᵈ : ∀ {m D} → Deep m D 1
+zeroᵈ {D = zero}  = constᵈ 0#
+zeroᵈ {D = suc D} = hid {k = 0} (record { W = λ _ _ → 0# ; b = λ _ → 0# }) zeroᵈ
+
+⟦zeroᵈ⟧ : ∀ {m} D x → ⟦ zeroᵈ {m} {D} ⟧ᵈ x 0 ≈ 0#
+⟦zeroᵈ⟧ {m} zero x = ⟦constᵈ⟧ {m} 0# x
+⟦zeroᵈ⟧ (suc D) x = ⟦zeroᵈ⟧ D _
+
+Bsum : Affine 2 1
+Bsum = record { W = λ _ _ → 1# ; b = λ _ → 0# }
+
+infixl 6 _⊕ᵈ_
+
+_⊕ᵈ_ : ∀ {m D} → Deep m D 1 → Deep m D 1 → Deep m D 1
+N₁ ⊕ᵈ N₂ = post Bsum (N₁ ∥ N₂)
+
+⟦⊕ᵈ⟧ : ∀ {m D} (N₁ N₂ : Deep m D 1) x → ⟦ N₁ ⊕ᵈ N₂ ⟧ᵈ x 0 ≈ (⟦ N₁ ⟧ᵈ x 0 + ⟦ N₂ ⟧ᵈ x 0)
+⟦⊕ᵈ⟧ N₁ N₂ x =
+  trans (⟦post⟧ Bsum (N₁ ∥ N₂) x 0)
+  (trans (solve 2 (λ p q → ((con (+ 0) :+ (con (+ 1) :* p)) :+ (con (+ 1) :* q)) :+ con (+ 0) := p :+ q)
+                  refl (⟦ N₁ ∥ N₂ ⟧ᵈ x 0) (⟦ N₁ ∥ N₂ ⟧ᵈ x 1))
+         (+-cong (⟦∥⟧ N₁ N₂ x 0) (⟦∥⟧ N₁ N₂ x 1)))
+
+Σᵈ : ∀ {m D} → ℕ → (ℕ → Deep m D 1) → Deep m D 1
+Σᵈ zero    g = zeroᵈ
+Σᵈ (suc n) g = Σᵈ n g ⊕ᵈ g n
+
+⟦Σᵈ⟧ : ∀ {m D} n (g : ℕ → Deep m D 1) x → ⟦ Σᵈ n g ⟧ᵈ x 0 ≈ (Σ[< n ] λ k → ⟦ g k ⟧ᵈ x 0)
+⟦Σᵈ⟧ {D = D} zero    g x = ⟦zeroᵈ⟧ D x
+⟦Σᵈ⟧         (suc n) g x = trans (⟦⊕ᵈ⟧ (Σᵈ n g) (g n) x) (+-cong (⟦Σᵈ⟧ n g x) refl)
+
+------------------------------------------------------------------------
+-- Depth bookkeeping
+
+infixl 6 _+ᵗ_
+
+_+ᵗ_ : ℕ → ℕ → ℕ
+D +ᵗ zero  = D
+D +ᵗ suc n = suc D +ᵗ n
+
++ᵗ-≡ : ∀ D n → D +ᵗ n ≡ D ℕ.+ n
++ᵗ-≡ D zero    = ≡.sym (ℕP.+-identityʳ D)
++ᵗ-≡ D (suc n) = ≡.trans (+ᵗ-≡ (suc D) n) (≡.sym (ℕP.+-suc D n))
+
+castᵈ : ∀ {m D D′ n} → D ≡ D′ → Deep m D n → Deep m D′ n
+castᵈ ≡.refl N = N
+
+⟦castᵈ⟧ : ∀ {m D D′ n} (e : D ≡ D′) (N : Deep m D n) x j → ⟦ castᵈ e N ⟧ᵈ x j ≈ ⟦ N ⟧ᵈ x j
+⟦castᵈ⟧ ≡.refl N x j = refl
+
+------------------------------------------------------------------------
+-- The statement for deep networks
+
+DeepReLU-UAT : (d D : ℕ) (l u : Point) → Set _
+DeepReLU-UAT d D l u =
+  Universal d (Deep d D 1) (λ N x → ⟦ N ⟧ᵈ x 0) l u (IsUniformlyContinuousᴮ d l u)

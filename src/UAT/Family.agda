@@ -5,6 +5,7 @@
 --
 --   pick n p q   p and q side by side: p j for j < n, q (j − n) above
 --   drop n p     p shifted by n: drop n p j = p (n + j)
+--   x ∷ᶠ p       x in front of p: (x ∷ᶠ p) 0 = x, (x ∷ᶠ p) (1 + j) = p j
 --
 -- with pick-< and pick-+ reading the two halves, and pick-map (a
 -- pointwise function commutes with pick).  Used for networks placed
@@ -18,6 +19,12 @@ open import Data.Nat.Base as ℕ using (ℕ; zero; suc; s≤s)
 open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl)
 
 module _ {a} {A : Set a} where
+
+  infixr 5 _∷ᶠ_
+
+  _∷ᶠ_ : A → (ℕ → A) → ℕ → A
+  (x ∷ᶠ p) zero    = x
+  (x ∷ᶠ p) (suc j) = p j
 
   pick : ℕ → (ℕ → A) → (ℕ → A) → ℕ → A
   pick zero    p q j       = q j

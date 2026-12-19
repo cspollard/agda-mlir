@@ -1044,8 +1044,9 @@ to MLIR's dead-code removal).
    `src/UAT/`, separable for a later spin-off. Phases 0 (setting and
    statements), 1 (one-dimensional ReLU, `relu-uat`) and 2 (the link
    to `NN.MLP`, `relu-uat-mlp`) done; phase 3 (deep ReLU on boxes,
-   lattice route) under way: `UAT.Net.Deep` done, the hat functions
-   (`UAT.PL.Lattice`) next.
+   lattice route) done: `relu-uat-box` (`UAT.ReLU.Box`, d + 1 hidden
+   layers) and its transfer to `NN.Layer` stacks (`UAT.Link.Deep`,
+   `relu-uat-deep`). Next: phase 4 (polynomials, deep sets).
 Dropout is set aside.
 
 Earlier items, still open where marked:
@@ -1340,7 +1341,9 @@ proof routes, and the spin-off. They stay in this repository for now
 are done: the setting and statements (`UAT.Base`, `UAT.Net.Shallow`),
 the one-dimensional ReLU theorem `relu-uat` (`UAT.PL.Interval`,
 `UAT.ReLU.Interval`), and its transfer to `NN.MLP` (`UAT.Link.MLP`).
-Phase 3, deep ReLU networks on boxes, is under way (`UAT.Net.Deep`).
+Phase 3 has the box theorem for deep ReLU networks, `relu-uat-box`
+(`UAT.Net.Deep`, `UAT.PL.Lattice`, `UAT.ReLU.Box`), and its transfer
+to `NN.Layer` stacks, `relu-uat-deep` (`UAT.Link.Deep`).
 
 ### Pseudo-random numbers (RNG)
 
@@ -1958,6 +1961,12 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 
 ## 5. Status
 
+**2026-12-19 (universal approximation, phase 3 done; [UAT.md](UAT.md)):** `UAT.Link.Deep`: every `Deep` network is an `NN.Layer` stack `dense ⊳ relu ▹ … ▹ dense` (batch 1) whose reference semantics, in any model with `LawfulDeriv` and `LawfulTies`, is `⟦_⟧ᵈ` (`deep-link`, by induction on the network for a forward pass in any context; each layer's semantics unfolds by computation). Universality transfers (`deep-universal`), and `relu-uat-deep` is the box theorem for `NN.Layer` stacks with d + 1 hidden layers. Open: depth ⌈log₂(d+1)⌉ + 1 by balanced trees. Next: phase 4.
+
+**2026-12-19 (universal approximation, phase 3, step 3; [UAT.md](UAT.md)):** `UAT.ReLU.Box`: `relu-uat-box : IsArchimedean → ∀ d l u → DeepReLU-UAT d (suc d) l u`, so ReLU networks with d + 1 hidden layers are universal for uniformly continuous targets on every box in Aᵈ. The network is Σᵥ f(pt v)·φᵥ over the (N + 1)ᵈ hats of `UAT.PL.Lattice`; each hat's max and min are chains of `maxᵈ`/`minᵈ` that follow `PL.Lattice`'s folds step by step, so no associativity proof is needed (balanced trees, for depth ⌈log₂(d+1)⌉ + 1, are left open). `UAT.Net.Deep` gains `post`, `constᵈ`, `coordᵈ`, `padTo`, `zeroᵈ`, `⊕ᵈ`, `Σᵈ`, `castᵈ`, `+ᵗ` and the statement `DeepReLU-UAT`. Staged: `Σ-0*`, `δ`, `Σ-δ` (23 staged lemmas). Next: `UAT.Link` for `Deep`.
+
+**2026-12-19 (universal approximation, phase 3, step 2; [UAT.md](UAT.md)):** `UAT.PL.Lattice`: Freudenthal hat functions on a grid over a box, each the length of [0, h) cut by one grid cell per coordinate. Proved: `hat-nonneg`, `hat-near` (a nonzero hat has x within h of its vertex), the partition of unity `Σᵛ-hat`, and the interpolation error `bound`. The partition needs no sorting of coordinates: the vertex sum `Σᵛ` peels one coordinate at a time, and each coordinate's cells add up by telescoping. Staged for agda-reals: `x-x⊓y`, `[x⊔0-c]⊔0`, `cut-⊔0`, `Σ-cut-length`, `∣x-t⊓u∣≤` (20 staged lemmas); `UAT.Family` gains `_∷ᶠ_`. Next: `UAT.ReLU.Box`.
+
 **2026-12-19 (universal approximation, phase 3 started; [UAT.md](UAT.md)):** the lattice route, through Freudenthal hat functions. `UAT.Net.Deep`: deep ReLU networks (`Deep m D n`) with `fromShallow`, networks side by side (`diag`, `∥`), composition of affine maps and an appended layer (`∘ᵃ`, `snoc`), and the max, min and identity one layer deeper (`maxᵈ`, `minᵈ`, `padᵈ`), each with its semantics; `UAT.Family` (`pick`, moved from `UAT.ReLU.Interval`). Staged for agda-reals: `Σ-swap`, `x+[y-x]⊔0`, `x-[x-y]⊔0`, `x⊔0-[-x]⊔0` (15 staged lemmas). Next: `UAT.PL.Lattice`.
 
 **2026-12-19 (upstream ledger; [UPSTREAM.md](UPSTREAM.md)):** lemmas for agda-reals are now staged in `src/Upstream/`, in modules mirroring their agda-reals targets (same parameters), and listed in UPSTREAM.md (staged, proposals, already in agda-reals, upstreamed). `make upstream` (`test/upstream.py`, on the STYLE.md checklist) checks the import rule, that ledger and code agree, and that no staged lemma is already in its target. That check found three lemmas of `Algebra.Ordered.Lemmas` already in agda-reals (`pos⇒#0` = `0<⇒#0`, `nonneg+pos` = `0≤+0<`, `nonneg+nonneg` = `0≤+0≤`): the module is deleted, its users use agda-reals' names, and `pos+nonneg` (now `0<+0≤`) and `*-cancelʳ` are staged. Phase 1's generic lemmas (`≤⇒-≤0`, `convex`, the lattice facts behind `relu-pos`/`relu-neg`, the ¬¬ order split) and the join uniqueness behind `⊔≈∨` moved there too: 11 staged lemmas in 4 modules.
@@ -2053,10 +2062,13 @@ can't import it.
 | `UAT.Base F L` | Universal approximation, the setting ([UAT.md](UAT.md)): points `ℕ → A`, boxes `_∈ᴮ[_,_]`, `Close`, `IsUniformlyContinuousᴮ` (modulus), `Within` (error 1/[1+ n ]), `Universal`; imports only stdlib and agda-reals |
 | `UAT.Net.Shallow F L` | One-hidden-layer networks `Shallow` with `⟦_⟧ˢ` for an activation σ (sums `Σ[< n ]` of agda-reals), `relu x = x ⊔ 0`, and the statement `ReLU-UAT d l u` (phase 1 proves it at d = 1) |
 | `UAT.PL.Interval F L` | Piecewise-linear interpolation on a grid of step 1/[1+ M ] with ramps `relu (x − t k) − relu (x − t (k+1))`; `locate` (the segment, under ¬¬), `interp-seg`, and `bound` (the interpolation error from closeness to the grid values) |
-| `UAT.Family` | ℕ-indexed families side by side: `pick`, `drop`, `pick-<`, `pick-+`, `pick-map` |
-| `UAT.Net.Deep F L` | Deep ReLU networks `Deep m D n` and their semantics `⟦_⟧ᵈ`; `fromShallow`; side by side (`diag`, `∥`); `∘ᵃ`, `snoc`; `maxᵈ`, `minᵈ`, `padᵈ` (one layer deeper), each with its semantics |
-| `UAT.Link.MLP Rs ops s law dlaw ties` | the link to the compiler: `params`, `fromPoint`, `mlp-link` (`NN.MLP.mlp₂`, batch 1, one output, computes `⟦ N ⟧ˢ d relu`), `mlp-universal` (universality transfers from `Shallow`), `relu-uat-mlp` (phase 1 for `NN.MLP`); the only UAT module importing the compiler |
+| `UAT.PL.Lattice F L` | Freudenthal hats on a grid over a box: vertex sums `Σᵛ`, cuts `cut` (an interval cut by one cell per coordinate) and their partition `Σᵛ-cut`; in `Hats`: `hat`, `interp`, `hat-nonneg`, `hat-near`, `Σᵛ-hat` (partition of unity), `bound` (the interpolation error) |
+| `UAT.Family` | ℕ-indexed families: `pick` (side by side), `drop`, `_∷ᶠ_` (cons), `pick-<`, `pick-+`, `pick-map` |
+| `UAT.Net.Deep F L` | Deep ReLU networks `Deep m D n` and their semantics `⟦_⟧ᵈ`; `fromShallow`; side by side (`diag`, `∥`); `∘ᵃ`, `snoc`; `maxᵈ`, `minᵈ`, `padᵈ` (one layer deeper), each with its semantics; `post`, `constᵈ`, `coordᵈ`, `padTo`, `zeroᵈ`, `⊕ᵈ`, `Σᵈ`, `castᵈ`, `+ᵗ`; the statement `DeepReLU-UAT d D l u` |
+| `UAT.Link.MLP Rs ops s law dlaw ties` | the link to the compiler: `params`, `fromPoint`, `mlp-link` (`NN.MLP.mlp₂`, batch 1, one output, computes `⟦ N ⟧ˢ d relu`), `mlp-universal` (universality transfers from `Shallow`), `relu-uat-mlp` (phase 1 for `NN.MLP`); with `UAT.Link.Deep`, the only UAT modules importing the compiler |
+| `UAT.Link.Deep Rs ops s law dlaw ties` | the link for deep networks: `stackᴸ` (`NN.Layer` stacks of dense layers with ReLU), `widths`, `paramsᵈ`, `fwd-link`/`deep-link` (the stack computes `⟦ N ⟧ᵈ`), `deep-universal`, `relu-uat-deep` (the box theorem for the stacks) |
 | `UAT.ReLU.Interval F L` | `relu-uat : IsArchimedean → ∀ l u → ReLU-UAT 1 l u`: the interpolant as a `Shallow` network of width 2N (`Net.net≈interp`, `pick`) |
+| `UAT.ReLU.Box F L` | `relu-uat-box : IsArchimedean → ∀ d l u → DeepReLU-UAT d (suc d) l u`: the hat interpolant as a `Deep` network (`loᵈ`/`hiᵈ` chains of `maxᵈ`/`minᵈ`, `termᵈ`, `Σᵛᵈ`, `Net.net≈interp`) |
 | `Syntax.Prog.FreeMonad Σ` | Bridge theorem (2026-12-19): first-order `Prog` (`ret`, `call`, `share`) ≅ stdlib's `Cmds H ⋆ Ret B` (`toW`, `fromW`, inverse up to `_≈_`); `>=>` is its bind (`>=>-bind`), `ret` its return |
 | `Syntax.Prog.Term Σ` | Named-variable front end for `Prog` (2026-12-19): `Pg H Γ B` over contexts, written in do notation (`x ← readFrom …`, `value`, `for`, `while`, `if`, `withFile λ f → …`, `block`); `readAll`/`writeAll` for objects of tensors, one file each (`Names`); `compileᴾ` to `Prog`. `Syntax.Prog.Term.Sound`: `compile-soundᴾ` against the environment semantics `evalᴾ` |
 | `Semantics.Prog Σ R` | (M4) `⟦_⟧ᴾ` into `IO`; `exec`, and `execIn` from a world with input files; (scalars shown by a given `show` and read by a given `parse`, tensors as row-major `csv`, `while` on fuel), `exec` = `run` ∘ ⟦_⟧ᴾ; `pre-sem`, `seq-sem`, `keep-sem`, `bind-sem`, and the category laws of `>=>` up to ≈ᴾ |
