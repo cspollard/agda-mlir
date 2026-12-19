@@ -252,7 +252,7 @@ adds one should add an entry.
   reductions do (an all-zero ReLU window passes it to all four
   positions); the NumPy-trained inference CNN's script splits ties
   instead, the training replay follows the rule.
-- Symbolic zeros (`AD.Reverse.Rᵒ`, the fallback `grad` since 2026-12-19): a zero cotangent is
+- Symbolic zeros (`AD.Reverse.Rᵒ`, `grad` until 2026-12-19, now only the reference semantics): a zero cotangent is
   not propagated through rules, so computations such as `0 · y` are
   skipped. They are 0 for finite `y` but NaN in IEEE for `y = ±∞` or
   NaN, so where IEEE gradients would be NaN ours may be finite.
@@ -564,7 +564,8 @@ mode as CHAD-style functors `D⃗`, `D⃖` into `Σ_C L` and `Σ_C L^op` over a 
 linear fibre language (`Syntax.Lin`), both from `Syntax.Free.Universal`, with
 reverse derived by transposition.  Stages 0 and 1 are done, Stage 2 (forward
 mode) is done for scalar bodies and the Linalg generators; Stage 3 (reverse)
-is done up to retiring the old code: since 2026-12-19 `grad` is the emission
+is done up to retiring the old code (the pairing theorem for the new `grad`,
+`AD.Full.Lin.EmitCorrect`, is proved; Stage 4, kernels, is designed only): since 2026-12-19 `grad` is the emission
 of the transposed forward mode (`AD.Full.Lin.Emit`), with the same tests and
 MNIST gates passing (97.51%, 97.43%).  The code below (`AD.Reverse`,
 `AD.Body`, `AD.Full`, the bundle functor `AD.Forward`) stays as the reference
@@ -1657,6 +1658,8 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 - CSE inside region bodies.
 
 ## 5. Status
+
+**2026-12-19 (AD restructuring, on `dev/AD-restructure`; [ADPlan.md](ADPlan.md) 3b.4 to 3b.6, Stage 4):** `grad` is the emission of the transposed forward mode (`Rᵉ`, `AD.Full.Lin.Emit`) with no switch back to the hand-written `Rᵒ` (`AD.Select`); the specification (`dot`, `T`, `Def`, the generators' derivatives) is split from the `Correct` modules into `AD.Model`, `AD.Body.Semantics`, `AD.Full.Semantics`, which all the linear-fibre modules import; and `AD.Full.Lin.EmitCorrect` proves `Rᵉ f` is the transpose of `T f` (`rev-adjointᵉ`), the statement `AD.Reverse.Correct` proved for `Rᵒ`.  Left for retiring `AD.Reverse`/`AD.Body`/`AD.Full`: restating the derivative theorems (`*/Deriv`, `NN.Loss.Deriv`) for `Rᵉ`, the table in ADPlan.md 3b.5.  Stage 4 (a kernel generator and its transpose) is designed on paper in ADPlan.md and not started.  `make profile` 71.7 s in total, slowest module `AD.Full.Correct` 4.9 s; `make test-grad` (665 entries, 17 programs), `make mnist-train` (97.51%), `make mnist-train-cnn` (97.43%) as before.
 
 **2026-12-15 (AD restructuring, on `dev/AD-restructure`; plan and results in [ADPlan.md](ADPlan.md)):** the linear fibre language `Syntax.Lin` with its dagger and a semantic model proving the transpose theorem for every linear term (Stage 1); `Σ_C L` as a cartesian category and the generic forward functor `D⃗` with `D⃗ f = (f , tan f)` (Stage 2); the theorem that the bundle functor `D` agrees with `D⃗`, by `≡` for scalar bodies (`AD.Body.Lin.Correct`, with the integer tangent now the literal 0 in `D`) and up to integer tangents, entry by entry, for every Linalg generator (`AD.Linalg.Lin.Correct`); the transposes of the Linalg generators are Stage 3. `make profile` 58.6 s in total, no module over 1.2 s among the new ones; emitted code unchanged (`make test-forward`, `make size-forward` identical).
 
