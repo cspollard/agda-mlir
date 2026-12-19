@@ -9,6 +9,9 @@ import Syntax.Free
 import Syntax.Free.Core
 import Syntax.Free.Quotient
 import Syntax.Free.Relation
+import AD.Model
+import AD.Body.Semantics
+import AD.Full.Semantics
 import AD.Forward
 import AD.Forward.Correct
 import AD.Forward.Body
@@ -62,6 +65,7 @@ import AD.Full.Lin.Correct
 import AD.Full.Lin.Eval
 import AD.Full.Lin.EvalSem
 import AD.Full.Lin.Emit
+import AD.Full.Lin.EmitCorrect
 import AD.Select
 import AD.Full.Lin.Cotangent
 import Semantics.Tensor

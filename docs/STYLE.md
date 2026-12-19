@@ -94,7 +94,7 @@ expands it.
   `-with-rtsopts=-M4G`).
 - **Every module must type-check in under 60 s.** Check with
   `make profile`, which builds from scratch. Today the whole project
-  takes about 45 s (peak 1.9 GB) and the slowest module
+  takes about 72 s (2026-12-19; peak heap not re-measured, 1.9 GB earlier) and the slowest module
   (`AD.Full.Correct`) about 5 s.
   Split a module that approaches the limit.
 - **Measure small first.** Before running anything large (a long test

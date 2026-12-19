@@ -85,7 +85,7 @@ Before every commit the full checklist in
 | `src/Semantics/` | The reference semantics, the float oracle (`Float`), lawful scalars (`Lawful`), I/O |
 | `src/Codegen/` | SSA blocks, the `emit` functor, its correctness, and MLIR printing |
 | `src/Linear/` | Shapes, sums, Lin R, index and affine maps, einsum and its adjoints |
-| `src/AD/` | Reverse-mode AD (`Reverse`, `Body`, `Full`), its correctness theorems (`*/Correct`: the reverse derivative is the transpose of the tangent map), and the proofs that the tangents are true derivatives (`*/Deriv`; generic linear lemmas in `Linear.Deriv`) |
+| `src/AD/` | The default reverse mode `grad` is the emission of the transposed forward mode (`Lin/`, `Full/Lin/Emit`, `Select`; ADPlan.md), specified against `Model` and the `*/Semantics` modules and proved adjoint to the tangent map in `Full/Lin/EmitCorrect`. The earlier hand-written reverse mode (`Reverse`, `Body`, `Full`) stays as the reference until its derivative theorems are restated (ADPlan.md 3b.5). Correctness theorems (`*/Correct`: the reverse derivative is the transpose of the tangent map), and the proofs that the tangents are true derivatives (`*/Deriv`; generic linear lemmas in `Linear.Deriv`) |
 | `src/NN/` | MLP, CNN, softmax, losses, training step, random numbers |
 | `src/Surface/` | Surface syntax for tensor programs |
 | `src/Testing/` | Test programs, oracles and generators used by the `make test-*` targets |
