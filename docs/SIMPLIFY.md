@@ -185,6 +185,5 @@ and for `x = −0` (IEEE gives `+0`). Recorded in PLAN.md §1.8 (symbolic zeros)
 5. A wrong version of the rule must fail to type-check. Mutation-test it:
    break the right-hand side, check `Simplify.agda`, restore.
 6. Measure: `make size-forward` (its gradient column is `grad`, so `Rᵉ`, the
-   default; set `AD.Select.useLin = false` and rebuild to get `Rᵒ`'s
-   counts for comparison), then `make test-grad`, `make mnist-train` (97.51%) and
+   only one; `Rᵒ`'s counts are in ADPlan.md, 3b.4), then `make test-grad`, `make mnist-train` (97.51%) and
    `make mnist-train-cnn` (97.43%).
