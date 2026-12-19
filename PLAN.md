@@ -1023,8 +1023,8 @@ to MLIR's dead-code removal).
    family: scoped bodies return to their operation, so stdlib's bind,
    which substitutes at every leaf, is the wrong composition for them;
    a full W-type re-encoding would gain little.)
-   Proposed scope and order: "Authoring ergonomics" below (steps 1–4
-   done 2026-12-19; 5 and 6 left).
+   Proposed scope and order: "Authoring ergonomics" below (steps 1–5
+   done 2026-12-19; step 6 left).
 3. *Reach and impact*, alongside and after ergonomics: what limits who
    can use and build on the project, and the order to address it in
    (assessment of 2026-12-19, "Reach and impact" below): a statement
@@ -1194,6 +1194,22 @@ the rest.
    as before up to SSA names (`mnist-train` byte-identical).
 5. *Cleanup*: move the inference programs (`Testing.MLP`,
    `Testing.CNN`) onto the same pieces; update README's examples.
+   *Done 2026-12-19.* `NN.Classify`: a `Classifier` (network, a name
+   per parameter tensor, file prefixes, dir) gives the inference
+   `Prog` (read x and the parameters, logits once, write logits, their
+   softmax and the predicted classes), in the named front end.
+   `Testing.MLP` and `Testing.CNN` are instances (no more `Ctx`/`args`
+   projection chains), with the same file names as before, so the
+   trainers' outputs feed them unchanged. Emitted MLIR of `mlp`, `cnn`,
+   `mnist`, `cnn-mnist`, `mnist-trained`, `cnn-mnist-trained` is the
+   same up to SSA names; `mlp-expected` and `cnn-expected` are
+   byte-identical. README gains "What a program looks like" (layers,
+   the training `Task`, the inference program in `do` notation).
+   Exit of the ergonomics track met: both MNIST trainers are a record
+   each (91 and 105 lines with configs, headers and test drivers),
+   with accuracies unchanged; every front end is proven sound. Left:
+   step 6 (bridge theorem), and the open items under step 2 (`block`
+   as bind; names in context-generic helpers).
 6. *Bridge theorem* (cheap, any time): `Prog` without scoped
    operations ≅ `Data.Container.Indexed.FreeMonad`, our `>=>` agreeing
    with its bind there (item 2 of the order above).
@@ -1893,7 +1909,7 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 
 ## 5. Status
 
-**2026-12-19 (authoring ergonomics, steps 1–4; §4 "Authoring ergonomics"):** networks and SGD's update in the surface syntax (`Surface.Linalg`: `matmul`, `conv2d`, `maxPool2d`); a named-variable front end for effectful programs, `Syntax.Prog.Term` (do notation, `compileᴾ` proven by `compile-soundᴾ`), with the tensor surface generic in the signature (`Surface.Tensor`, `Surface.Full`); layers as components, `NN.Layer` (`mlp = dense ⊳ relu ▹ dense`, `net = conv ⊳ relu ⊳ pool ▹ dense`, initialisers included); and one training loop, `NN.Loop`, taking the optimiser as a parameter (`NN.Train.Optimiser`), of which `Testing.Train` and `Testing.TrainCNN` are instances. Emitted MLIR unchanged up to SSA names except the trainers' initialisation (one shared value); `make mnist-train` 97.51% (2.4 s), `make mnist-train-cnn` 97.43% (8.7 s). An assessment of the project's reach and what to do about it is in §4, "Reach and impact".
+**2026-12-19 (authoring ergonomics, steps 1–5; §4 "Authoring ergonomics"):** networks and SGD's update in the surface syntax (`Surface.Linalg`: `matmul`, `conv2d`, `maxPool2d`); a named-variable front end for effectful programs, `Syntax.Prog.Term` (do notation, `compileᴾ` proven by `compile-soundᴾ`), with the tensor surface generic in the signature (`Surface.Tensor`, `Surface.Full`); layers as components, `NN.Layer` (`mlp = dense ⊳ relu ▹ dense`, `net = conv ⊳ relu ⊳ pool ▹ dense`, initialisers included); and one training loop, `NN.Loop`, taking the optimiser as a parameter (`NN.Train.Optimiser`), of which `Testing.Train` and `Testing.TrainCNN` are instances; inference likewise through `NN.Classify` (`Testing.MLP`, `Testing.CNN`); README shows what a program looks like. Emitted MLIR unchanged up to SSA names except the trainers' initialisation (one shared value); `make mnist-train` 97.51% (2.4 s), `make mnist-train-cnn` 97.43% (8.7 s). An assessment of the project's reach and what to do about it is in §4, "Reach and impact".
 
 **2026-12-19 (AD restructuring finished and merged into `main`; [ADPlan.md](ADPlan.md) §0, 3b.4 to 3b.6, Stage 4):** `grad` is the emission of the transposed forward mode (`Rᵉ`, `AD.Full.Lin.Emit`) with no switch back to the hand-written `Rᵒ` (`AD.Select`); the specification (`dot`, `T`, `Def`, the generators' derivatives) is split from the `Correct` modules into `AD.Model`, `AD.Body.Semantics`, `AD.Full.Semantics`, which all the linear-fibre modules import; and `AD.Full.Lin.EmitCorrect` proves `Rᵉ f` is the transpose of `T f` (`rev-adjointᵉ`), the statement `AD.Reverse.Correct` proved for `Rᵒ`; `AD.Full.Lin.Domain` proves it on the specification's domain `M.Def f x` (`rev-adjoint-Def`, via `Def-tan`).  ADPlan.md was restructured: its §0 now holds the state, the finish line of the AD restructure and the parked items.  The derivative theorems (`AD.Full.Deriv`, `NN.Loss.Deriv`, `NN.Loss.Def`'s `*-correctᵉ`) are restated for `Rᵉ`, so the gradient `grad` emits is the one proved to be the true gradient.  The hand-written reverse mode `AD.Reverse`/`AD.Body`/`AD.Full` and its `Correct` proofs are deleted (ADPlan.md 3b.5; `AD.Reverse.Deriv` is now `AD.Model.Deriv`); `make profile` 64.7 s, slowest module `AD.Full.Deriv` 3.9 s, peak 1.9 GB.  Stage 2 is closed by decision: `D`'s fused Linalg rules are the kernel-family overrides and `D-correct` their proof, so no default rule is derived; `make bench-forward` baseline recorded (shipped rules 1.6–2.7× the primal; ADPlan.md §7, "Closing Stage 2").  Stage 4 (a kernel generator and its transpose) is designed on paper in ADPlan.md and not started.  `make test-grad` (665 entries, 17 programs), `make mnist-train` (97.51%), `make mnist-train-cnn` (97.43%) as before.
 
@@ -1977,9 +1993,9 @@ can't import it.
 | `Testing.TensorIO` | (M5) Tensor CSV round trips: writes files, reads them as f32 / i32 / rank-0 i64 tensors (mixed separators, negatives), prints them and transpose / matvec results. Run by `make test-io` |
 | `NN.MLP` | (M5) `denseᵗ` (matmul + broadcast bias), `relu`; the layer `dense` and `mlp = dense ⊳ relu ▹ dense` (NN.Layer); `mlp₂ = model mlp` for any sizes; `dense-entry` |
 | `NN.Layer` | Layers as components (2026-12-19): parameter object, forward pass on terms, initialiser `Key ⇒ Par`; `_▹_` (sequence, parameters paired, key split), `_⊳_` (then a parameter-free function), `model` |
-| `Testing.MLP` | (M5) MLP inference with inputs and weights read at run time; `expectedIn` (reference world from the files on disk, read by the driver); `small` (3×6→5→4) is checked by `make test-io`; `mnist` (784→128→10, 10000 images) by `make mnist` |
+| `Testing.MLP` | (M5) MLP inference with inputs and weights read at run time, an instance of `NN.Classify`; `expectedIn` (reference world from the files on disk, read by the driver); `small` (3×6→5→4) is checked by `make test-io`; `mnist` (784→128→10, 10000 images) by `make mnist` |
 | `NN.CNN` | (M5) conv 3×3 + channel bias, `relu`, 2×2 max-pool, dense as einsum `bhwc,hwck->bk`; sizes from pooled extents; layers `conv`, `dense` and `net = conv ⊳ relu ⊳ pool ▹ dense`, `cnn = model net` |
-| `Testing.CNN` | (M5) CNN inference with weights read at run time; `small` checked by `make test-io`, `mnist` by `make mnist` |
+| `Testing.CNN` | (M5) CNN inference with weights read at run time, an instance of `NN.Classify`; `small` checked by `make test-io`, `mnist` by `make mnist` |
 | `Testing.Oracle` | (M5) Σ = (Body ⊕ Cmp) ⊕ (Linalg ⊕ Iota), its oracle semantics (results memoised: `memo`, `fromTable`) and generator equality `eqΣ` |
 | `Signature.Iota` | (M5) `iota s n`, the index tensor k ↦ k; reference, printer (`linalg.index`), `eqIota`; `uitofpᵀ`; `scalarᵀ` (a word scalar as a rank-0 tensor) and the data-dependent `gather` (clamping, `BitOps.clampᵇ`; no reverse rule) |
 | `NN.Argmax` | (M5) row-wise argmax over `Linalg ⊕ Iota` (first maximum on ties) |
@@ -2004,6 +2020,7 @@ can't import it.
 | `Testing.Grad` | (M6) gradients vs central finite differences in the f64 oracle (16 losses, including sqrt/sin/cos, including convolutions, pools and the CNN), and the emitted gradient programs vs the oracle (`make test-grad`) |
 | `NN.Loss` | (M6) batch-mean softmax cross-entropy with a stable log-sum-exp |
 | `NN.Train` | (M6) `sgd` update on every float leaf; `Optimiser` (state, initial state, update) and `SGD`; `step`: one optimiser step from a loss via `grad` |
+| `NN.Classify` | Inference for a classifier (2026-12-19): a `Classifier` (network, parameter file names, prefixes) gives the `Prog` that reads the input and parameters and writes logits, softmax and predicted classes |
 | `NN.Loop` | The training loop as one combinator (2026-12-19): a `Task` (network, preprocessing, loss, optimiser, parameter file names, schedule) gives the whole training `Prog`: initialise or read, load the data once, shuffle per epoch, one step per batch, write the parameters |
 | `Testing.Train` | (M6) minibatch SGD training of a two-layer MLP, an instance of `NN.Loop`: training set read once into memory, batches gathered by a per-epoch Feistel permutation (`NN.Random.permutationRow`, `gather`); initial parameters read or, given `seed`, generated in the program by the layers' initialisers (He, `NN.Random.he`); `small` (reference-checked), `mnist` (`make mnist-train`, He init, shuffle seed 0, 97.51%) |
 | `Testing.TrainCNN` | (M6) the same for `NN.CNN` (window reads differentiated by `scatterᵃ`); `small` (reference-checked, `train-cnn`), `mnist` (`make mnist-train-cnn`, He init, shuffle seed 0, 97.43%) |

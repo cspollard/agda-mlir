@@ -24,6 +24,43 @@ through MLIR.
   checked against NumPy. The emitted code is single-threaded and
   competitive with single-threaded NumPy/OpenBLAS.
 
+## What a program looks like
+
+A network is a composition of layers (`NN.Layer`), each carrying its
+parameters and their initialiser; the forward passes are terms with
+named variables (`Surface.Linalg`; float evidence `{fl = fl}` elided):
+```agda
+denseᵗ x p = map₂ id′ (fromⁱ π₂ⁱ) (λ a c → a + c) (matmul x (fst p)) (snd p)   -- NN.MLP
+mlp b n h m = dense b n h ⊳ relu ▹ dense b h m
+net         = conv ⊳ relu ⊳ pool ▹ dense                                -- NN.CNN
+```
+Training is one record for the loop combinator `NN.Loop`, which builds
+the whole effectful program: initialise (He, from a seed) or read the
+parameters, load the data once, shuffle each epoch, take one optimiser
+step per batch with the gradient from `grad`, write the parameters
+(`Testing.Train`):
+```agda
+task = record
+  { net = mlp s fl b n h m ; prep = Loop.divideBy s fl _ 255 ; loss = crossEntropy s fl b m
+  ; optimiser = SGD _ k d
+  ; files = ("w1" , "b1") , ("w2" , "b2") ; initial = "init_" ; trained = ""
+  ; dir = dir ; nb = nb ; epochs = epochs ; seed = seed ; shuffle = shuffle }
+```
+Inference is the same for `NN.Classify` (`Testing.MLP`, `Testing.CNN`).
+Effectful programs are written in `do` notation with named results
+(`Syntax.Prog.Term`, proven to compile to what it means), for example
+the body of `NN.Classify.program`:
+```agda
+program = compileᴾ do
+  x ← readFrom (path "" "x") (ι b ⊗ Zx) s
+  p ← readAll (path params) (Par net) files
+  y ← value (call (lin (model net)) (x , p))
+  writeTo (path out "logits") y
+  writeTo (path out "probs") (call (lin (softmaxPF s fl π₁ⁱ _)) (y , ⟨⟩))
+  writeTo (path out "pred") (call (li (argmax s fl b m)) y)
+  return (op (inj₁ (inj₁ (inj₁ (const i32 0)))) ⟨⟩)
+```
+
 ## Documentation
 
 | Document | What it covers |
@@ -81,14 +118,14 @@ Before every commit the full checklist in
 
 | Path | Contents |
 |---|---|
-| `src/Syntax/` | Types, signatures, the free cartesian category and its universal property, effectful programs |
+| `src/Syntax/` | Types, signatures, the free cartesian category and its universal property, named terms (`Term`), effectful programs (`Prog`) and their named front end (`Prog/Term`) |
 | `src/Signature/` | The primitives: `Arith`, `Real` (float ops and integer bit ops), `Cmp`, `Linalg` (maps, reductions, windows, convolutions), `Iota`, `Raw`, `Defined` |
 | `src/Semantics/` | The reference semantics, the float oracle (`Float`), lawful scalars (`Lawful`), I/O |
 | `src/Codegen/` | SSA blocks, the `emit` functor, its correctness, and MLIR printing |
 | `src/Linear/` | Shapes, sums, Lin R, index and affine maps, einsum and its adjoints |
 | `src/AD/` | The default reverse mode `grad` is the emission of the transposed forward mode (`Lin/`, `Full/Lin/Emit`, `Select`; ADPlan.md), specified against `Model` and the `*/Semantics` modules and proved adjoint to the tangent map in `Full/Lin/EmitCorrect`. The proofs that the tangents are true derivatives and that `grad` computes the true gradient (`*/Deriv`, `Model/Deriv`; generic linear lemmas in `Linear.Deriv`); the forward-mode bundle functor (`Forward`). The earlier hand-written reverse mode was deleted on 2026-12-19 (ADPlan.md 3b.5) |
-| `src/NN/` | MLP, CNN, softmax, losses, training step, random numbers |
-| `src/Surface/` | Surface syntax for tensor programs |
+| `src/NN/` | Layers (`Layer`), MLP, CNN, softmax, argmax, losses, optimisers (`Train`), the training loop (`Loop`), inference (`Classify`), random numbers |
+| `src/Surface/` | Surface syntax for tensor programs (`Linalg`, and `Full` over the whole signature) |
 | `src/Testing/` | Test programs, oracles and generators used by the `make test-*` targets |
 | `src/Driver/Main.agda` | The generator executable (the only module that isn't `--safe`) |
 | `runtime/rt.c` | C runtime: I/O, CSV reader, `memrefCopy` |

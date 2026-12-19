@@ -106,6 +106,7 @@ import Testing.Forward
 import Testing.ForwardBench
 import Testing.IO
 import Testing.TensorIO
+import NN.Classify
 import NN.Layer
 import NN.Loop
 import NN.MLP

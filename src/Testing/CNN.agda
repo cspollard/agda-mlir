@@ -1,119 +1,62 @@
 {-# OPTIONS --without-K --safe #-}
 
 ------------------------------------------------------------------------
--- M5 test: CNN inference (NN.CNN) with weights loaded at run time.
+-- M5 test: CNN inference (NN.CNN) with weights loaded at run time, an
+-- instance of NN.Classify.
 --
 -- Like Testing.MLP: the program reads x.csv and the parameters (conv
 -- kernel and bias, dense weights and bias; prefixed `cnn_`) from `dir`,
--- and writes cnn_logits.csv and cnn_probs.csv.  `small` is checked by
--- make test-io against the reference world (seeded from disk by the
--- driver); `mnist` by make mnist against NumPy.
+-- and writes cnn_logits.csv, cnn_probs.csv and cnn_pred.csv.  `small`
+-- is checked by make test-io against the reference world (seeded from
+-- disk by the driver); `mnist` by make mnist against NumPy.
 ------------------------------------------------------------------------
 
 module Testing.CNN where
 
-open import Data.Fin.Base using (zero)
-open import Data.List.Base using (List; []; _∷_)
+open import Data.List.Base using (List; [])
 open import Data.Nat.Base using (ℕ)
 open import Data.Product.Base using (_,_) renaming (_×_ to _∧_)
-open import Data.String.Base using (String; _++_)
-open import Data.Sum.Base using (inj₁; inj₂)
+open import Data.String.Base using (String)
 open import Data.Unit.Base using (tt)
 
-open import Syntax.Ty
-open import Syntax.Sig using (Sig; _⊕_)
-open import Linear.Index using (Prod; ι; _⊗_; π₁ⁱ)
-open import Signature.Arith using (const; S)
-open import Signature.Real using (Body; printBody)
-import Signature.Real
-open import Signature.Cmp as Cmp using (Cmp; printCmp)
-open import Signature.Linalg using (Linalg; Tsr; printLinalg)
-import Signature.Linalg
-open import Codegen.Emit using (_⊕ᴱ_)
-open import NN.CNN using (cnn; module Sizes)
-open import NN.Softmax using (softmaxPF)
-import Syntax.Free Linalg as FL
-
-open import Testing.Oracle using (Σ; ⟦_⟧ᴳ; eqΣ)
-
-open import Syntax.Free Σ hiding (Δ)
-open import Syntax.Prog Σ
-open import Syntax.Free.Subst Linalg Σ using (rename)
-import Syntax.Free.Subst
-open import NN.Argmax using (LI; argmax)
-import Syntax.Free LI as FI
-open import Signature.Iota using (printIota)
+open import Syntax.Ty using (f32; i32)
+open import Linear.Index using (Prod; ι; _⊗_)
+open import Signature.Arith using (S)
+open import Signature.Full using (Σ; printΣ; eqΣ)
+open import Testing.Oracle using (⟦_⟧ᴳ)
+open import Syntax.Prog Σ using (Prog)
+import NN.Classify as C
+open import NN.CNN using (net; module Sizes)
+open import Signature.Linalg.Conv using (Ext)
 
 record Net : Set where
   field
     b c f kh kw ph pw m : ℕ
     dir                 : String
 
-module _ (net : Net) where
-  open Net net
-  open Sizes f32 tt b c f kh kw ph pw m
+module _ (cfg : Net) where
+  open Net cfg
+  open Sizes f32 tt b c f kh kw ph pw m using (oh; ow)
 
-  path : String → String
-  path p = dir ++ "/" ++ p
+  -- One image.
+  Img : Prod
+  Img = ι (Ext 1 oh kh) ⊗ ι (Ext 1 ow kw) ⊗ ι c
+
+  classifier : C.Classifier f32 tt b Img m
+  classifier = record
+    { net = net f32 tt {b} {c} {f} {kh} {kw} {ph} {pw} {m} ; files = ("k" , "kb") , ("w" , "wb")
+    ; params = "cnn_" ; out = "cnn_" ; dir = dir }
 
   -- The files the program reads.
   inputs : List String
-  inputs = List.map path ("x.csv" ∷ "cnn_k.csv" ∷ "cnn_kb.csv" ∷ "cnn_w.csv" ∷ "cnn_wb.csv" ∷ [])
-    where import Data.List.Base as List
+  inputs = C.inputs f32 tt b Img m classifier
 
-  private
-    T : Prod → Obj
-    T P = Tsr P f32
-
-    Ctx : Obj
-    Ctx = ((((𝟙 × T Input) × T Kernel) × T (ι f)) × T Dense) × T (ι m)
-
-    args : Ctx ⇒ T Input × ((T Kernel × T (ι f)) × (T Dense × T (ι m)))
-    args = ⟨ π₂ ∘ π₁ ∘ π₁ ∘ π₁ ∘ π₁
-           , ⟨ ⟨ π₂ ∘ π₁ ∘ π₁ ∘ π₁ , π₂ ∘ π₁ ∘ π₁ ⟩ , ⟨ π₂ ∘ π₁ , π₂ ⟩ ⟩ ⟩
-
-    lin : ∀ {A B} → A FL.⇒ B → A ⇒ B
-    lin = rename (λ g → inj₂ (inj₁ g))
-
-    li : ∀ {A B} → A FI.⇒ B → A ⇒ B
-    li = Syntax.Free.Subst.rename LI Σ inj₂
-
-    logits : Ctx ⇒ T (ι b ⊗ ι m)
-    logits = lin (cnn f32 tt {b} {c} {f} {kh} {kw} {ph} {pw} {m}) ∘ args
-
-    -- The logits are computed once and bound (share); these read them.
-    Ctx′ : Obj
-    Ctx′ = Ctx × T (ι b ⊗ ι m)
-
-    probs : Ctx′ ⇒ T (ι b ⊗ ι m)
-    probs = lin (softmaxPF f32 tt π₁ⁱ tt) ∘ ⟨ π₂ , ! ⟩
-
-    -- The predicted class of each row (NN.Argmax).
-    pred : Ctx′ ⇒ T (ι b)
-    pred = li (argmax f32 tt b m) ∘ π₂
-
-    readFrom : ∀ {Γ} → String → ∀ P → Prog 0 Γ (T P)
-    readFrom p P = withFile (path p) read (readTᴾ zero P f32) (ret π₂)
-
-    writeTo : ∀ {Γ} → String → ∀ {P} → Γ ⇒ T P → Prog 0 Γ 𝟙
-    writeTo p {P} t = withFile (path p) write (printTᴾ (file zero) P f32 t) (ret !)
-
-  program : Prog 0 𝟙 (S i32)
-  program =
-    readFrom "x.csv"      Input  >>=ᴾ
-    readFrom "cnn_k.csv"  Kernel >>=ᴾ
-    readFrom "cnn_kb.csv" (ι f)  >>=ᴾ
-    readFrom "cnn_w.csv"  Dense  >>=ᴾ
-    readFrom "cnn_wb.csv" (ι m)  >>=ᴾ
-    share logits (
-    writeTo "cnn_logits.csv" π₂ ⨾
-    writeTo "cnn_probs.csv" probs ⨾
-    writeTo "cnn_pred.csv" pred ⨾
-    ret (gen (inj₁ (inj₁ (inj₁ (const i32 0)))) ∘ !))
+  program : Prog 0 _ (S i32)
+  program = C.program f32 tt b Img m classifier
 
 ------------------------------------------------------------------------
 
-open import Codegen.Prog ((printBody ⊕ᴱ printCmp) ⊕ᴱ (printLinalg ⊕ᴱ printIota)) eqΣ using () renaming (program to emitProgram)
+open import Codegen.Prog printΣ eqΣ using () renaming (program to emitProgram)
 
 mlir : Net → String
 mlir net = emitProgram (program net)
