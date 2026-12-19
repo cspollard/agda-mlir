@@ -6,7 +6,8 @@
 -- Like Testing.Train, for the convolutional network: reads initial
 -- parameters (init_k.csv, init_kb.csv, init_w.csv, init_wb.csv:
 -- kernel, its bias, dense weights and bias) or, given a seed, generates
--- them (He initialisation with fan-ins kh·kw·c and ph·pw·f, NN.Random.he,
+-- them (the layers' initialisers, NN.Layer: He initialisation with
+-- fan-ins kh·kw·c and ph·pw·f, NN.Random.he,
 -- kernel from the first key split from the seed, dense weights from the
 -- second; zero biases) and writes them to those files; then reads
 -- the training images (train_x.csv: nb·b rows of h·w·c pixel values,
@@ -48,7 +49,8 @@ import Signature.Real as Re
 open import Signature.Linalg using (Linalg; Tsr; map; []; _∷_)
 import Syntax.Free Body as B
 import Syntax.Free Linalg as FL
-open import NN.CNN using (cnn; module Sizes)
+open import NN.CNN using (cnn; net; module Sizes)
+open import NN.Layer using (init)
 open import Signature.Linalg.Conv using (Ext)
 open import NN.Loss using (crossEntropy)
 open import NN.Train using (step)
@@ -175,22 +177,12 @@ module _ (cfg : Config) where
         readFrom "init_wb.csv" (ι m)  >>=ᴾ
         k
       start (just sd) k =
-        share (he Kernel (suc kh · suc kw · c) ∘ π₁ ∘ keys) (
-        share (zeros (ι f)) (
-        share (he Dense (suc ph · suc pw · f) ∘ π₂ ∘ keys) (
-        share (zeros (ι m)) (
-        writeTo "init_k.csv"  (π₂ ∘ π₁ ∘ π₁ ∘ π₁) ⨾
-        writeTo "init_kb.csv" (π₂ ∘ π₁ ∘ π₁) ⨾
-        writeTo "init_w.csv"  (π₂ ∘ π₁) ⨾
-        writeTo "init_wb.csv" π₂ ⨾
-        k))))
-        where
-          keys : ∀ {Γ} → Γ ⇒ R.Key × R.Key
-          keys = RS.rename inj₂ (R.split F′.∘ R.key sd)
-          he : ∀ Q → ℕ → R.Key ⇒ T Q
-          he Q fanIn = RS.rename inj₂ (R.he Q s {fl} fanIn)
-          zeros : ∀ {Γ} Q → Γ ⇒ T Q
-          zeros Q = lin (FL.gen (map s [] (B.gen (inj₁ (const s 0))))) ∘ !
+        share (RS.rename inj₂ (init (net s fl {b} {c} {f} {kh} {kw} {ph} {pw} {m}) F′.∘ R.key sd)) (
+        writeTo "init_k.csv"  (π₁ ∘ π₁ ∘ π₂) ⨾
+        writeTo "init_kb.csv" (π₂ ∘ π₁ ∘ π₂) ⨾
+        writeTo "init_w.csv"  (π₁ ∘ π₂ ∘ π₂) ⨾
+        writeTo "init_wb.csv" (π₂ ∘ π₂ ∘ π₂) ⨾
+        pre ⟨ ⟨ ⟨ ⟨ ! , π₁ ∘ π₁ ∘ π₂ ⟩ , π₂ ∘ π₁ ∘ π₂ ⟩ , π₁ ∘ π₂ ∘ π₂ ⟩ , π₂ ∘ π₂ ∘ π₂ ⟩ k)
 
       train : Prog 0 𝟙 (S i32)
       train =

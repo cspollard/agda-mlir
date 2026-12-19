@@ -1147,6 +1147,22 @@ the rest.
    `mlp = dense n h ▹ relu ▹ dense h m`. Open: whether parameter
    objects stay nested pairs or get names (then printing to
    `w1.csv`, … can follow the names).
+   *Done 2026-12-19.* `NN.Layer`: `Layer A B` has `Par`, a forward
+   pass on terms (`fwd`), and `init : Key ⇒ Par`; `l ▹ k` pairs the
+   parameters and splits the key (l from the first child, k from the
+   second), `l ⊳ f` post-composes a function without parameters, and
+   `model l : A × Par l ⇒ B` is the closed program. `NN.MLP.dense` and
+   `NN.CNN.conv`/`dense` are layers (He weights, zero biases; the
+   term-level passes are now `denseᵗ`, `convᵗ`), and the networks are
+   `mlp = dense b n h ⊳ relu ▹ dense b h m` and
+   `net = conv ⊳ relu ⊳ pool ▹ dense`; `mlp₂ = model mlp` and
+   `cnn = model net` equal their old definitions by `refl`
+   (`mlp₂-unfold`, `cnn-unfold`), so all inference and gradient programs
+   emit the same MLIR. Both trainers now initialise from the layers'
+   `init` (one shared value in place of two separate halves): the
+   initial parameters match the NumPy replay as before (max |diff|
+   2.98e-08), and training gives 97.51% and 97.43% as before. Parameter
+   objects stay nested pairs; the trainers name the files.
 4. *A training-loop combinator* `NN.Loop`, from steps 2 and 3: given
    a model, a loss, and a config (files, batch size, epochs, learning
    rate, seeds), the `Prog` that `Testing.Train` writes by hand

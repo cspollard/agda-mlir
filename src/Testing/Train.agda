@@ -5,9 +5,10 @@
 -- in the named front end (Syntax.Prog.Term).
 --
 -- The program reads initial parameters (init_w1.csv, init_b1.csv,
--- init_w2.csv, init_b2.csv) or, given a seed, generates them (He
--- initialisation, NN.Random.he, from the keys split from the seed:
--- w1 from the first, w2 from the second; zero biases) and writes them
+-- init_w2.csv, init_b2.csv) or, given a seed, generates them (the
+-- layers' initialisers, NN.Layer: He initialisation, NN.Random.he, from
+-- the keys split from the seed, w1 from the first, w2 from the second;
+-- zero biases) and writes them
 -- to those files; then reads the training inputs (train_x.csv: nb·b
 -- rows of pixel values, scaled by 1/255 in the program) and one-hot
 -- targets (train_y.csv) into memory once, and for each epoch e shuffles
@@ -47,7 +48,8 @@ import Signature.Real as Re
 open import Signature.Linalg using (Linalg; Tsr; map; []; _∷_)
 import Syntax.Free Body as B
 import Syntax.Free Linalg as FL
-open import NN.MLP using (mlp₂)
+open import NN.MLP using (mlp; mlp₂)
+open import NN.Layer using (init)
 open import NN.Loss using (crossEntropy)
 open import NN.Train using (step)
 open import Signature.Full using (Σ; eqΣ; printΣ)
@@ -142,22 +144,12 @@ module _ (cfg : Config) where
         b2 ← readFrom (path "init_b2.csv") (ι m) s
         return ((w1 , b1) , (w2 , b2))
       start (just sd) = do
-        w1 ← value (call (he (ι n ⊗ ι h) n ∘ π₁ ∘ keys) ⟨⟩)
-        b1 ← value (call (zeros (ι h)) ⟨⟩)
-        w2 ← value (call (he (ι h ⊗ ι m) h ∘ π₂ ∘ keys) ⟨⟩)
-        b2 ← value (call (zeros (ι m)) ⟨⟩)
-        writeTo (path "init_w1.csv") w1
-        writeTo (path "init_b1.csv") b1
-        writeTo (path "init_w2.csv") w2
-        writeTo (path "init_b2.csv") b2
-        return ((w1 , b1) , (w2 , b2))
-        where
-          keys : 𝟙 ⇒ R.Key × R.Key
-          keys = RS.rename inj₂ (R.split F′.∘ R.key sd)
-          he : ∀ Q → ℕ → R.Key ⇒ T Q
-          he Q fanIn = RS.rename inj₂ (R.he Q s {fl} fanIn)
-          zeros : ∀ Q → 𝟙 ⇒ T Q
-          zeros Q = lin (FL.gen (map s [] (B.gen (inj₁ (const s 0))))) ∘ !
+        p ← value (call (RS.rename inj₂ (init (mlp s fl b n h m) F′.∘ R.key sd)) ⟨⟩)
+        writeTo (path "init_w1.csv") (fst (fst p))
+        writeTo (path "init_b1.csv") (snd (fst p))
+        writeTo (path "init_w2.csv") (fst (snd p))
+        writeTo (path "init_b2.csv") (snd (snd p))
+        return p
 
       -- Each epoch e shuffles with its key; batch j is the rows
       -- σ (j·b + i) of the data.
