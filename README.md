@@ -14,7 +14,9 @@ through MLIR.
   `IsDerivative`), for scalar bodies and tensor programs alike, so the
   computed gradient is the true gradient, on the domain and away from
   ties of max. This includes the MNIST cross-entropy loss
-  (`NN.Loss.Deriv`).
+  (`NN.Loss.Deriv`). (Being ported: these theorems are stated for the
+  earlier reverse mode `Rᵒ`; the emitted `grad` is proved adjoint to the
+  tangent map, and the restatement for it is [ADPlan.md](ADPlan.md) §0.)
 - **Proofs are over abstract scalars** (agda-reals' ordered Heyting
   fields), never Agda floats. Emitted code is correct only up to
   floating-point effects, and every known deviation is listed in
@@ -32,7 +34,7 @@ through MLIR.
 | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | How to measure, how the pipeline and schedule work, how to add a schedule rule, current numbers |
 | [docs/SIMPLIFY.md](docs/SIMPLIFY.md) | The simplifying dagger `_ᵀˢ`: every rewrite and fusion rule, what is deliberately not a rule, and how the proofs line up |
 | [PLAN.md](PLAN.md) | Design (§1), milestones (§2), risks (§3), detailed work log and next steps (§4), status and module-by-module reference (§5) |
-| [ADPlan.md](ADPlan.md) | The plan for automatic differentiation as CHAD-style functors (forward `D⃗`, reverse `D⃖`) over a linear fibre language: design, stages 0–6, results of each finished stage (§7). Stages 0–1 and most of 2 are done |
+| [ADPlan.md](ADPlan.md) | The plan for automatic differentiation as CHAD-style functors (forward `D⃗`, reverse `D⃖`) over a linear fibre language: design, stages 0–6, results and log (§7). §0 gives the current state, the remaining steps (derivative theorems for the new `grad`, retiring the old reverse mode) and the parked items |
 | [DesignRoadmap.md](DesignRoadmap.md) | Review of the architecture, open design questions, the literature notes and spikes behind ADPlan.md |
 | [Factorization.md](Factorization.md) | Which parts of the project could be separate libraries |
 | PLAN.md §1.8 | Every place where emitted code deviates from IEEE 754 or from what the proofs say. Must be kept current |

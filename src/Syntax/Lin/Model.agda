@@ -105,6 +105,21 @@ module Semantics {d : Level} (⟦_⟧ᴳ : Ev.Gens)
     cong₂ (plusV Y) (reindex-sem h f x (proj₁ v)) (reindex-sem h g x (proj₂ v))
   reindex-sem h (lgen l p)  x v = ≡refl
 
+  -- The same for domains: a term is defined at the reindexed point when
+  -- the original is defined at its image (used to carry the domain of a
+  -- composite's derivative, AD.Body.Lin.Domain).
+  reindex-Def : (h : Γ ⇒ Θ) (t : Lin Θ X Y) (x : Ev.⟦ Γ ⟧ₒ) →
+                DefL t (⟦ h ⟧ x) → DefL (reindex h t) x
+  reindex-Def h idˡ         x d        = tt
+  reindex-Def h (g ∘ˡ f)    x (a , b)  = reindex-Def h f x a , reindex-Def h g x b
+  reindex-Def h 0ˡ          x d        = tt
+  reindex-Def h (f +ˡ g)    x (a , b)  = reindex-Def h f x a , reindex-Def h g x b
+  reindex-Def h π₁ˡ         x d        = tt
+  reindex-Def h π₂ˡ         x d        = tt
+  reindex-Def h ⟨ f , g ⟩ˡ  x (a , b)  = reindex-Def h f x a , reindex-Def h g x b
+  reindex-Def h [ f , g ]ˡ  x (a , b)  = reindex-Def h f x a , reindex-Def h g x b
+  reindex-Def h (lgen l p)  x d        = d
+
   -- The transpose theorem.
   module Adjoint (Λᵀ : ∀ {P X Y} → Λ P X Y → Lin P Y X)
     (adjΛ : ∀ {P X Y} (l : Λ P X Y) (q : Ev.⟦ P ⟧ₒ) (b : Vec Y) (v : Vec X) →

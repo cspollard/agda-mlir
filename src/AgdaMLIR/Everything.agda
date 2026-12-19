@@ -43,6 +43,7 @@ import AD.Body.Lin.Eval
 import AD.Body.Lin.Scalar
 import AD.Body.Lin.ScalarS
 import AD.Body.Lin.EvalSem
+import AD.Body.Lin.Domain
 import AD.Body.Lin.Reverse
 import AD.Lin.Tangent
 import AD.Lin.Forward
@@ -66,6 +67,7 @@ import AD.Full.Lin.Eval
 import AD.Full.Lin.EvalSem
 import AD.Full.Lin.Emit
 import AD.Full.Lin.EmitCorrect
+import AD.Full.Lin.Domain
 import AD.Select
 import AD.Full.Lin.Cotangent
 import Semantics.Tensor

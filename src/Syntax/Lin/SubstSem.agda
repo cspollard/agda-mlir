@@ -26,7 +26,8 @@ module Syntax.Lin.SubstSem {c ℓ} (Σ₁ Σ₂ : Sig)
   (K : CommutativeMonoid c ℓ) (S : Space K Ty) (V′ : Ty → Set c) where
 
 open import Data.Product.Base using (_,_; proj₁; proj₂)
-open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl; cong; cong₂; trans)
+open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl; cong; cong₂; trans; sym; subst)
+open import Data.Unit.Polymorphic.Base using (tt)
 
 import Syntax.Free Σ₁ as F₁
 import Syntax.Free Σ₂ as F₂
@@ -80,3 +81,17 @@ module _ {d : Level}
     cong₂ (plusV Y) (embL-sem f x (proj₁ v)) (embL-sem g x (proj₂ v))
   embL-sem (C₁′.lgen l p)  x v =
     trans (cong (λ q → ⟦ k l ⟧ᴸ₂ q v) (primal-sem p x)) (agL l _ v)
+
+  -- Domains are carried along the embedding, given that each embedded
+  -- generator's domain contains the original's.
+  embL-Def : (agD : ∀ {P X Y} (l : Λ₁ P X Y) q → Def₁ l q → Def₂ (k l) q) →
+             ∀ {Γ X Y} (t : C₁′.Lin Γ X Y) x → S₁.DefL t x → S₂.DefL (embL t) x
+  embL-Def agD C₁′.idˡ         x d       = tt
+  embL-Def agD (g C₁′.∘ˡ f)    x (a , b) = embL-Def agD f x a , embL-Def agD g x b
+  embL-Def agD C₁′.0ˡ          x d       = tt
+  embL-Def agD (f C₁′.+ˡ g)    x (a , b) = embL-Def agD f x a , embL-Def agD g x b
+  embL-Def agD C₁′.π₁ˡ         x d       = tt
+  embL-Def agD C₁′.π₂ˡ         x d       = tt
+  embL-Def agD C₁′.⟨ f , g ⟩ˡ  x (a , b) = embL-Def agD f x a , embL-Def agD g x b
+  embL-Def agD C₁′.[ f , g ]ˡ  x (a , b) = embL-Def agD f x a , embL-Def agD g x b
+  embL-Def agD (C₁′.lgen l p)  x d       = subst (Def₂ (k l)) (sym (primal-sem p x)) (agD l _ d)
