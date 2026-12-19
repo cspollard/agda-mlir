@@ -48,11 +48,15 @@ LINALG_PIPELINE := $(FUSE_PIPELINE) $(SCHEDULE_PIPELINE) \
   --convert-index-to-llvm --convert-func-to-llvm --convert-cf-to-llvm --convert-ub-to-llvm \
   --reconcile-unrealized-casts
 
-.PHONY: check html htmlserve profile gen size-forward bench-forward test-forward hello poly raw test-random test-linalg test-io test-grad test-rng mnist mnist-train mnist-train-cnn bench clean
+.PHONY: check upstream html htmlserve profile gen size-forward bench-forward test-forward hello poly raw test-random test-linalg test-io test-grad test-rng mnist mnist-train mnist-train-cnn bench clean
 .PRECIOUS: $(BUILD)/%.mlir $(BUILD)/%.ll
 
 check: $(LIBS)
 	$(AGDA) src/AgdaMLIR/Everything.agda
+
+# The agda-reals upstream ledger (UPSTREAM.md) against src/Upstream.
+upstream:
+	python3 test/upstream.py
 
 # Type-check with HTML output (build/html), then serve it locally.
 HTML_DIR := $(BUILD)/html

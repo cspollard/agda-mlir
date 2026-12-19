@@ -123,7 +123,15 @@ expands it.
   through the generated `build/libraries`. **Never edit
   `~/.agda/libraries`**, and never change the submodule's contents.
   Bump the pin deliberately in a commit of its own, and say what the
-  bump brings.
+  bump brings; run `make upstream` after a bump, since it reports the
+  staged lemmas that agda-reals now has.
+- **Lemmas for agda-reals.** A lemma that is only about agda-reals'
+  structures (ordered Heyting fields, pseudo-orders and lattices,
+  `∣_∣`, `Σ[<]`) goes in `src/Upstream/`, in the module that mirrors its
+  agda-reals target, with a row in [UPSTREAM.md](../UPSTREAM.md); not in
+  the module that first needs it. Before writing one, search agda-reals
+  for it (including under another name). `Upstream.*` imports only the
+  standard library, agda-reals and `Upstream.*`.
 - **LLVM/MLIR is pinned** to 23.x. MLIR syntax and transform-dialect
   behaviour change between releases; re-test everything after any bump.
 - **No downloads without explicit permission.** The one download,
@@ -161,6 +169,7 @@ in PLAN.md:
 
 ```
 make check
+make upstream                # UPSTREAM.md agrees with src/Upstream
 make profile                 # every module < 60 s
 make test-linalg
 make test-grad

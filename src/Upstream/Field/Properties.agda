@@ -1,0 +1,33 @@
+{-# OPTIONS --without-K --safe #-}
+
+------------------------------------------------------------------------
+-- Staged for agda-reals' Data.Real.Abstract.Field.Properties
+-- (UPSTREAM.md): derived laws of ordered Heyting fields that agda-reals
+-- lacks.  Same parameter as the target module.
+--
+--   0<+0≤      0 < x → 0 ≤ y → 0 < x + y   (agda-reals has 0<+0<, 0≤+0<, 0≤+0≤)
+--   *-cancelʳ  cancellation by an element apart from zero
+--   ≤⇒-≤0      x ≤ y → x − y ≤ 0           (the dual of ≤⇒0≤-)
+------------------------------------------------------------------------
+
+open import Algebra.Core using (Op₁; Op₂)
+open import Relation.Binary.Core using (Rel)
+open import Data.Real.Abstract.Field.Structures using (IsOrderedHeytingField)
+
+module Upstream.Field.Properties
+  {a ℓ ℓ₂ ℓ₃} {A : Set a} {_≈_ : Rel A ℓ} {_#_ : Rel A ℓ₂} {_<_ : Rel A ℓ₃}
+  {_+_ _*_ : Op₂ A} { -_ : Op₁ A} {0# 1# : A}
+  (F : IsOrderedHeytingField _≈_ _#_ _+_ _*_ -_ 0# 1# _<_) where
+
+open IsOrderedHeytingField F
+open import Data.Real.Abstract.Field.Properties F using (*-⁻¹-cancelʳ; +-mono-<-≤; +-mono-≤)
+
+0<+0≤ : ∀ {x y} → 0# < x → 0# ≤ y → 0# < (x + y)
+0<+0≤ p q = <-respˡ-≈ (+-identityˡ 0#) (+-mono-<-≤ p q)
+
+*-cancelʳ : ∀ {k x y} → k # 0# → (x * k) ≈ (y * k) → x ≈ y
+*-cancelʳ {k} {x} {y} k#0 e =
+  trans (sym (*-⁻¹-cancelʳ k#0 x)) (trans (*-congʳ e) (*-⁻¹-cancelʳ k#0 y))
+
+≤⇒-≤0 : ∀ {x y} → x ≤ y → (x - y) ≤ 0#
+≤⇒-≤0 {x} {y} x≤y = ≤-respʳ-≈ (-‿inverseʳ y) (+-mono-≤ (- y) x≤y)

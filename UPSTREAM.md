@@ -1,0 +1,93 @@
+# UPSTREAM: lemmas for agda-reals
+
+The ledger of what this repository could contribute to agda-reals (the
+pinned submodule `lib/agda-reals`), and of what it has dropped because
+agda-reals already had it. `make upstream` checks the ledger against
+the code. Factorization.md §2 and UAT.md §6 point here.
+
+## How it works
+
+- **Staging.** A lemma that is only about agda-reals' structures (ordered
+  Heyting fields, pseudo-orders, pseudo-ordered lattices, `∣_∣`, `Σ[<]`)
+  goes in `src/Upstream/`, not in the module that first needs it. The
+  staging modules mirror agda-reals': `Upstream.Lattice.Properties L`
+  is staged for `Data.Real.Abstract.Lattice.Properties L`, with the same
+  parameters. Each module's header names its target.
+- **Dependency rule.** `Upstream.*` imports only the standard library,
+  agda-reals and `Upstream.*`, so a module can be pasted into its target
+  as it is.
+- **Names** follow agda-reals' conventions (`0<+0≤` beside its `0<+0<`,
+  `x≤y⇒x⊔y≈y`), so that nothing is renamed on the way up.
+- **The ledger.** Every staged lemma is one row of "Staged" below:
+  name, staging module, target module, users, notes. Code that is a
+  candidate but not yet separable goes under "Proposals" instead.
+- **The check** (`make upstream`, `test/upstream.py`; on the STYLE.md
+  checklist): the dependency rule; every staged name is in the ledger
+  and every ledger row is in the code; every target module exists; and
+  no staged name is already defined in its target. The last catches
+  agda-reals gaining a lemma, for example after a submodule bump: then
+  use agda-reals' lemma, delete ours, and move the row to "Already in
+  agda-reals".
+- **Upstreaming.** Never edit `lib/agda-reals` from this repository
+  (CLAUDE.md). Ask the user first; agda-reals is a separate project
+  with its own maintainer. Offer a batch per target module, then bump
+  the submodule, delete the staged copies, switch the imports to the
+  target module, and move the rows to "Upstreamed".
+
+## Staged
+
+| Name | Staged in | Target in agda-reals | Used by | Notes |
+|---|---|---|---|---|
+| `0<+0≤` | `Upstream.Field.Properties` | `Data.Real.Abstract.Field.Properties` | `Linear.Sum.Ordered`, `NN.Loss.Def` | completes agda-reals' `0<+0<`, `0≤+0<`, `0≤+0≤` |
+| `*-cancelʳ` | `Upstream.Field.Properties` | `Data.Real.Abstract.Field.Properties` | `AD.Body.Lin.Adjoint`, `AD.Body.Deriv.Prim`, `NN.Softmax.Stable` | x·k ≈ y·k, k # 0 ⇒ x ≈ y; from `*-⁻¹-cancelʳ` |
+| `≤⇒-≤0` | `Upstream.Field.Properties` | `Data.Real.Abstract.Field.Properties` | `UAT.PL.Interval` | x ≤ y ⇒ x − y ≤ 0; the dual of `≤⇒0≤-` (in `Field.Abs`) |
+| `convex` | `Upstream.Field.Abs` | `Data.Real.Abstract.Field.Abs` | `UAT.PL.Interval` | ∣(1−ρ)p + ρq∣ ≤ ε for ρ ∈ [0, 1], ∣p∣, ∣q∣ ≤ ε |
+| `x≤y⇒x⊔y≈y` | `Upstream.Lattice.Properties` | `Data.Real.Abstract.Lattice.Properties` | `UAT.PL.Interval` (`relu-neg`) | |
+| `y≤x⇒x⊔y≈x` | `Upstream.Lattice.Properties` | `Data.Real.Abstract.Lattice.Properties` | `UAT.PL.Interval` (`relu-pos`) | |
+| `x≤y⇒x⊓y≈x` | `Upstream.Lattice.Properties` | `Data.Real.Abstract.Lattice.Properties` | `UAT.PL.Interval` | |
+| `y≤x⇒x⊓y≈y` | `Upstream.Lattice.Properties` | `Data.Real.Abstract.Lattice.Properties` | — | completes the four |
+| `⊔-unique` | `Upstream.Lattice.Properties` | `Data.Real.Abstract.Lattice.Properties` | `Semantics.Lawful.⊔≈∨` | an upper bound below every strict upper bound is the join |
+| `≤⊎>-¬¬` | `Upstream.Order.Properties` | `Data.Real.Abstract.Order.Properties` | `UAT.PL.Interval` | ¬¬ (x ≤ y ⊎ y < x), for any pseudo-order |
+| `¬¬-≤` | `Upstream.Order.Properties` | `Data.Real.Abstract.Order.Properties` | `UAT.PL.Interval` | a ≤ goal may use a ¬¬ hypothesis |
+
+`Upstream.Order.Properties` takes an `IsPseudoOrder`, while agda-reals'
+`Order.Properties` has no module parameter; on the way up its lemmas go
+in a `module _ (P : IsPseudoOrder _≈_ _<_)` there.
+
+## Proposals
+
+Not staged: each needs a decision, or more than moving code.
+
+- **Box continuity** (`UAT.Base`: boxes, `Close`, `IsUniformlyContinuousᴮ`).
+  agda-reals' continuity is one-dimensional. Prove the box version
+  agrees with agda-reals' at d = 1 first (UAT.md §5), then propose it
+  for `Data.Real.Abstract.Continuity`.
+- **Piecewise-linear interpolation and, later, Bernstein polynomials**
+  (`UAT.PL`, `UAT.Poly`): a possible `Data.Real.Abstract.Approximation`
+  (UAT.md §6), decided when UAT is spun off.
+- **Derivative rules** (`AD.Body.Deriv.Prim`): add, mul, quotient, sqrt,
+  sin, cos and max away from ties as `IsDerivative` facts. Separate the
+  calculus from the AD path conditions (`Apart`, `Pos`, `NoTie`) first.
+- **Lattice hypotheses** behind `LawfulDeriv` / `LawfulTies`
+  (pseudo-ordered `_∨_`/`_∧_`; agda-reals states `∣x∣` with different
+  hypotheses): an issue rather than code.
+- *Not for agda-reals:* `pick` (`UAT.ReLU.Interval`, two ℕ-indexed
+  families side by side) is about families, not reals; `¬¬-bind` and
+  `¬¬-return` (`UAT.PL.Interval`) are covered by stdlib's `¬¬-Monad`.
+
+## Already in agda-reals
+
+Local copies dropped in favour of agda-reals' own.
+
+| Ours (deleted) | agda-reals | Dropped |
+|---|---|---|
+| `Algebra.Ordered.Lemmas.pos⇒#0` | `Data.Real.Abstract.Field.Properties.0<⇒#0` | 2026-12-19 |
+| `Algebra.Ordered.Lemmas.nonneg+pos` | `Data.Real.Abstract.Field.Properties.0≤+0<` | 2026-12-19 |
+| `Algebra.Ordered.Lemmas.nonneg+nonneg` | `Data.Real.Abstract.Field.Properties.0≤+0≤` | 2026-12-19 |
+
+(`Algebra.Ordered.Lemmas` itself was deleted on 2026-12-19; its other
+two lemmas are staged as `0<+0≤` and `*-cancelʳ`.)
+
+## Upstreamed
+
+None yet.

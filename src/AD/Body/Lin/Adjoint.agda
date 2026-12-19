@@ -65,7 +65,7 @@ private
   open RingProps ring using (-‿distribˡ-*; -‿distribʳ-*)
   open import Algebra.Solver.Ring.NaturalCoefficients.Default commutativeSemiring
     using (solve; _:*_; _:=_)
-  open import Algebra.Ordered.Lemmas field′ using (*-cancelʳ)
+  open import Upstream.Field.Properties isOrderedHeytingField using (*-cancelʳ)
   open SetoidReasoning setoid
   open import Linear.Sum (Rs s₀) using (∑; ∑-cong; ∑-zero; ∑-+)
 

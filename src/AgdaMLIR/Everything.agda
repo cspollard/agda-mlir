@@ -158,7 +158,10 @@ import Signature.Linalg.MapFuse
 import Signature.Linalg.Named
 import Linear.Index.Affine
 import Signature.Linalg.Conv
-import Algebra.Ordered.Lemmas
+import Upstream.Field.Properties
+import Upstream.Field.Abs
+import Upstream.Lattice.Properties
+import Upstream.Order.Properties
 import Linear.Sum.Ordered
 import Semantics.Lawful
 import NN.Softmax.Stable
@@ -178,3 +181,4 @@ import UAT.Base
 import UAT.Net.Shallow
 import UAT.PL.Interval
 import UAT.ReLU.Interval
+import UAT.Link.MLP

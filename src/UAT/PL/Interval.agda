@@ -56,11 +56,16 @@ open import Data.Real.Abstract.Archimedean F using (fromℕ; 0≤fromℕ; from�
 open import Data.Real.Abstract.Complete F using (1/[1+_]; 1/[1+]-inverse)
 open import Data.Real.Abstract.Field.Modulus F using (0≤1/[1+])
 open import Data.Real.Abstract.Field.Abs F L
-open IsPseudoOrderedLattice L using (x≤x⊔y; y≤x⊔y; x⊓y≤x; x⊓y≤y)
-open import Data.Real.Abstract.Lattice.Properties L using (⊔-lub; ⊓-glb)
+open IsPseudoOrderedLattice L using (x⊓y≤x)
+open import Data.Real.Abstract.Lattice.Properties L using (⊓-glb)
 open import Data.Real.Abstract.Series.Base F L
   using (Σ[<_]_; Σ-cong<; Σ-cong; Σ-zero; Σ-split; Σ-telescope; Σ-≡)
 
+open import Upstream.Field.Properties F using (≤⇒-≤0)
+open import Upstream.Field.Abs F L using (convex)
+open import Upstream.Lattice.Properties L using (x≤y⇒x⊔y≈y; y≤x⇒x⊔y≈x; x≤y⇒x⊓y≈x)
+open import Upstream.Order.Properties isPseudoOrder using (≤⊎>-¬¬; ¬¬-≤)
+open import Relation.Nullary.Negation using (DoubleNegation)
 open import UAT.Net.Shallow F L using (relu)
 
 private
@@ -73,36 +78,22 @@ open import Data.Real.Abstract.Solver.Ring CR
 -- Lattice facts
 
 relu-pos : ∀ {y} → 0# ≤ y → relu y ≈ y
-relu-pos {y} 0≤y = ≤-antisym′ (⊔-lub ≤-refl 0≤y) (x≤x⊔y y 0#)
+relu-pos = y≤x⇒x⊔y≈x
 
 relu-neg : ∀ {y} → y ≤ 0# → relu y ≈ 0#
-relu-neg {y} y≤0 = ≤-antisym′ (⊔-lub y≤0 ≤-refl) (y≤x⊔y y 0#)
-
-⊓-≤ : ∀ {x y} → x ≤ y → (x ⊓ y) ≈ x
-⊓-≤ {x} {y} x≤y = ≤-antisym′ (x⊓y≤x x y) (⊓-glb ≤-refl x≤y)
-
-≤⇒-≤0 : ∀ {x y} → x ≤ y → (x - y) ≤ 0#
-≤⇒-≤0 {x} {y} x≤y = ≤-respʳ-≈ (-‿inverseʳ y) (+-mono-≤ (- y) x≤y)
+relu-neg = x≤y⇒x⊔y≈y
 
 ------------------------------------------------------------------------
--- Double negation, for ≤ goals
+-- Double negation, for ≤ goals (the order facts: Upstream.Order)
 
 ¬¬_ : ∀ {p} → Set p → Set p
-¬¬ P = ¬ ¬ P
+¬¬ P = DoubleNegation P
 
 ¬¬-bind : ∀ {p q} {P : Set p} {Q : Set q} → ¬¬ P → (P → ¬¬ Q) → ¬¬ Q
 ¬¬-bind nnp f k = nnp (λ p → f p k)
 
 ¬¬-return : ∀ {p} {P : Set p} → P → ¬¬ P
 ¬¬-return p k = k p
-
--- Excluded middle for the order, under ¬¬.
-¬¬-split : ∀ x y → ¬¬ (x ≤ y ⊎ y < x)
-¬¬-split x y k = k (inj₁ (λ y<x → k (inj₂ y<x)))
-
--- A ≤ goal is a negation, so it may use a ¬¬ hypothesis.
-¬¬-≤ : ∀ {p} {P : Set p} {x y} → ¬¬ P → (P → x ≤ y) → x ≤ y
-¬¬-≤ nnp f y<x = nnp (λ p → f p y<x)
 
 ------------------------------------------------------------------------
 -- The grid
@@ -191,7 +182,7 @@ module Grid (l u : A) (M N′ : ℕ) (v : ℕ → A) where
            ¬¬ (Σ[ j ∈ ℕ ] (j ℕ.≤ m ∧ (t j ≤ x ∧ x ≤ t (suc j))))
   locate zero    l≤x x≤t1 = ¬¬-return (0 , z≤n , ≤-respˡ-≈ (sym t-0) l≤x , x≤t1)
   locate {x} (suc m) l≤x x≤t =
-    ¬¬-bind (¬¬-split x (t (suc m))) step
+    ¬¬-bind (≤⊎>-¬¬ x (t (suc m))) step
     where
     step : x ≤ t (suc m) ⊎ t (suc m) < x →
            ¬¬ (Σ[ j ∈ ℕ ] (j ℕ.≤ suc m ∧ (t j ≤ x ∧ x ≤ t (suc j))))
@@ -255,13 +246,6 @@ module Grid (l u : A) (M N′ : ℕ) (v : ℕ → A) where
   ----------------------------------------------------------------------
   -- The error bound
 
-  -- A convex combination of two ε-bounded errors is ε-bounded.
-  convex : ∀ {ρ p q ε} → 0# ≤ ρ → ρ ≤ 1# → ∣ p ∣ ≤ ε → ∣ q ∣ ≤ ε →
-           ∣ ((1# - ρ) * p) + (ρ * q) ∣ ≤ ε
-  convex {ρ} {p} {q} {ε} 0≤ρ ρ≤1 p≤ q≤ =
-    ≤-respʳ-≈ (solve 2 (λ ρ ε → (con (+ 1) :- ρ) :* ε :+ ρ :* ε := ε) refl ρ ε)
-      (∣+∣≤ (∣*∣≤ (∣∣≤-nonneg (≤⇒0≤- ρ≤1)) p≤) (∣*∣≤ (∣∣≤-nonneg 0≤ρ) q≤))
-
   bound : ∀ {x Fx ε} → l ≤ x → x ≤ u → u ≤ t N →
           (∀ k → ∣ x - (t k ⊓ u) ∣ ≤ h → ∣ Fx - v k ∣ ≤ ε) →
           ∣ Fx - interp x ∣ ≤ ε
@@ -282,7 +266,7 @@ module Grid (l u : A) (M N′ : ℕ) (v : ℕ → A) where
 
       -- t j ⊓ u is t j, at most h below x.
       nearj : ∣ x - (t j ⊓ u) ∣ ≤ h
-      nearj = ∣∣≤-resp-≈ (+-cong refl (-‿cong (sym (⊓-≤ (≤-trans tj≤x x≤u)))))
+      nearj = ∣∣≤-resp-≈ (+-cong refl (-‿cong (sym (x≤y⇒x⊓y≈x (≤-trans tj≤x x≤u)))))
                 (∣∣≤-intro (-≤h {j} x≤tj1)
                            (≤-trans (≤-respˡ-≈ (solve 2 (λ x tj → tj :- x := :- (x :- tj)) refl x (t j))
                                                (≤⇒-≤0 tj≤x))

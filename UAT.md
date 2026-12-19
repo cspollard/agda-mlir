@@ -37,7 +37,20 @@ the first statement, all type-checked:
   2 + 2K·(1 + ω n), where u − l ≤ K and ω is f's modulus. No hypothesis
   l < u is needed.
 
-**Next: phase 2**, the link to `NN.MLP` (§4).
+**Phase 2 is done.** The theorem is about the networks we compile:
+- `UAT.Link.MLP.mlp-link`: a `Shallow` network N gives parameters for
+  `NN.MLP`'s `mlp₂` (batch 1, one output), whose reference semantics
+  at the point p equals `⟦ N ⟧ˢ d relu p`, in any model with
+  `LawfulDeriv` and `LawfulTies`.
+- `mlp-universal` transfers any `ReLU-UAT d l u` to `mlp₂`, and
+  `relu-uat-mlp` is phase 1's theorem for `NN.MLP`.
+- The program's `relu` is its `max` with 0. Two new tie laws
+  (`LawfulTies.⊔-ubˡ`, `⊔-ubʳ`: `max` is an upper bound) make it the
+  lattice join (`Semantics.Lawful.⊔≈∨`). IEEE `maximumf` satisfies
+  them away from NaN.
+
+**Next: phase 3**, deep ReLU networks on boxes (§4); first choose the
+route.
 
 ## 1. Conventions
 
@@ -122,17 +135,22 @@ UAT
 │   ├── Context          contextual mapping by attention; softmax → hardmax
 │   └── Theorem          Yun et al.'s theorem                               (phase 6)
 └── Link                 the only part that imports the compiler
-    ├── MLP              UAT.Net.Shallow/Deep as NN.MLP / NN.Layer        (phase 2)
+    ├── MLP              UAT.Net.Shallow as NN.MLP (done); Deep as NN.Layer (phase 2, 3)
     └── …                one module per architecture, as NN gains them
 ```
 
 The dependency rule is the spin-off boundary:
-- `UAT.*` except `UAT.Link.*` imports only the standard library and
-  agda-reals.
+- `UAT.*` except `UAT.Link.*` imports only the standard library,
+  agda-reals, and `Upstream.*` (lemmas staged for agda-reals, which
+  obey the same rule; [UPSTREAM.md](UPSTREAM.md)).
 - `UAT.Link.*` may import anything.
+- A lemma that is only about agda-reals' structures goes in
+  `Upstream.*` with a ledger row, not in a `UAT` module (STYLE.md).
+  Phase 1's order, lattice and `∣_∣` lemmas moved there on 2026-12-19.
 
 Check the rule with a grep of the `UAT/` imports, outside `UAT/Link/`,
-for every module of this repository (`Syntax.`, `Semantics.`, `NN.`, …).
+for every module of this repository (`Syntax.`, `Semantics.`, `NN.`, …);
+`make upstream` checks `Upstream.*`.
 
 ## 3. Theorems to state
 
@@ -142,7 +160,7 @@ Each target is a `Set`, in the module named. Phase 0 has the first.
 |---|---|---|
 | `ReLU-UAT d l u`: shallow ReLU networks are universal for uniformly continuous targets on the box | `UAT.Net.Shallow` | 1 (d = 1) |
 | `relu-uat`: `ReLU-UAT 1 l u` holds in every Archimedean field, with width 2 + 2K·(1 + ω n) for u − l ≤ K | `UAT.ReLU.Interval` (done) | 1 |
-| Every such network is an `NN.MLP` (batch 1) whose lawful semantics is `⟦_⟧ˢ` | `UAT.Link.MLP` | 2 |
+| Every such network is an `NN.MLP` (batch 1) whose lawful semantics is `⟦_⟧ˢ`; so `NN.MLP` is universal wherever `Shallow` is | `UAT.Link.MLP` (done) | 2 |
 | Deep ReLU networks of depth ⌈log₂(d+1)⌉ + 1 are universal on boxes, with an explicit size | `UAT.ReLU.Box` | 3 |
 | Bernstein polynomials converge uniformly, at a rate given by the modulus | `UAT.Poly.Bernstein` | 4 |
 | Deep sets ρ(Σ φ) (φ, ρ ReLU networks, latent dimension N) are universal for permutation-invariant targets on N-element multisets of A | `UAT.Set` | 4 |
@@ -178,14 +196,31 @@ The modules:
    interpolant, and `relu-uat` assembles the theorem from the modulus,
    the Archimedean bound and `bound`.
 
-**Phase 2: the link to the compiler.** Do this early: it checks the
-spin-off boundary, and it makes the theorem about networks we run.
+**Phase 2: the link to the compiler (done).** Do this early: it
+checks the spin-off boundary, and it makes the theorem about networks
+we run.
 - `UAT.Link.MLP`: a `Shallow` network of width h on Aᵈ gives
   parameters for `NN.MLP` (`dense ⊳ relu ▹ dense`, batch 1), and the
   reference semantics of that `mlp`, in a model with
   `Semantics.Lawful.LawfulDeriv`, equals `⟦ N ⟧ˢ d relu`.
 - This needs a law relating the program's `max` with 0 to the lattice
   join at ties (§5). Corollary: the phase-1 theorem for `NN.MLP`.
+
+As done:
+- *The tie laws.* `LawfulTies` already bounded `max` above at ties
+  (`⊔-lub`); it now also asks that `max` is an upper bound (`⊔-ubˡ`,
+  `⊔-ubʳ`). Together they make `max` the lattice join, by uniqueness of
+  joins (`Semantics.Lawful.⊔≈∨`), so no continuity argument is needed.
+- *Points and batches.* `fromPoint d p` is the batch of one row
+  (p 0, …, p (d − 1)); `params d N` sets W₁ (i, j) = wⱼᵢ, b₁ = b,
+  W₂ (j, 0) = cⱼ, b₂ = c₀. The MLP's semantics unfolds by computation
+  to its entries (`matmul-entry`); `∑-Σ` turns the compiler's sums over
+  `Fin n` into agda-reals' `Σ[< n ]`.
+- *The statement.* `MLP d` is a hidden width with its parameters, and
+  `mlp-universal : ReLU-UAT d l u → Universal d (MLP d) ⟦_⟧ᵐ l u …`.
+  Phase 3's box theorem for `Shallow`, should it come, transfers the
+  same way; deep networks will need `NN.Layer` stacks (`UAT.Link`
+  grows with phase 3).
 
 **Phase 3: boxes, deep ReLU.** `UAT.Net.Deep` (layers, composition,
 parallel sum), then `UAT.PL.Lattice` and `UAT.ReLU.Box`. Choose the
@@ -228,12 +263,12 @@ Yarotsky); vector outputs for every architecture.
   as a lemma, and upstream the box versions if they prove useful.
 - **Checking cost.** Ring-solver proofs are heavy. Keep lemmas small,
   and measure with `make profile` after each module (60 s limit).
-- **The link.** `NN.MLP`'s `relu` is the program's `max` with 0,
-  which `Semantics.Lawful` leaves unconstrained at ties. For
-  `UAT.Link`, at a tie, `x ⊔ 0` must equal the lattice join. Either
-  add that as a law (check how the emitted max treats ties and ±0), or
-  state the link away from x = 0 with a continuity argument. Prefer
-  the law, and record any float deviation in PLAN.md §1.8.
+- **The link (resolved in phase 2).** `NN.MLP`'s `relu` is the
+  program's `max` with 0, which `LawfulReal` leaves unconstrained at
+  ties. `LawfulTies` now asks that `max` is an upper bound of its
+  arguments, which with `⊔-lub` makes it the lattice join. IEEE
+  `maximumf` returns one of its arguments (−0 and +0 are equal in a
+  model), so it satisfies the law away from NaN (PLAN.md §1.8).
 - **Floats.** The theorems are about abstract reals. For emitted f32
   code, they hold only up to the rounding of PLAN.md §1.8.
 

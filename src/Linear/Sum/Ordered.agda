@@ -23,7 +23,7 @@ open import Function.Base using (_∘_)
 open import Relation.Binary.PropositionalEquality.Core as ≡ using (_≡_)
 
 open OrderedHeytingField F hiding (zero)
-open import Algebra.Ordered.Lemmas F
+open import Upstream.Field.Properties isOrderedHeytingField using (0<+0≤)
 open import Linear.Shape
 open import Linear.Sum.Base rawSemiring using (∑; ∑ᶠ; δ; δᶠ)
 
@@ -71,23 +71,23 @@ private
 
 ∑ᶠ-nonneg : ∀ n (f : Fin n → Carrier) → (∀ i → 0# ≤ f i) → 0# ≤ ∑ᶠ n f
 ∑ᶠ-nonneg zero    f h = ≤-refl
-∑ᶠ-nonneg (suc n) f h = nonneg+nonneg (h zero) (∑ᶠ-nonneg n (f ∘ suc) (h ∘ suc))
+∑ᶠ-nonneg (suc n) f h = 0≤+0≤ (h zero) (∑ᶠ-nonneg n (f ∘ suc) (h ∘ suc))
 
 ∑-nonneg : ∀ S (f : Pos S → Carrier) → (∀ p → 0# ≤ f p) → 0# ≤ ∑ S f
 ∑-nonneg 𝟘       f h = ≤-refl
 ∑-nonneg 𝟏       f h = h tt
 ∑-nonneg (ι n)   f h = ∑ᶠ-nonneg n f h
 ∑-nonneg (S ⊗ T) f h = ∑-nonneg S _ (λ s → ∑-nonneg T _ (λ t → h (s , t)))
-∑-nonneg (S ⊕ T) f h = nonneg+nonneg (∑-nonneg S _ (h ∘ inj₁)) (∑-nonneg T _ (h ∘ inj₂))
+∑-nonneg (S ⊕ T) f h = 0≤+0≤ (∑-nonneg S _ (h ∘ inj₁)) (∑-nonneg T _ (h ∘ inj₂))
 
 ∑ᶠ-pos : ∀ n (f : Fin n → Carrier) → (∀ i → 0# ≤ f i) → ∀ i₀ → 0# < f i₀ → 0# < ∑ᶠ n f
-∑ᶠ-pos (suc n) f h zero    p = pos+nonneg p (∑ᶠ-nonneg n (f ∘ suc) (h ∘ suc))
-∑ᶠ-pos (suc n) f h (suc i) p = nonneg+pos (h zero) (∑ᶠ-pos n (f ∘ suc) (h ∘ suc) i p)
+∑ᶠ-pos (suc n) f h zero    p = 0<+0≤ p (∑ᶠ-nonneg n (f ∘ suc) (h ∘ suc))
+∑ᶠ-pos (suc n) f h (suc i) p = 0≤+0< (h zero) (∑ᶠ-pos n (f ∘ suc) (h ∘ suc) i p)
 
 ∑-pos : ∀ S (f : Pos S → Carrier) → (∀ p → 0# ≤ f p) → ∀ p₀ → 0# < f p₀ → 0# < ∑ S f
 ∑-pos 𝟏       f h tt         p = p
 ∑-pos (ι n)   f h i          p = ∑ᶠ-pos n f h i p
 ∑-pos (S ⊗ T) f h (s₀ , t₀)  p =
   ∑-pos S _ (λ s → ∑-nonneg T _ (λ t → h (s , t))) s₀ (∑-pos T _ (λ t → h (s₀ , t)) t₀ p)
-∑-pos (S ⊕ T) f h (inj₁ a)   p = pos+nonneg (∑-pos S _ (h ∘ inj₁) a p) (∑-nonneg T _ (h ∘ inj₂))
-∑-pos (S ⊕ T) f h (inj₂ b)   p = nonneg+pos (∑-nonneg S _ (h ∘ inj₁)) (∑-pos T _ (h ∘ inj₂) b p)
+∑-pos (S ⊕ T) f h (inj₁ a)   p = 0<+0≤ (∑-pos S _ (h ∘ inj₁) a p) (∑-nonneg T _ (h ∘ inj₂))
+∑-pos (S ⊕ T) f h (inj₂ b)   p = 0≤+0< (∑-nonneg S _ (h ∘ inj₁)) (∑-pos T _ (h ∘ inj₂) b p)

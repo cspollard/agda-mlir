@@ -72,7 +72,7 @@ open IsOrderedHeytingField F
          +-cong; *-cong; *-congʳ; *-congˡ; *-comm; -‿cong; +-mono-<; 0<1; +-identityˡ;
          <⇒≤; ≤-refl; ≤-trans; ≤-antisym; <-≤-trans; ≤-<-trans; <-respˡ-≈)
 open import Data.Real.Abstract.Field.Properties F using (0<⇒#0; 0<+0<)
-open import Algebra.Ordered.Lemmas (LawfulReal.field′ law) using (*-cancelʳ)
+open import Upstream.Field.Properties F using (*-cancelʳ)
 open import Data.Real.Abstract.Field.Abs F L using (∣_∣; ∣∣≤⇔; 0<∣x∣⇒#0)
 open import Data.Real.Abstract.Archimedean F using (fromℕ)
 open import Data.Real.Abstract.Complete F using (1/[1+_]; 0<1/[1+])

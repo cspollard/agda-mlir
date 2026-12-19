@@ -74,6 +74,7 @@ program = compileᴾ do
 | [DesignRoadmap.md](DesignRoadmap.md) | Review of the architecture, open design questions, the literature notes and spikes behind ADPlan.md |
 | [UAT.md](UAT.md) | The plan for universal approximation theorems (MLPs, deep sets, graph networks, transformers) in `src/UAT/`: conventions, hierarchy, statements, phases, literature, and the later spin-off |
 | [Factorization.md](Factorization.md) | Which parts of the project could be separate libraries |
+| [UPSTREAM.md](UPSTREAM.md) | The ledger of lemmas staged for agda-reals (`src/Upstream/`), proposals, and lemmas dropped because agda-reals has them |
 | PLAN.md §1.8 | Every place where emitted code deviates from IEEE 754 or from what the proofs say. Must be kept current |
 
 ## Requirements
@@ -95,6 +96,7 @@ program = compileᴾ do
 | Target | What it does |
 |---|---|
 | `make check` | Type-check everything (`src/AgdaMLIR/Everything.agda`), heap capped at 4 GB |
+| `make upstream` | Check UPSTREAM.md against `src/Upstream/`: the import rule, every staged lemma listed and every row defined, none already in agda-reals |
 | `make profile` | Type-check from scratch with per-module times (each must be under 60 s) |
 | `make gen` | Build the code generator `build/agda-mlir-gen` (GHC backend) |
 | `make hello poly raw` | Smoke tests: print `hello`, `10`, `10` |
@@ -127,7 +129,8 @@ Before every commit the full checklist in
 | `src/AD/` | The default reverse mode `grad` is the emission of the transposed forward mode (`Lin/`, `Full/Lin/Emit`, `Select`; ADPlan.md), specified against `Model` and the `*/Semantics` modules and proved adjoint to the tangent map in `Full/Lin/EmitCorrect`. The proofs that the tangents are true derivatives and that `grad` computes the true gradient (`*/Deriv`, `Model/Deriv`; generic linear lemmas in `Linear.Deriv`); the forward-mode bundle functor (`Forward`). The earlier hand-written reverse mode was deleted on 2026-12-19 (ADPlan.md 3b.5) |
 | `src/NN/` | Layers (`Layer`), MLP, CNN, softmax, argmax, losses, optimisers (`Train`), the training loop (`Loop`), inference (`Classify`), random numbers |
 | `src/Surface/` | Surface syntax for tensor programs (`Linalg`, and `Full` over the whole signature) |
-| `src/UAT/` | Universal approximation theorems ([UAT.md](UAT.md)): the setting (`Base`), network models (`Net/`), and the statements; imports only the standard library and agda-reals, except `Link/` |
+| `src/UAT/` | Universal approximation theorems ([UAT.md](UAT.md)): the setting (`Base`), network models (`Net/`), the theorems (`PL/`, `ReLU/`), and the link to `NN` (`Link/`); imports only the standard library, agda-reals and `Upstream`, except `Link/` |
+| `src/Upstream/` | Lemmas staged for agda-reals ([UPSTREAM.md](UPSTREAM.md)), in modules mirroring their targets; imports only the standard library and agda-reals |
 | `src/Testing/` | Test programs, oracles and generators used by the `make test-*` targets |
 | `src/Driver/Main.agda` | The generator executable (the only module that isn't `--safe`) |
 | `runtime/rt.c` | C runtime: I/O, CSV reader, `memrefCopy` |

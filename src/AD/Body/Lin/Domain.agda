@@ -52,21 +52,20 @@ private
   module O = RealOps ops
   module S s = Semiring (Rs s)
   open LawfulReal law using (_#_; _<_; field′; isOrderedHeytingField)
-  open import Algebra.Ordered.Lemmas field′ using (pos⇒#0)
-  open import Data.Real.Abstract.Field.Properties isOrderedHeytingField using (0<+0<)
+  open import Data.Real.Abstract.Field.Properties isOrderedHeytingField using (0<+0<; 0<⇒#0)
 
 ------------------------------------------------------------------------
 -- log and sqrt: positivity gives the divisor apart from 0
 
 logD : ∀ s (e : Dec (s ≡ s₀)) (x : Car s) →
        DefS s e (λ x → S.0# s₀ < x) x → DefS s e (λ y → y # S.0# s₀) x
-logD s (yes refl) x d = pos⇒#0 d
+logD s (yes refl) x d = 0<⇒#0 d
 logD s (no _)     x d = tt
 
 sqrtD : ∀ s (e : Dec (s ≡ s₀)) (x : Car s) →
         DefS s e (λ x → S.0# s₀ < x) x →
         DefS s e (λ y → y # S.0# s₀) (S._+_ s (O.√ s x) (O.√ s x))
-sqrtD s (yes refl) x d = pos⇒#0 (0<+0< (0<√ law d) (0<√ law d))
+sqrtD s (yes refl) x d = 0<⇒#0 (0<+0< (0<√ law d) (0<√ law d))
 sqrtD s (no _)     x d = tt
 
 ------------------------------------------------------------------------

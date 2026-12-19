@@ -36,6 +36,7 @@ open import Signature.Real using (RealOps)
 open import Signature.Linalg using (module Reference; distinct; maxᶜ)
 open import Semantics.Lawful using (LawfulReal)
 open import Data.Real.Abstract.Field.Bundles using (OrderedHeytingField)
+import Algebra.Apartness.Bundles
 open import Data.Real.Abstract.Exp.Bundles using (OrderedHeytingFieldWithExp)
 open import NN.Softmax using (softmaxPF; softmaxNaive)
 import Linear.Einsum.Base
@@ -50,7 +51,9 @@ module _ {c ℓ ℓ₂} (Rs : Scalar → Semiring c ℓ)
     open LawfulReal L
     open OrderedHeytingField field′ hiding (_#_; _<_; -_; div)
     open OrderedHeytingFieldWithExp withExp using (exp-cong; exp-+; exp-pos)
-    open import Algebra.Ordered.Lemmas field′
+    open import Upstream.Field.Properties (OrderedHeytingField.isOrderedHeytingField field′) using (*-cancelʳ)
+    open import Algebra.Apartness.Properties.HeytingCommutativeRing
+      (Algebra.Apartness.Bundles.HeytingField.heytingCommutativeRing heytingField) using (x#0y#0→xy#0; #-congʳ)
     open import Linear.Sum.Ordered field′ using (δ-view; δ-≡; ∑-pos)
     open import Linear.Sum (Rs s) using (∑-cong; ∑-*ʳ)
     open import Linear.Sum.Base rawSemiring using (δ)
@@ -120,10 +123,10 @@ module _ {c ℓ ℓ₂} (Rs : Scalar → Semiring c ℓ)
         by (inj₂ e) = <⇒≤ (pos-at z e)
 
       k#0 : k # 0#
-      k#0 = pos⇒#0 (exp-pos _)
+      k#0 = 0<⇒#0 (exp-pos _)
 
       S₂#0 : S₂ # 0#
-      S₂#0 = pos⇒#0 (∑-pos ⌜ Z ⌝ _ nonneg w (pos-at w (≡.sym wu)))
+      S₂#0 = 0<⇒#0 (∑-pos ⌜ Z ⌝ _ nonneg w (pos-at w (≡.sym wu)))
 
       S₁#0 : S₁ # 0#
       S₁#0 = #-congʳ (sym S₁≈) (x#0y#0→xy#0 S₂#0 k#0)

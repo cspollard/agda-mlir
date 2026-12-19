@@ -54,10 +54,15 @@ anything, trace the import graph of the modules involved.
 
 ## 2. Contributions to agda-reals
 
-- **`Algebra.Ordered.Lemmas`**: `pos⇒#0`, `nonneg+pos`, `pos+nonneg`,
-  `nonneg+nonneg`, `*-cancelʳ`. Already marked as upstream candidates in
-  the file and in PLAN.md. The easiest contribution; upstreaming it
-  deletes a local module on the next submodule bump.
+Tracked in [UPSTREAM.md](UPSTREAM.md), the ledger, which `make upstream`
+checks against the staging modules `src/Upstream/`. In summary:
+
+- **Staged lemmas** (`src/Upstream/`, mirroring their targets): order,
+  lattice, `∣_∣` and field lemmas, among them the two of the former
+  `Algebra.Ordered.Lemmas` that agda-reals still lacks (`0<+0≤`,
+  `*-cancelʳ`; its other three were already in agda-reals under other
+  names and were dropped). The easiest contribution: a batch per
+  target module.
 - **Lattice hypotheses behind `LawfulDeriv` / `LawfulTies`**
   (pseudo-ordered `_∨_`/`_∧_`; agda-reals states `∣x∣` with different
   hypotheses). Probably an issue or a small PR. Talk to the maintainer
@@ -173,7 +178,7 @@ made independent of MLIR types.
 
 ## 5. Suggested order
 
-1. Upstream `Algebra.Ordered.Lemmas` to agda-reals.
+1. Offer the staged lemmas of UPSTREAM.md to agda-reals, after asking.
 2. Parameterise `Syntax.Ty` over base types inside this repository
    (§1a); everything else is unaffected if it is done right.
 3. Extract the free cartesian category (§1a).

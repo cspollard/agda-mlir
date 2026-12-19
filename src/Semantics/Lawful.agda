@@ -157,10 +157,14 @@ record LawfulDeriv {c ℓ ℓ₂} {Rs : Scalar → Semiring c ℓ}
 --     reduction's entries that are all below its maximiser stay below
 --     it, ties among them included);
 --   * ≥ᶜ-≈: [x ≥ y] is 1 at a tie (the maximiser compared with the
---     maximum it produced).
+--     maximum it produced);
+--   * ⊔-ubˡ, ⊔-ubʳ: x ⊔ y is an upper bound of x and y (with ⊔-lub,
+--     ⊔ is then the join of any pseudo-ordered lattice: ⊔≈∨ below,
+--     which UAT.Link uses for ReLU at 0).
 --
--- IEEE maximumf (which returns one of its arguments, away from NaN)
--- and cmpf uge satisfy both; so do the reals, classically.  Unlike
+-- IEEE maximumf (which returns one of its arguments, away from NaN;
+-- −0 and +0 are equal in a model) and cmpf uge satisfy all four; so do
+-- the reals, classically.  Unlike
 -- LawfulMax below, these are consistent with LawfulReal at the same
 -- type (−∞ need not be least).
 record LawfulTies {c ℓ ℓ₂} {Rs : Scalar → Semiring c ℓ}
@@ -172,6 +176,21 @@ record LawfulTies {c ℓ ℓ₂} {Rs : Scalar → Semiring c ℓ}
   field
     ⊔-lub : ∀ {x y z} → x < z → y < z → O._⊔_ s x y < z
     ≥ᶜ-≈  : ∀ {x y} → x ≈ y → O._≥ᶜ_ s x y ≈ 1#
+    ⊔-ubˡ : ∀ x y → ¬ (O._⊔_ s x y < x)
+    ⊔-ubʳ : ∀ x y → ¬ (O._⊔_ s x y < y)
+
+-- With the tie laws, the program's max is the lattice join (joins are
+-- unique), whichever lattice LawfulDeriv supplies.
+module _ {c ℓ ℓ₂} {Rs : Scalar → Semiring c ℓ}
+         {ops : RealOps (λ s → Semiring.rawSemiring (Rs s))} {s : Scalar}
+         {law : LawfulReal Rs ops s ℓ₂} (dlaw : LawfulDeriv law) (ties : LawfulTies law) where
+  open LawfulDeriv dlaw using (_∨_; isLattice)
+  open LawfulTies ties using (⊔-lub; ⊔-ubˡ; ⊔-ubʳ)
+  open Semiring (Rs s) using (_≈_)
+  open import Upstream.Lattice.Properties isLattice using (⊔-unique)
+
+  ⊔≈∨ : ∀ x y → RealOps._⊔_ ops s x y ≈ x ∨ y
+  ⊔≈∨ x y = ⊔-unique (⊔-ubˡ x y) (⊔-ubʳ x y) ⊔-lub
 
 -- Max-reductions: ⊔ with the unit −∞ is a bounded join-semilattice.
 -- (Separate from LawfulReal: an ordered field has no least element, so

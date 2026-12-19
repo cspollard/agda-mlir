@@ -224,8 +224,12 @@ adds one should add an entry.
   theorems (`AD.Body.Deriv`) assume agda-reals' `IsTrig` of them, and
   `√-cong` (`LawfulDeriv`), which floats satisfy up to rounding.
 - `⊔` (emitted `arith.maximumf`) and `[x ≥ y]` (`arith.cmpf uge`) are
-  constrained only away from ties (`LawfulReal`); their behaviour at
-  ties, on ±0 and on NaN is IEEE's and unverified.
+  constrained away from ties (`LawfulReal`). Where a theorem assumes
+  `LawfulTies` (the max-reduction derivatives, `UAT.Link`), `⊔` is
+  also the least upper bound at ties and `[x ≥ y]` is 1 there:
+  `maximumf` returns one of its arguments, and its +0 for (−0, +0) is
+  equal to both in a model. NaN, and the sign of a zero, are outside
+  every theorem.
 - Proofs know nothing of ±∞, NaN, signed zeros, subnormals or overflow.
 - Integer bit operations (`xori`, `shrui`, `shli`, `remui`; RNG below)
   are exact, with wrap-around, and `uitofp` rounds as IEEE does (the
@@ -287,7 +291,10 @@ adds one should add an entry.
   gradient `grad` computes (e.g. of the MNIST loss, `NN.Loss.Deriv`) is
   the true gradient, up to float effects. Two tie laws are assumed
   (`LawfulTies`): `x ⊔ y` stays below any strict upper bound of x and y,
-  and `[x ≥ y]` is 1 at a tie (IEEE `maximumf`, `cmpf uge`). The
+  and `[x ≥ y]` is 1 at a tie (IEEE `maximumf`, `cmpf uge`). (Since
+  UAT phase 2 `LawfulTies` also asks that `x ⊔ y` is an upper bound of
+  x and y, which `maximumf` satisfies too; the derivative theorems do
+  not use it.) The
   model's `−∞` is an ordinary scalar in an ordered field (no least
   element), so a max reduction is only claimed where its maximum lies
   above it, as every finite float lies above IEEE −∞. At a tie of a max
@@ -1035,8 +1042,9 @@ to MLIR's dead-code removal).
 4. *Universal approximation* ([UAT.md](UAT.md), decided 2026-12-19):
    UATs for MLPs, deep sets, graph networks and transformers, in
    `src/UAT/`, separable for a later spin-off. Phases 0 (setting and
-   statements) and 1 (one-dimensional ReLU, `relu-uat`) done; phase 2
-   (the link to `NN.MLP`) next.
+   statements), 1 (one-dimensional ReLU, `relu-uat`) and 2 (the link
+   to `NN.MLP`, `relu-uat-mlp`) done; phase 3 (deep ReLU on boxes)
+   next.
 Dropout is set aside.
 
 Earlier items, still open where marked:
@@ -1051,8 +1059,10 @@ Earlier items, still open where marked:
    rather than `π₂ ∘ π₁`; done 2026-12-19, `Syntax.Prog.Term`, see
    "Authoring ergonomics" step 2), and an effectful block semantics to
    prove the codegen handler correct.
-3. **agda-reals follow-ups** (see "Lawful scalars"): upstream
-   `Algebra.Ordered.Lemmas`; bump the submodule as agda-reals moves.
+3. **agda-reals follow-ups** (see "Lawful scalars"): offer the staged
+   lemmas of [UPSTREAM.md](UPSTREAM.md) (`src/Upstream/`, checked by
+   `make upstream`); bump the submodule as agda-reals moves, and run
+   `make upstream` after each bump.
 4. Smaller items, interleaved: surface syntax for convolution and pooling;
    the fusion follow-ups below.
 5. RNG (see "Pseudo-random numbers"; steps 1–4 done, step 4 being
@@ -1325,10 +1335,11 @@ phases with exit criteria, risks, the literature with constructive
 proof routes, and the spin-off. They stay in this repository for now
 (decided 2026-12-19), under a dependency rule that keeps them separable:
 `UAT.*` imports only the standard library and agda-reals, except
-`UAT.Link.*`, which ties the networks to `NN`. Phases 0 and 1
+`UAT.Link.*`, which ties the networks to `NN`. Phases 0–2
 are done: the setting and statements (`UAT.Base`, `UAT.Net.Shallow`),
-and the one-dimensional ReLU theorem `relu-uat` (`UAT.PL.Interval`,
-`UAT.ReLU.Interval`). Next is phase 2, the link to `NN.MLP`.
+the one-dimensional ReLU theorem `relu-uat` (`UAT.PL.Interval`,
+`UAT.ReLU.Interval`), and its transfer to `NN.MLP` (`UAT.Link.MLP`).
+Next is phase 3, deep ReLU networks on boxes.
 
 ### Pseudo-random numbers (RNG)
 
@@ -1909,6 +1920,8 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
   the unused `IsOrderedMax` went, agda-reals' lattices cover it). Five
   small lemmas agda-reals lacks (`pos⇒#0`, sums of nonnegatives,
   `*-cancelʳ`) are in `Algebra.Ordered.Lemmas`, candidates to upstream.
+  (2026-12-19: three of them turned out to be in agda-reals already;
+  the module is gone, the rest staged in `src/Upstream/`, UPSTREAM.md.)
   Note agda-reals' `IsExp` has one more axiom than the stand-in
   (`exp-reflects-<`) and derives `exp-pos`. `make check`: 18 s, 0.95 GB.
 - **Derivatives (2026-12-13).** `LawfulDeriv law` adds what agda-reals'
@@ -1943,6 +1956,10 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 - CSE inside region bodies.
 
 ## 5. Status
+
+**2026-12-19 (upstream ledger; [UPSTREAM.md](UPSTREAM.md)):** lemmas for agda-reals are now staged in `src/Upstream/`, in modules mirroring their agda-reals targets (same parameters), and listed in UPSTREAM.md (staged, proposals, already in agda-reals, upstreamed). `make upstream` (`test/upstream.py`, on the STYLE.md checklist) checks the import rule, that ledger and code agree, and that no staged lemma is already in its target. That check found three lemmas of `Algebra.Ordered.Lemmas` already in agda-reals (`pos⇒#0` = `0<⇒#0`, `nonneg+pos` = `0≤+0<`, `nonneg+nonneg` = `0≤+0≤`): the module is deleted, its users use agda-reals' names, and `pos+nonneg` (now `0<+0≤`) and `*-cancelʳ` are staged. Phase 1's generic lemmas (`≤⇒-≤0`, `convex`, the lattice facts behind `relu-pos`/`relu-neg`, the ¬¬ order split) and the join uniqueness behind `⊔≈∨` moved there too: 11 staged lemmas in 4 modules.
+
+**2026-12-19 (universal approximation, phase 2; [UAT.md](UAT.md)):** the link to the compiler, `UAT.Link.MLP`: a `Shallow` network is `NN.MLP`'s `mlp₂` (batch 1, one output) in the reference semantics of any model with `LawfulDeriv` and `LawfulTies` (`mlp-link`), so universality transfers (`mlp-universal`), and phase 1 holds for `NN.MLP` (`relu-uat-mlp`). `LawfulTies` gains `⊔-ubˡ`/`⊔-ubʳ` (`max` is an upper bound; IEEE `maximumf` satisfies them), which with `⊔-lub` make the program's `max` the lattice join (`Semantics.Lawful.⊔≈∨`). Next: phase 3.
 
 **2026-12-19 (universal approximation, phase 1; [UAT.md](UAT.md)):** the one-dimensional ReLU theorem, `UAT.ReLU.Interval.relu-uat : IsArchimedean → ∀ l u → ReLU-UAT 1 l u`: every uniformly continuous f on [l, u] is within 1/[1+ n ] of a one-hidden-layer ReLU network of width 2 + 2K·(1 + ω n) (u − l ≤ K, ω the modulus), built by piecewise-linear interpolation with ramps on a grid of step 1/[1+ ω n ] (`UAT.PL.Interval`), constructive and with no division.
 
@@ -2013,10 +2030,13 @@ can't import it.
 | `Examples.Einsum` | (M3) Checks by computation: output shapes, the hand-written matmul generator, closed `einsum` = named ops, the affine maps, accepted and rejected specs |
 | `Linear.Index.Affine` | (M3) Affine index maps `_⇒ᵃ_`: projections plus windows `win st a b` reading `st·i + j`, extent `suc (st ⋆ m + q)` computed (exact for symbolic sizes); `fromⁱ`, `_∘ᵃⁱ_` (precompose a projection), `proj?`, printing (`d1 * 2 + d4`). Not a category: windows of windows are not affine maps |
 | `Signature.Linalg.Conv` | (M3) `conv1d`, `conv2d` (NHWC × HWCF, strides), `sumPool2d`, `maxPool2d`, generic in all sizes and strides; pools supply linalg's shape-only window operand; entry theorems for conv and sum pool over any semiring, and for max pool (`MaxLaws`: the max over the window) in any `LawfulMax` model |
-| `Algebra.Ordered.Lemmas` | Derived laws of agda-reals' ordered Heyting fields that agda-reals lacks: `pos⇒#0`, `nonneg+pos`, `pos+nonneg`, `nonneg+nonneg`, `*-cancelʳ` (candidates to upstream) |
+| `Upstream.Field.Properties F` | Staged for agda-reals' `Field.Properties` ([UPSTREAM.md](UPSTREAM.md)): `0<+0≤`, `*-cancelʳ`, `≤⇒-≤0` |
+| `Upstream.Field.Abs F L` | Staged for agda-reals' `Field.Abs`: `convex` |
+| `Upstream.Lattice.Properties L` | Staged for agda-reals' `Lattice.Properties`: joins and meets of comparable elements, `⊔-unique` |
+| `Upstream.Order.Properties P` | Staged for agda-reals' `Order.Properties`: `≤⊎>-¬¬`, `¬¬-≤` (order case splits under ¬¬) |
 | `Linear.Prod.Fold` | Folds in any monoid: `fold-ε`, `fold-pick` (a fold masked to one position is that value), `fold-π₁` (a fold masked to a fibre of the first projection is a fold over the rest) |
 | `Linear.Sum.Ordered` | Over an ordered Heyting field: `δ-view` (δ a b ≈ 0 or a ≡ b), `δ-refl`, `∑-nonneg`, `∑-pos` (one positive term makes the sum positive) |
-| `Semantics.Lawful` | `LawfulMax Rs ops s`: `(⊔, −∞)` is an idempotent commutative monoid (stdlib). `LawfulReal Rs ops s`: the model's semiring at a float scalar is an ordered Heyting field and `e^` an exponential (agda-reals' `Data.Real.Abstract`), `x − y ≈ x + − y`, `(x ÷ y) · y ≈ x` when `y # 0` (total division otherwise unconstrained, as for floats), away from ties `⊔`/`[x ≥ y]` as max/indicator, and `√` nonnegative with `√x · √x ≈ x` on `0 ≤ x` (agda-reals' `IsSqrt` fields; `0<√` derived). `LawfulDeriv law`: a pseudo-ordered lattice, `IsArchimedean`, `IsTrig` for sine/cosine, `√-cong` (for `AD.Body.Deriv`). `LawfulTies law`: `⊔` below strict upper bounds and `[x ≥ y]` 1 at ties (for max reductions, `AD.Full.Deriv`) |
+| `Semantics.Lawful` | `LawfulMax Rs ops s`: `(⊔, −∞)` is an idempotent commutative monoid (stdlib). `LawfulReal Rs ops s`: the model's semiring at a float scalar is an ordered Heyting field and `e^` an exponential (agda-reals' `Data.Real.Abstract`), `x − y ≈ x + − y`, `(x ÷ y) · y ≈ x` when `y # 0` (total division otherwise unconstrained, as for floats), away from ties `⊔`/`[x ≥ y]` as max/indicator, and `√` nonnegative with `√x · √x ≈ x` on `0 ≤ x` (agda-reals' `IsSqrt` fields; `0<√` derived). `LawfulDeriv law`: a pseudo-ordered lattice, `IsArchimedean`, `IsTrig` for sine/cosine, `√-cong` (for `AD.Body.Deriv`). `LawfulTies law`: `⊔` below strict upper bounds, `⊔` an upper bound (`⊔-ubˡ`, `⊔-ubʳ`), and `[x ≥ y]` 1 at ties (for max reductions, `AD.Full.Deriv`; for `UAT.Link`). `⊔≈∨`: with `LawfulDeriv` and `LawfulTies`, `⊔` is the lattice join |
 | `NN.Softmax.Stable` | `stable`: `softmaxPF` (max-shifted) ≈ `softmaxNaive` entrywise in every lawful model; `core`: any shift constant on fibres cancels |
 | `Signature.Linalg.Named` | (M3) `matmul`, `matvec`, `transpose`, `dot`, `outer`, `trace` as einsums for all sizes; `einsum-sum` (an entry is the sum over reduced letters of the product of the operands) and each op's entry theorem; `matmul-∘`: matmul is composition in Lin |
 | `Surface.Linalg` | (M3) Surface syntax for tensors: `map₁/₂/₃` with bodies as lambdas (`+ * - / exp max lit`), `sum[ g ]`, `max[ g ]`, `einsum₁/₂/₃ "spec"`, `matmul`, `conv2d`, `maxPool2d`, `einsumˢ`; float evidence as `True (isFloat s)`, or `open Float s fl` in generic code. Since 2026-12-19 an instance of `Surface.Tensor` (the operations, generic in a signature containing Linalg) with scalar bodies in `Surface.Body`; `Surface.Full` is the instance over the full signature |
@@ -2028,6 +2048,7 @@ can't import it.
 | `UAT.Base F L` | Universal approximation, the setting ([UAT.md](UAT.md)): points `ℕ → A`, boxes `_∈ᴮ[_,_]`, `Close`, `IsUniformlyContinuousᴮ` (modulus), `Within` (error 1/[1+ n ]), `Universal`; imports only stdlib and agda-reals |
 | `UAT.Net.Shallow F L` | One-hidden-layer networks `Shallow` with `⟦_⟧ˢ` for an activation σ (sums `Σ[< n ]` of agda-reals), `relu x = x ⊔ 0`, and the statement `ReLU-UAT d l u` (phase 1 proves it at d = 1) |
 | `UAT.PL.Interval F L` | Piecewise-linear interpolation on a grid of step 1/[1+ M ] with ramps `relu (x − t k) − relu (x − t (k+1))`; `locate` (the segment, under ¬¬), `interp-seg`, and `bound` (the interpolation error from closeness to the grid values) |
+| `UAT.Link.MLP Rs ops s law dlaw ties` | the link to the compiler: `params`, `fromPoint`, `mlp-link` (`NN.MLP.mlp₂`, batch 1, one output, computes `⟦ N ⟧ˢ d relu`), `mlp-universal` (universality transfers from `Shallow`), `relu-uat-mlp` (phase 1 for `NN.MLP`); the only UAT module importing the compiler |
 | `UAT.ReLU.Interval F L` | `relu-uat : IsArchimedean → ∀ l u → ReLU-UAT 1 l u`: the interpolant as a `Shallow` network of width 2N (`Net.net≈interp`, `pick`) |
 | `Syntax.Prog.FreeMonad Σ` | Bridge theorem (2026-12-19): first-order `Prog` (`ret`, `call`, `share`) ≅ stdlib's `Cmds H ⋆ Ret B` (`toW`, `fromW`, inverse up to `_≈_`); `>=>` is its bind (`>=>-bind`), `ret` its return |
 | `Syntax.Prog.Term Σ` | Named-variable front end for `Prog` (2026-12-19): `Pg H Γ B` over contexts, written in do notation (`x ← readFrom …`, `value`, `for`, `while`, `if`, `withFile λ f → …`, `block`); `readAll`/`writeAll` for objects of tensors, one file each (`Names`); `compileᴾ` to `Prog`. `Syntax.Prog.Term.Sound`: `compile-soundᴾ` against the environment semantics `evalᴾ` |

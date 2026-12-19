@@ -92,7 +92,7 @@ module _ {c ℓ ℓ₂} (Rs : Scalar → Semiring c ℓ)
     open LawfulReal law
     open OrderedHeytingField field′ hiding (_#_; _<_; -_; div)
     open OrderedHeytingFieldWithExp withExp using (exp-pos)
-    open import Algebra.Ordered.Lemmas field′
+    open import Upstream.Field.Properties (OrderedHeytingField.isOrderedHeytingField field′) using (0<+0≤)
     open import Linear.Sum.Ordered field′ using (δ-view; δ-≡; ∑-pos)
     open import Linear.Sum.Base rawSemiring using (δ)
 
@@ -123,9 +123,9 @@ module _ {c ℓ ℓ₂} (Rs : Scalar → Semiring c ℓ)
     nonnegᵇ 2[1+ x ]ᵇ = <⇒≤ (pos2ᵇ x)
     nonnegᵇ 1+[2 x ]ᵇ = <⇒≤ (pos1ᵇ x)
 
-    pos2ᵇ x = pos+nonneg p (<⇒≤ p)
-      where p = pos+nonneg 0<1 (nonnegᵇ x)
-    pos1ᵇ x = pos+nonneg 0<1 (nonneg+nonneg (nonnegᵇ x) (nonnegᵇ x))
+    pos2ᵇ x = 0<+0≤ p (<⇒≤ p)
+      where p = 0<+0≤ 0<1 (nonnegᵇ x)
+    pos1ᵇ x = 0<+0≤ 0<1 (0≤+0≤ (nonnegᵇ x) (nonnegᵇ x))
 
     posᵇ : ∀ x {n} → toℕ x ≡ suc n → 0# < fromℕᵇ s₀ x
     posᵇ zeroᵇ     ()
@@ -147,16 +147,14 @@ module _ {c ℓ ℓ₂} (Rs : Scalar → Semiring c ℓ)
           LawfulReal._#_ law
             (≡.subst Car q (Linear.Einsum.Base.scatter (FC.Sm.rawSemiring s) g (λ z → O.e^ s (u z)) t))
             (FC.Sm.0# s₀)
-  divOK refl g u t w e = pos⇒#0 (exp-fibre-pos g u t w e)
+  divOK refl g u t w e = 0<⇒#0 (exp-fibre-pos g u t w e)
     where open LawfulReal law
           open OrderedHeytingField field′ hiding (_#_; _<_; -_; div)
-          open import Algebra.Ordered.Lemmas field′
 
   litOK : ∀ {s} (q : s ≡ s₀) n → LawfulReal._#_ law (≡.subst Car q (fromℕ s (suc n))) (FC.Sm.0# s₀)
-  litOK refl n = pos⇒#0 (posℕ n)
+  litOK refl n = 0<⇒#0 (posℕ n)
     where open LawfulReal law
           open OrderedHeytingField field′ hiding (_#_; _<_; -_; div)
-          open import Algebra.Ordered.Lemmas field′
           open import Linear.Sum.Ordered field′ using ()
 
   logDef : ∀ s {Z T} (g : Z ⇒ⁱ T) (u : I.P Z → Car s) (t : I.P T) (w : I.P Z) → I.⟦ g ⟧ w ≡ t →
