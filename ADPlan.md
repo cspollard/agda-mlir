@@ -1,7 +1,7 @@
 # AD plan: forward and reverse mode as CHAD-style functors
 
 Status: proposed 2026-12-14; reviewed the same day (§8); **Stage 0 done
-(§7): go; Stage 1 done (§7); Stage 2 done for the Body and Linalg generators' forward mode (§7); Stage 3 in progress: the Linalg transposes, `adjΛ` and `D⃖` with `D⃖ = (·ᵀ) ∘ D⃗` done (§7); Stage 3b (reverse mode for `Full` and emission): 3b.1 and 3b.2 done (2026-12-16), 3b.3 (symbolic zeros) done as a simplifying dagger (2026-12-18), 3b.4 (`E^op`) built and measured, off by default (2026-12-18); see "Handover" under Stage 3b.**  Supersedes the options table in
+(§7): go; Stage 1 done (§7); Stage 2 done for the Body and Linalg generators' forward mode (§7); Stage 3 in progress: the Linalg transposes, `adjΛ` and `D⃖` with `D⃖ = (·ᵀ) ∘ D⃗` done (§7); Stage 3b (reverse mode for `Full` and emission): 3b.1 and 3b.2 done (2026-12-16), 3b.3 (symbolic zeros) done as a simplifying dagger (2026-12-18), 3b.4 (`E^op`) done and the default `grad` since 2026-12-19, `Rᵒ` kept behind `AD.Select.useLin = false` until 3b.5; see "Handover" under Stage 3b.**  Supersedes the options table in
 [DesignRoadmap.md](DesignRoadmap.md) ("Automatic differentiation:
 literature, current state, options", §D).  Background, measurements and
 the reading notes stay in DesignRoadmap.md ("Spike: AD as a CHAD-style
@@ -699,15 +699,24 @@ whole checklist before any commit, and commit only when the user asks.
    `linalg-fuse-elementwise-ops` does not inline into a multi-use consumer
    pair.  Duplicating that generic per consumer and fusing before CSE (done
    by hand on the emitted MLIR, then the unchanged pipeline) gives 27
-   generics (`Rᵒ` 29) and 2.1–2.3 s: parity.  Making that part of the emitter
-   needs either generator-level fusion `ltrans ∘ lgather` (a new generator with a
-   proof) or an emitter and pipeline change (emit one broadcast per use and run
-   the fusion before `--cse`), which affects every program.
+   generics (`Rᵒ` 29) and 2.1–2.3 s: parity.  Doing it for every broadcast does
+   *not* work (tried 2026-12-19, reverted): `eqLinalg` refusing to merge
+   `map s (g ∷ []) π₁` and `FUSE_PIPELINE` fusing before `--cse` gave 25
+   generics and 451 scalar ops after fusion, but `mnist-train` took 7.5 s
+   (2.3 s before).  With the broadcasts unshared, the elementwise producer of
+   the activation gradient (a 5-op mask and product) becomes single-use, so
+   fusion pulls it into the weight-gradient reduction, where it is
+   recomputed on every iteration of the contraction.  The multi-use rule of
+   the fusion was protecting against that.  What remains is generator-level
+   fusion `ltrans ∘ lgather` (one new generator, an `ltrans` whose cotangent is
+   read through an affine map, with its adjointness proof and a signature hook
+   for the rewrite; the quotient would also need the equation, which
+   weakens `ᵀˢ≈ᵀ`), or leaving the 6–7%.
    Training is unchanged (2.5 s, 97.51%; 9.0 s, 97.43%).
    The float deviation (skipped `0 · y`, dropped `x + 0`) is the existing
    PLAN.md §1.8 entry for `Rᵒ`, extended.
-3. *3b.4 `E^op`: built, correct on the tests, slower; off by default
-   (2026-12-18).*  `AD.Full.Lin.Emit`: `Rᵉ f = fromCot ∘ ev (cot f) ∘ ⟨ π₁ ,
+3. *3b.4 `E^op`: done; the default `grad` since 2026-12-19 (about 6–7%
+   slower than `Rᵒ` on training, correct on every test).*  `AD.Full.Lin.Emit`: `Rᵉ f = fromCot ∘ ev (cot f) ∘ ⟨ π₁ ,
    toCot ∘ π₂ ⟩` (`toCot`/`fromCot` drop the cotangent at integer types
    and put the literal 0 back), `gradᵉ`.  `AD.Select.useLin` picks `grad`
    (a constant: flip it and rebuild the generator, ~30 s; the
@@ -761,8 +770,13 @@ whole checklist before any commit, and commit only when the user asks.
    `100×10×128` tensor.  `mnist-train` ends at a different
    accuracy from `Rᵒ` (97.58% against 97.55%): float reassociation, as
    the replay differs from both at the 1e-2 level in the parameters.
-   (`make bench` not run.)  `useLin` stays `false` until `make bench` and
-   the rest of the checklist, and 3b.5.  Nothing yet proves `Rᵉ` itself against
+   `make bench` (the matmul benchmark, which does not go through `grad`) is
+   unaffected.  Decision (2026-12-19): the 6–7% is accepted for the gain in
+   how primitives are added (a forward rule and a transpose, no separate
+   reverse rule or its proof; `gather` gets one), so `useLin` is `true`.
+   `Rᵒ` stays behind `useLin = false` until 3b.5 as a fallback and
+   cross-check.  The reference accuracies become 97.51% and 97.43%
+   (docs/STYLE.md).  Nothing yet proves `Rᵉ` itself against
    `T f` (the wrappers `toCot`/`fromCot`); `AD.Full.Lin.Cotangent` proves
    it for `ev (cot f)`.
 4. *3b.5*: retire `AD.Reverse`, `AD.Body`, `AD.Full` in a separate change

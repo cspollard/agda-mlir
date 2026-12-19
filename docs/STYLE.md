@@ -162,8 +162,8 @@ make test-io
 make test-random N=50 SEED=31
 make test-rng
 make mnist                   # MLP 96.84%, CNN 96.88%, 100% agreement with NumPy
-make mnist-train             # 97.55%, init and replay checks pass
-make mnist-train-cnn         # 97.42%, init and replay checks pass
+make mnist-train             # 97.51%, init and replay checks pass
+make mnist-train-cnn         # 97.43%, init and replay checks pass
 ```
 
 Then grep the changed Agda files for `with`, `rewrite`, `instance`,
@@ -174,4 +174,8 @@ moves them must say why, for example new initial weights, a new batch
 order or a new float deviation. (Training starts from in-DSL He
 initialisation with seed 0 and shuffles the training set every epoch
 with shuffle seed 0; other initialisation seeds move the CNN's
-accuracy between about 97.4% and 97.95%.)
+accuracy between about 97.4% and 97.95%.)  The values 97.51% and 97.43%
+are those of the reverse mode `Rᵉ` (the default since 2026-12-19); the
+hand-written `Rᵒ` (`AD.Select.useLin = false`) gives 97.55% and 97.42%.
+The difference is float reassociation (a different order of the same
+additions), not a different gradient.
