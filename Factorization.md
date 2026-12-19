@@ -41,6 +41,17 @@ anything, trace the import graph of the modules involved.
   tied to `Signature.Linalg`. Extract only the shape, sum and `Lin`
   core and leave the einsum machinery here.
 
+### 1d. Universal approximation theorems (planned for extraction)
+
+- Modules: `UAT.*` except `UAT.Link.*` ([UAT.md](UAT.md)). Built for
+  extraction from the start: they import only the standard library and
+  agda-reals, and `UAT.Link.*` (which relates the network models to
+  `NN`) stays here.
+- When: once the one-dimensional ReLU theorem and its link to `NN.MLP`
+  stand (UAT.md phases 1–2). Where: its own library by default, or
+  parts (`UAT.PL`, `UAT.Poly`, box continuity) upstream to agda-reals,
+  after asking (UAT.md §6).
+
 ## 2. Contributions to agda-reals
 
 - **`Algebra.Ordered.Lemmas`**: `pos⇒#0`, `nonneg+pos`, `pos+nonneg`,

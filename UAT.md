@@ -1,0 +1,367 @@
+# UAT plan: universal approximation theorems
+
+Proposed 2026-12-19. This is the plan for proving universal
+approximation theorems (UATs) for the architectures this project
+builds: MLPs, deep sets, graph networks and transformers. The proofs
+live in this repository under `src/UAT/` for now. The goal is to spin
+them off as their own library once the first theorems stand
+(§6, "Spinning off"). PLAN.md §4 points here and records progress in
+its status section.
+
+Before any change read [CLAUDE.md](CLAUDE.md) and
+[docs/STYLE.md](docs/STYLE.md). They are binding:
+- no `with`, no `rewrite`, no instance arguments, no postulates;
+- every module is `--without-K --safe`;
+- type-checking stays within 4 GB of heap, and every module checks in
+  under 60 s.
+
+## 0. Where we are (2026-12-19)
+
+**Phase 0 is done.** It provides the setting, the network model and
+the first statement, all type-checked:
+- `UAT.Base`: points, boxes, ℓ∞ closeness, uniform continuity on a
+  box with a modulus (`IsUniformlyContinuousᴮ`), approximation to
+  1/[1+ n ] (`Within`), and `Universal`, the shape of every theorem.
+- `UAT.Net.Shallow`: one-hidden-layer networks, their semantics for
+  an activation σ, `relu x = x ⊔ 0`, and the statement
+  `ReLU-UAT d l u : Set`.
+
+No theorem is proved yet. **Next: phase 1**, the one-dimensional ReLU
+theorem (§4).
+
+## 1. Conventions
+
+- **The setting.** Every module is parametrised like agda-reals'
+  analysis modules: an ordered Heyting field `F` and a pseudo-ordered
+  lattice `L` (`Data.Real.Abstract`).
+  - The lattice join `_⊔_` is total and gives both `∣ x ∣` and
+    `relu x = x ⊔ 0`. ReLU therefore has no tie case, unlike the
+    program's `max` in `Semantics.Lawful`; see §5, "The link".
+  - No `Float` appears anywhere, and nothing here depends on the
+    compiler.
+- **Errors are 1/[1+ n ].** A precision is a natural number n, and a
+  modulus is a function ℕ → ℕ, as in agda-reals'
+  `IsUniformlyContinuous` and `Derivative.Base`. That keeps the
+  statements constructive and the bounds quantitative.
+- **Families are indexed by ℕ.** Points (`Point = ℕ → A`), weights and
+  biases are ℕ-indexed families. Only the first d coordinates or h
+  units count, and boxes and closeness quantify over `i < d`. This
+  lets agda-reals' finite sums `Σ[< n ] f` (`Series.Base`) and their
+  lemmas apply directly (linearity, order, splitting, the triangle
+  inequality).
+- **Scalar outputs.** The theorems are stated for targets Aᵈ → A. For
+  Aᵈ → Aᵐ, approximate each output separately and stack the networks
+  in parallel. That is one lemma per architecture (width adds up),
+  done once the scalar theorem stands.
+- **The domain.**
+  - Compact boxes Πᵢ<d [ lᵢ , uᵢ ], and the sup norm over them. Lᵖ
+    versions need integration, which agda-reals lacks, so they are
+    out of scope.
+  - For deep sets, graphs and sequences, the domain is the finite
+    multisets, graphs or sequences built over such a box.
+- **Statements before proofs.** A theorem's statement is a definition
+  of type `Set` (e.g. `ReLU-UAT`), written and type-checked before its
+  proof. `--safe` forbids postulates, so an unproved statement is a
+  type, never an assumption.
+- **Constructive proofs.** The network is computed from n and the
+  target's evidence, its modulus. Classical proofs are not usable as
+  they stand: Cybenko uses Hahn–Banach and Riesz, and Leshno et al. use
+  distributions. Prefer explicit constructions: interpolation,
+  Bernstein polynomials, quantisation.
+- **Case splits on the order.** `x ≤ y` is defined as `¬ (y < x)`, so
+  every bound `∣ f x - g x ∣ ≤ ε` is a negative statement. Inside its
+  proof, the case split "x below or above a grid point" is available:
+  `¬¬ (t < x ⊎ x ≤ t)` holds constructively, and a negative goal can
+  eliminate double negation. Use this when a proof needs to know which
+  segment x lies in. That is not decidable over constructive reals,
+  but it is never needed outside a ≤ goal. The other tool is
+  cotransitivity of `<`, as in agda-reals' `uc⇒bounded`.
+
+## 2. Hierarchy
+
+Modules and what each holds. *Done* marks what exists.
+
+```
+UAT
+├── Base                 setting, boxes, continuity, Within, Universal   (done)
+├── Net
+│   ├── Shallow          one hidden layer, ⟦_⟧ˢ, relu, ReLU-UAT            (done)
+│   ├── Deep             ReLU networks of any depth; composition,
+│   │                    parallel sum, identity (x = relu x − relu (−x))
+│   ├── Set              ρ (Σ φ xᵢ), sum over a multiset axis
+│   ├── Graph            message passing with a readout
+│   └── Transformer      attention (softmax, hardmax), feed-forward blocks
+├── PL                   piecewise-linear functions
+│   ├── Interval         interpolation on a uniform grid of [l, u];
+│   │                    error from the modulus
+│   ├── Hinge            the interpolant as a sum of hinges cⱼ·relu (x − tⱼ)
+│   └── Lattice          continuous piecewise-linear functions on boxes
+│                        as max–min of affine maps (depth bound)
+├── ReLU
+│   ├── Interval         ReLU-UAT 1 l u                                   (phase 1)
+│   └── Box              deep ReLU networks on Πᵢ<d [lᵢ, uᵢ]               (phase 3)
+├── Poly
+│   ├── Bernstein        Weierstrass via Bernstein polynomials, with the
+│   │                    modulus (1-D, then on boxes)
+│   └── Symmetric        power sums, Newton's identities, symmetrisation
+├── Set                  deep sets universal for invariant targets          (phase 4)
+├── Graph
+│   ├── WL               colour refinement (1-WL)
+│   └── MPNN             dense in the targets constant on 1-WL classes      (phase 5)
+├── Transformer
+│   ├── Quantise         feed-forward quantisation of the input
+│   ├── Context          contextual mapping by attention; softmax → hardmax
+│   └── Theorem          Yun et al.'s theorem                               (phase 6)
+└── Link                 the only part that imports the compiler
+    ├── MLP              UAT.Net.Shallow/Deep as NN.MLP / NN.Layer        (phase 2)
+    └── …                one module per architecture, as NN gains them
+```
+
+The dependency rule is the spin-off boundary:
+- `UAT.*` except `UAT.Link.*` imports only the standard library and
+  agda-reals.
+- `UAT.Link.*` may import anything.
+
+Check the rule with a grep of the `UAT/` imports, outside `UAT/Link/`,
+for every module of this repository (`Syntax.`, `Semantics.`, `NN.`, …).
+
+## 3. Theorems to state
+
+Each target is a `Set`, in the module named. Phase 0 has the first.
+
+| Statement | Module | Phase |
+|---|---|---|
+| `ReLU-UAT d l u`: shallow ReLU networks are universal for uniformly continuous targets on the box | `UAT.Net.Shallow` (done) | 1 (d = 1) |
+| The same with the width: h = N for any N with fromℕ N ≥ (u − l)·(1 + ω n) (a grid fine enough for error 1/[1+ n ]) | `UAT.ReLU.Interval` | 1 |
+| Every such network is an `NN.MLP` (batch 1) whose lawful semantics is `⟦_⟧ˢ` | `UAT.Link.MLP` | 2 |
+| Deep ReLU networks of depth ⌈log₂(d+1)⌉ + 1 are universal on boxes, with an explicit size | `UAT.ReLU.Box` | 3 |
+| Bernstein polynomials converge uniformly, at a rate given by the modulus | `UAT.Poly.Bernstein` | 4 |
+| Deep sets ρ(Σ φ) (φ, ρ ReLU networks, latent dimension N) are universal for permutation-invariant targets on N-element multisets of A | `UAT.Set` | 4 |
+| Message-passing networks are dense in the invariant targets constant on 1-WL classes (n nodes, features in a box) | `UAT.Graph.MPNN` | 5 |
+| Transformers with positional encodings are universal for continuous sequence-to-sequence targets (fixed length) | `UAT.Transformer.Theorem` | 6 |
+
+## 4. Phases
+
+Each phase ends with every module type-checked under the binding
+limits, and with PLAN.md's status section updated.
+
+**Phase 1: one dimension, ReLU.** The exit is that `ReLU-UAT 1 l u` is
+proved for `l < u`.
+1. *`UAT.PL.Interval`.* The grid tₖ = l + k(u − l)/N for k ≤ N, and the
+   interpolant g of f through (tₖ, f tₖ). The bound: if the mesh
+   (u − l)/N is at most 1/[1+ ω n ], then ∣ f x − g x ∣ ≤ 1/[1+ n ] on
+   [l, u].
+   - On a segment, g x is a convex combination of f tₖ and f tₖ₊₁, both
+     within 1/[1+ n ] of f x.
+   - The segment is found inside the ≤ goal (§1, "Case splits").
+   - N comes from the Archimedean property: fromℕ N ≥ (u − l)·(1 + ω n).
+2. *`UAT.PL.Hinge`.* The interpolant is the network
+   c₀ + Σₖ cₖ · relu (x − tₖ), with c₀ = f l and cₖ the slope
+   changes (the first slope for k = 0). Equality holds pointwise on [l, u]. The proof needs
+   relu (y) ≈ y for 0 ≤ y and relu (y) ≈ 0 for y ≤ 0 (lattice laws),
+   and telescoping (`Series.Base`).
+3. *`UAT.ReLU.Interval`.* Combine the two, giving a `Shallow` network
+   with w = 1, b = −tₖ, and output weights the slope changes.
+
+**Phase 2: the link to the compiler.** Do this early: it checks the
+spin-off boundary, and it makes the theorem about networks we run.
+- `UAT.Link.MLP`: a `Shallow` network of width h on Aᵈ gives
+  parameters for `NN.MLP` (`dense ⊳ relu ▹ dense`, batch 1), and the
+  reference semantics of that `mlp`, in a model with
+  `Semantics.Lawful.LawfulDeriv`, equals `⟦ N ⟧ˢ d relu`.
+- This needs a law relating the program's `max` with 0 to the lattice
+  join at ties (§5). Corollary: the phase-1 theorem for `NN.MLP`.
+
+**Phase 3: boxes, deep ReLU.** `UAT.Net.Deep` (layers, composition,
+parallel sum), then `UAT.PL.Lattice` and `UAT.ReLU.Box`. Choose the
+route first:
+- (a) *Lattice route.* Continuous piecewise-linear interpolation on a
+  triangulated grid (Kuhn/Freudenthal). Then the max–min
+  representation of CPWL functions (Arora et al.), giving depth
+  ⌈log₂(d+1)⌉ + 1.
+- (b) *Polynomial route.* Approximate x² by sawtooth compositions
+  (Yarotsky), hence products, then use phase 4's Bernstein polynomials.
+  This reuses more of phase 4, but the networks are larger.
+
+**Phase 4: polynomials and deep sets.** `UAT.Poly.Bernstein` (1-D,
+then boxes), `UAT.Poly.Symmetric`, `UAT.Net.Set`, `UAT.Set`.
+- Elements in A first: power sums with latent dimension N.
+- Elements in Aᵈ after that: multisymmetric power sums.
+
+**Phase 5: graphs.** `UAT.Graph.WL` and `UAT.Graph.MPNN`, by deep sets
+at each node and at the readout. Fix the node count n.
+
+**Phase 6: transformers.** Once NN has attention ("Reach and impact"
+item 4 in PLAN.md), follow Yun et al.:
+- quantise the input;
+- build the contextual mapping with hardmax, then softmax as its
+  limit, with ties excluded by the quantisation;
+- map values with feed-forward layers.
+
+**Later:** other activations (sigmoid and tanh by approximating ReLU,
+or via Leshno et al.); minimal-width results; rates (Barron,
+Yarotsky); vector outputs for every architecture.
+
+## 5. Risks and open questions
+
+- **Locating x on the grid** is not decidable. Every use must sit
+  inside a ≤ goal, or go through cotransitivity (§1). If a proof
+  needs it elsewhere, restate the lemma as a bound.
+- **Gaps in agda-reals.** The analysis there is mostly one-dimensional
+  (`IsUniformlyContinuous` on [l, u]). The box versions live in
+  `UAT.Base`. At d = 1 they should agree with agda-reals'; prove that
+  as a lemma, and upstream the box versions if they prove useful.
+- **Checking cost.** Ring-solver proofs are heavy. Keep lemmas small,
+  and measure with `make profile` after each module (60 s limit).
+- **The link.** `NN.MLP`'s `relu` is the program's `max` with 0,
+  which `Semantics.Lawful` leaves unconstrained at ties. For
+  `UAT.Link`, at a tie, `x ⊔ 0` must equal the lattice join. Either
+  add that as a law (check how the emitted max treats ties and ±0), or
+  state the link away from x = 0 with a continuity argument. Prefer
+  the law, and record any float deviation in PLAN.md §1.8.
+- **Floats.** The theorems are about abstract reals. For emitted f32
+  code, they hold only up to the rounding of PLAN.md §1.8.
+
+## 6. Spinning off
+
+When phases 1 and 2 stand, decide where UAT goes:
+- *Its own library* (e.g. `agda-uat`), depending on the standard
+  library and agda-reals, with `UAT.Link.*` staying here. This is the
+  default.
+- *Upstream into agda-reals,* as `Data.Real.Abstract.Approximation`.
+  This suits `PL`, `Poly` and the box continuity, and less so the
+  network models. Ask the maintainer first.
+
+Before moving:
+- check the dependency rule (§2);
+- give the library its own `Everything.agda`;
+- move the docs (this file) with it.
+
+[Factorization.md](Factorization.md) lists UAT among the candidates.
+
+## 7. Literature and proof routes
+
+Citations are from memory: check each against the paper before relying
+on it. Look for existing formalisations (Lean, Isabelle, Coq) before
+starting a phase.
+
+### 7.1 MLPs
+
+**MLPs** (fully connected, one input in ℝⁿ):
+- Cybenko (1989): one hidden layer with a continuous sigmoidal
+  activation is dense in C([0,1]ⁿ) under the sup norm.
+- Hornik, Stinchcombe and White (1989): the same holds for any
+  squashing activation, and also in Lᵖ(μ). Hornik (1991): for any
+  bounded, nonconstant activation.
+- Leshno, Lin, Pinkus and Schocken (1993): with a continuous
+  activation (more generally, locally bounded and a.e. continuous),
+  one hidden layer is dense in C(K) if and only if the activation is
+  not a polynomial. This covers ReLU. Pinkus (1999, Acta Numerica)
+  surveys these results.
+- Deep and narrow: Lu et al. (2017), ReLU nets of width n+4 are dense
+  in L¹. Hanin and Sellke (2017), ReLU width n+m suffices for uniform
+  approximation on compacts. Kidger and Lyons (2020), width n+m+2 for
+  continuous nonpolynomial activations that are differentiable at
+  some point with nonzero derivative. Park, Yun, Lee and Shin (2021),
+  minimal width max(n+1, m) for ReLU in Lᵖ.
+- Rates: Barron (1993), O(1/√N) in L² for N hidden units, for targets
+  with a finite Barron (Fourier moment) norm. Yarotsky (2017), rates
+  for deep ReLU nets on Sobolev balls.
+- *Constructive route (proposed first target).* ReLU, one dimension:
+  the piecewise-linear interpolant of f on a grid of mesh δ(ε) (from
+  the modulus) is within ε of f, and it is exactly a one-hidden-layer
+  ReLU net, a sum of hinges. That is elementary and explicit. n
+  dimensions: continuous piecewise-linear interpolation on a
+  triangulated grid. Every continuous piecewise-linear function is a
+  ReLU net of depth ⌈log₂(n+1)⌉+1 (Arora, Basu, Mianjy and Mukherjee,
+  2018), via max/min lattice formulas. This gives a deep-ReLU UAT
+  with explicit size, and our `NN.MLP` (dense layers and ReLU) is the
+  architecture. Sigmoid and tanh activations could follow via Leshno,
+  or via a direct approximation of the ReLU.
+
+### 7.2 Deep sets
+
+**Deep sets** (functions of finite multisets, invariant under
+permutation):
+- Zaheer et al. (2017): every permutation-invariant function on sets
+  from a countable universe has the form ρ(Σᵢ φ(xᵢ)). Equivariant
+  layers have the form λI + γ11ᵀ.
+- Wagstaff, Fuchs, Engelcke, Posner and Osborne (2019): for continuous
+  ρ, φ and sets of N reals, a latent dimension of N suffices (power
+  sums, by Newton's identities) and is necessary. A smaller latent
+  dimension is not enough for continuous decompositions.
+- Maron, Fetaya, Segol and Lipman (2019, "On the universality of
+  invariant networks"), and Segol and Lipman (2020, "On universal
+  equivariant set networks"): invariant and equivariant set networks,
+  DeepSets and PointNet, are universal for continuous invariant and
+  equivariant functions on compacts.
+- Dym and Gortler ("Low-dimensional invariant embeddings for universal
+  geometric learning"): injective invariant embeddings of dimension
+  about 2·(intrinsic dimension)+1, for multisets in ℝᵈ, d > 1.
+- *Constructive route.* Elements in ℝ, set size N: the power sums
+  pₖ = Σ xᵢᵏ for k ≤ N determine the multiset (Newton's identities,
+  algebraic). A continuous invariant f is uniformly approximated by
+  symmetric polynomials (Weierstrass via Bernstein polynomials is
+  constructive; then symmetrise by averaging). These are polynomials
+  in the pₖ. Then approximate φ = (x ↦ xᵏ)ₖ and the outer polynomial
+  ρ by MLPs, using the MLP theorem twice. For d > 1, multisymmetric
+  power sums take the place of the pₖ, with a larger latent dimension.
+  The architecture needs a sum over a set axis: our `sum`/reduction
+  over a Naperian index, with permutation invariance a lemma over the
+  index's automorphisms.
+
+### 7.3 Graph networks
+
+**Graph networks** (invariant or equivariant under relabelling the
+nodes):
+- Expressivity bound: message-passing networks distinguish no more
+  graphs than the 1-WL (colour refinement) test (Xu, Hu, Leskovec and
+  Jegelka, 2019, GIN; Morris et al., 2019, k-GNNs match k-WL). So no
+  MPNN is universal over all graphs.
+- Chen, Villar, Chen and Bruna (2019): approximating every invariant
+  function is equivalent to distinguishing all non-isomorphic graphs.
+- Universality up to WL: Azizian and Lelarge (2021, ICLR): MPNNs are
+  dense in the continuous invariant functions that are constant on
+  1-WL classes, with the analogue for higher-order (k-WL) networks.
+  The proof uses a Stone–Weierstrass theorem for separating classes.
+- Full universality needs high-order tensors: Maron et al. (2019) and
+  Keriven and Peyré (2019, NeurIPS) show invariant/equivariant
+  networks with tensors of order up to n (the number of nodes) are
+  universal. That is exponential in size, as expected: a polynomial
+  universal architecture would decide graph isomorphism.
+- *Constructive route.* Fix the node count n and features from a
+  compact set. Colour refinement is a fixed-point iteration of a
+  deep-sets aggregation, so each round is the deep-sets theorem with
+  a node's neighbourhood as the multiset. After n rounds the colours
+  are stable, and the readout is one more deep-sets step. The result
+  is "dense in functions constant on 1-WL classes". The architecture:
+  an adjacency tensor over `ι n ⊗ ι n`, aggregation as a matmul with
+  it, and the deep-sets pieces above.
+
+### 7.4 Transformers
+
+**Transformers** (sequences of fixed length n, tokens in ℝᵈ):
+- Yun, Bhojanapalli, Rawat, Reddi and Kumar (2020, ICLR): transformers
+  without positional encodings are dense, in Lᵖ on compacts, in the
+  continuous permutation-equivariant sequence-to-sequence functions.
+  With positional encodings, they are dense in all continuous
+  sequence-to-sequence functions. The proof is constructive in
+  spirit:
+  - quantise the input with feed-forward layers;
+  - give each quantised sequence a unique "contextual mapping" using
+    attention (with hardmax in the construction, then softmax as its
+    limit);
+  - map values with feed-forward layers.
+- Later refinements (check before citing): one-layer, single-head
+  attention with low-rank weights already gives universality (Kajitsuka
+  and Sato, 2024), and there are results with sparse attention (Yun
+  et al., 2020, NeurIPS).
+- Turing completeness (Pérez, Marinković and Barceló, 2019/2021) is a
+  different claim, about computation with unbounded precision and
+  length. It is not approximation; record it as such if stated.
+- *Constructive route.* Follow Yun et al. with the hardmax-as-limit
+  step made explicit: softmax with temperature β → ∞ converges to
+  hardmax uniformly away from ties, so ties must be excluded by the
+  quantisation. This step needs care with the modulus. Needed
+  architecture: attention, layer norm (optional for the theorem),
+  positional encodings (PLAN.md, "Reach and impact" item 4, builds these).

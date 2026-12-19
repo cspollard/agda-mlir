@@ -174,3 +174,5 @@ import Codegen.Prog
 import NN.Random
 import Testing.RNG
 import Testing.Perm
+import UAT.Base
+import UAT.Net.Shallow

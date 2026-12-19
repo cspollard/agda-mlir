@@ -1,0 +1,86 @@
+{-# OPTIONS --without-K --safe #-}
+
+------------------------------------------------------------------------
+-- Universal approximation: the setting shared by every theorem of the
+-- UAT hierarchy (plan: UAT.md).
+--
+-- Over an ordered Heyting field with a pseudo-ordered lattice (agda-
+-- reals' Data.Real.Abstract, as for its continuity and derivatives),
+-- with errors written 1/[1+ n ] so that a modulus is a function ℕ → ℕ:
+--
+--   Point                   a point of Aᵈ, as a family ℕ → A of which
+--                           the coordinates i < d count (so the
+--                           finite sums Σ[< n ] of agda-reals'
+--                           Series.Base apply, with their lemmas)
+--   x ∈ᴮ[ l , u ]           x lies in the box Πᵢ [ l i , u i ]
+--   Close d δ x y           ∣ x i - y i ∣ ≤ δ for every i < d (ℓ∞)
+--   IsUniformlyContinuousᴮ  a modulus ω with Close d 1/[1+ ω n ] x y →
+--                           ∣ f x - f y ∣ ≤ 1/[1+ n ] on the box (at
+--                           d = 1, agda-reals' IsUniformlyContinuous)
+--   Within d n l u f g      ∣ f x - g x ∣ ≤ 1/[1+ n ] on the box
+--   Universal d … Target    every target is approximated to every
+--                           1/[1+ n ] by some network
+--
+-- Imports only the standard library and agda-reals, so that UAT can
+-- leave this repository (UAT.md, "Spinning off"); UAT.Link.* is the
+-- only part that sees the compiler.
+------------------------------------------------------------------------
+
+open import Algebra.Core using (Op₁; Op₂)
+open import Relation.Binary.Core using (Rel)
+open import Data.Real.Abstract.Field.Structures using (IsOrderedHeytingField)
+open import Data.Real.Abstract.Lattice.Structures using (IsPseudoOrderedLattice)
+
+module UAT.Base
+  {a ℓ ℓ₂ ℓ₃} {A : Set a} {_≈_ : Rel A ℓ} {_#_ : Rel A ℓ₂} {_<_ : Rel A ℓ₃}
+  {_+_ _*_ : Op₂ A} { -_ : Op₁ A} {0# 1# : A} {_⊔_ _⊓_ : Op₂ A}
+  (F : IsOrderedHeytingField _≈_ _#_ _+_ _*_ -_ 0# 1# _<_)
+  (L : IsPseudoOrderedLattice _≈_ _<_ _⊔_ _⊓_) where
+
+open import Data.Nat.Base using (ℕ) renaming (_<_ to _<ℕ_)
+open import Data.Product.Base using (Σ-syntax)
+open import Level using () renaming (_⊔_ to _⊔ˡ_)
+
+open IsOrderedHeytingField F using (_≤_; _-_)
+open import Data.Real.Abstract.Complete F using (1/[1+_])
+open import Data.Real.Abstract.Field.Abs F L using (∣_∣)
+open import Data.Real.Abstract.Derivative.Base F L using (_∈[_,_])
+
+------------------------------------------------------------------------
+-- Points, boxes, distances
+
+Point : Set a
+Point = ℕ → A
+
+-- x lies in the box Πᵢ<d [ l i , u i ].
+infix 4 _∈ᴮ[_,_]
+_∈ᴮ[_,_] : {d : ℕ} → Point → Point → Point → Set ℓ₃
+_∈ᴮ[_,_] {d} x l u = ∀ i → i <ℕ d → x i ∈[ l i , u i ]
+
+Close : (d : ℕ) → A → Point → Point → Set _
+Close d δ x y = ∀ i → i <ℕ d → ∣ x i - y i ∣ ≤ δ
+
+------------------------------------------------------------------------
+-- Targets
+
+record IsUniformlyContinuousᴮ (d : ℕ) (l u : Point) (f : Point → A) : Set (a ⊔ˡ ℓ₃) where
+  field
+    ω   : ℕ → ℕ
+    est : ∀ n x y → _∈ᴮ[_,_] {d} x l u → _∈ᴮ[_,_] {d} y l u →
+          Close d 1/[1+ ω n ] x y → ∣ f x - f y ∣ ≤ 1/[1+ n ]
+
+------------------------------------------------------------------------
+-- Approximation
+
+Within : (d n : ℕ) (l u : Point) → (Point → A) → (Point → A) → Set _
+Within d n l u f g = ∀ x → _∈ᴮ[_,_] {d} x l u → ∣ f x - g x ∣ ≤ 1/[1+ n ]
+
+-- A class of networks, given by their semantics, is universal for a
+-- class of targets on the box when it approximates each target to
+-- every precision.  Constructive: the network is computed from n and
+-- the target's evidence (e.g. its modulus), which is what gives the
+-- quantitative bounds.
+Universal : ∀ {n′ t} (d : ℕ) (Net : Set n′) (⟦_⟧ : Net → Point → A)
+            (l u : Point) (Target : (Point → A) → Set t) → Set _
+Universal d Net ⟦_⟧ l u Target =
+  ∀ f → Target f → ∀ n → Σ[ N ∈ Net ] Within d n l u f ⟦ N ⟧

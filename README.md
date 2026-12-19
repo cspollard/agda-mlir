@@ -72,6 +72,7 @@ program = compileᴾ do
 | [PLAN.md](PLAN.md) | Design (§1), milestones (§2), risks (§3), detailed work log and next steps (§4, including the authoring-ergonomics plan and an assessment of the project's reach, "Reach and impact"), status and module-by-module reference (§5) |
 | [ADPlan.md](ADPlan.md) | The plan for automatic differentiation as CHAD-style functors (forward `D⃗`, reverse `D⃖`) over a linear fibre language: design, stages 0–6, results and log (§7). §0 gives the current state (the restructure is finished, 2026-12-19) and the parked items with their triggers |
 | [DesignRoadmap.md](DesignRoadmap.md) | Review of the architecture, open design questions, the literature notes and spikes behind ADPlan.md |
+| [UAT.md](UAT.md) | The plan for universal approximation theorems (MLPs, deep sets, graph networks, transformers) in `src/UAT/`: conventions, hierarchy, statements, phases, literature, and the later spin-off |
 | [Factorization.md](Factorization.md) | Which parts of the project could be separate libraries |
 | PLAN.md §1.8 | Every place where emitted code deviates from IEEE 754 or from what the proofs say. Must be kept current |
 
@@ -126,6 +127,7 @@ Before every commit the full checklist in
 | `src/AD/` | The default reverse mode `grad` is the emission of the transposed forward mode (`Lin/`, `Full/Lin/Emit`, `Select`; ADPlan.md), specified against `Model` and the `*/Semantics` modules and proved adjoint to the tangent map in `Full/Lin/EmitCorrect`. The proofs that the tangents are true derivatives and that `grad` computes the true gradient (`*/Deriv`, `Model/Deriv`; generic linear lemmas in `Linear.Deriv`); the forward-mode bundle functor (`Forward`). The earlier hand-written reverse mode was deleted on 2026-12-19 (ADPlan.md 3b.5) |
 | `src/NN/` | Layers (`Layer`), MLP, CNN, softmax, argmax, losses, optimisers (`Train`), the training loop (`Loop`), inference (`Classify`), random numbers |
 | `src/Surface/` | Surface syntax for tensor programs (`Linalg`, and `Full` over the whole signature) |
+| `src/UAT/` | Universal approximation theorems ([UAT.md](UAT.md)): the setting (`Base`), network models (`Net/`), and the statements; imports only the standard library and agda-reals, except `Link/` |
 | `src/Testing/` | Test programs, oracles and generators used by the `make test-*` targets |
 | `src/Driver/Main.agda` | The generator executable (the only module that isn't `--safe`) |
 | `runtime/rt.c` | C runtime: I/O, CSV reader, `memrefCopy` |
