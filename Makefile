@@ -112,11 +112,13 @@ test-grad: $(GEN)
 size-forward: $(GEN)
 	MLIR_OPT=$(MLIR_OPT) FUSE_PIPELINE="$(FUSE_PIPELINE)" test/forward-size.sh
 
-# Forward-mode derivatives D f (AD.Forward.Linalg): in the oracle they agree
-# with central differences of the primal; emitted, with the oracle's D f.
+# Run time of forward-mode derivatives D f against the primal, for three
+# compilations of AD.Forward.Linalg's rules (Testing.ForwardBench).
 bench-forward: $(GEN)
 	MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) LINALG_PIPELINE="$(LINALG_PIPELINE)" test/forward-bench.sh
 
+# Forward-mode derivatives D f (AD.Forward.Linalg): in the oracle they agree
+# with central differences of the primal; emitted, with the oracle's D f.
 test-forward: $(GEN)
 	@$(GEN) forward-check | tee $(BUILD)/forward.out
 	@! grep -q FAIL $(BUILD)/forward.out

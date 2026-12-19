@@ -152,6 +152,12 @@ Measured 2026-12-13 on an Apple M2 Pro, single thread, LLVM 23.1.7.
 | `make mnist-train`, with `Rᵒ` (as measured 2026-12-13; deleted 2026-12-19) | 2.1 s | 190 MB | 97.55% |
 | `make mnist-train-cnn`, with `Rᵒ` (deleted 2026-12-19) | 8.1 s | 202 MB | 97.42% |
 
+Forward-mode derivatives (`make bench-forward`, measured 2026-12-19; the
+shipped rules, variant C), ms per call against the primal: elementwise
+3.51 / 2.19 (1.61×), matmul 12.57 / 5.09 (2.47×), row max 0.80 / 0.30
+(2.72×), softmax 2.79 / 1.71 (1.63×), MLP logits 17.32 / 7.12 (2.43×).
+All three variants are in ADPlan.md §7, "Closing Stage 2".
+
 For comparison, NumPy (OpenBLAS) runs the MLP training loop in 1.5 s
 of compute on one thread and 16 s with its default threads. The CNN's
 291 MB is mostly the 216 MB convolution output for 10000 images; the
