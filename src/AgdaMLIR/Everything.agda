@@ -166,6 +166,7 @@ import Linear.Prod.Fold
 import Semantics.IO
 import Signature.Cmp
 import Syntax.Prog
+import Syntax.Prog.FreeMonad
 import Syntax.Prog.Term
 import Syntax.Prog.Term.Sound
 import Semantics.Prog

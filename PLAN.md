@@ -130,8 +130,9 @@ programs don't need to type-check.
   - **Meta level (reference semantics).** `Data.Container.FreeMonad`
     (`C ⋆ X`) on `Set`.
   - **Object level (syntax).** Effectful commands are indexed by object types.
-    Here `Data.Container.Indexed.FreeMonad` is used, indexed by `List Ty`
-    contexts, and the result is a Kleisli category over `𝓕 Σ`. Together with
+    `Prog` is indexed by context objects; its first-order fragment is
+    exactly `Data.Container.Indexed.FreeMonad` (`Syntax.Prog.FreeMonad`),
+    and the scoped operations extend it. The result is a Kleisli category over `𝓕 Σ`. Together with
     the pure `𝓕 Σ` it forms a **Freyd category**: pure morphisms embed, but
     `_×_` is only premonoidal on effectful ones.
 - **Handlers are monad morphisms** `C ⋆_ ⇒ M`, induced by a container morphism
@@ -1023,8 +1024,8 @@ to MLIR's dead-code removal).
    family: scoped bodies return to their operation, so stdlib's bind,
    which substitutes at every leaf, is the wrong composition for them;
    a full W-type re-encoding would gain little.)
-   Proposed scope and order: "Authoring ergonomics" below (steps 1–5
-   done 2026-12-19; step 6 left).
+   Proposed scope and order: "Authoring ergonomics" below (steps 1–6
+   done 2026-12-19).
 3. *Reach and impact*, alongside and after ergonomics: what limits who
    can use and build on the project, and the order to address it in
    (assessment of 2026-12-19, "Reach and impact" below): a statement
@@ -1213,6 +1214,20 @@ the rest.
 6. *Bridge theorem* (cheap, any time): `Prog` without scoped
    operations ≅ `Data.Container.Indexed.FreeMonad`, our `>=>` agreeing
    with its bind there (item 2 of the order above).
+   *Done 2026-12-19.* `Syntax.Prog.FreeMonad`: `FirstOrder p` holds
+   when p uses only `ret`, `call` and `share`. The container `Cmds H`
+   is indexed by contexts. Its commands are an I/O command with its
+   argument (`cmd c a`) or a pure value bound once (`val g`), each
+   with one response and the continuation in `Γ × Y`. Its leaves are
+   `Ret B Γ = Γ ⇒ B`. `toW` and `fromW` are inverse: `fromW∘toW` holds
+   on the nose. `toW∘fromW` holds up to `_≈_`, equality of trees with
+   branches compared pointwise, since without function extensionality
+   the leaves' empty continuations cannot be equated; `fromW-cong`
+   shows `fromW` respects it. `ret` is the library's `return?`
+   (`ret-return`), and `>=>` is its bind (`>=>-bind`): the tree of
+   `p >=> q` is the tree of p with each leaf f replaced by the tree of
+   `pre f q`. With this step the ergonomics track is complete; the
+   open items under step 2 remain.
 
 Not in scope: dropout (set aside).
 
@@ -1290,10 +1305,170 @@ to explain. The result is publishable as it stands.
    cartesian category with its functors, CHAD in Agda, and the bridge
    theorem of ergonomics step 6, as a standalone library or upstream
    to agda-categories ([Factorization.md](Factorization.md) lists the
-   candidates).
+   candidates). Universal approximation theorems for the architectures
+   we build are recorded in "Universal approximation" below (their home
+   is undecided).
 
 Items 1 and 2 are mostly writing and packaging and can start at any
 time; 3 waits for ergonomics step 5; 4 for Adam.
+
+### Universal approximation (reference, recorded 2026-12-19)
+
+A record of the universal approximation theorems (UATs) we may want to
+state and prove for the architectures we build: MLPs, deep sets, graph
+networks and transformers. It is kept here so the statements and proof
+routes are on hand. **This repository may not be the right home.** The
+theorems are real analysis about function classes, not about
+compilation. They fit better in agda-reals (or a small library on top
+of it), with this project linking a network's semantics `⟦ net ⟧` to
+the function class. Decide the home before starting. Citations are
+from memory: check each against the paper before relying on it, and
+look for existing formalisations (Lean, Isabelle, Coq) first.
+
+**Shape of every statement.** Fix a compact domain K (here a product of
+closed intervals, or the sets, graphs or sequences built over one) and
+a continuous target f : K → ℝᵐ in the relevant symmetry class (none,
+permutation-invariant, graph-isomorphism-invariant, equivariant). Then
+for every ε > 0 there is a network N of the given architecture with
+sup over x ∈ K of |⟦N⟧ x − f x| < ε, or the Lᵖ analogue. A
+quantitative version also bounds N's width and depth in terms of ε and
+a modulus of continuity (or a smoothness norm) of f.
+
+**Constructivity.** Every module is `--without-K --safe`, and
+constructive. The classical proofs often are not: Cybenko uses
+Hahn–Banach and the Riesz representation theorem, and Leshno et al.
+use distributions. Prefer routes that build N explicitly from a modulus
+of uniform continuity, which also gives the quantitative bounds.
+Uniform continuity should come with its modulus as data. Statements
+can be written down (as types, with no proof) before any proof
+exists. `--safe` forbids postulates, so a statement is a definition
+`UAT-MLP : Set`, not an assumption.
+
+**Floats.** These are theorems over ℝ (abstract scalars). For emitted
+code they say nothing beyond the float caveats of §1.8: a network that
+approximates f over ℝ approximates it in f32 only up to rounding.
+
+**1. MLPs** (fully connected, one input in ℝⁿ):
+- Cybenko (1989): one hidden layer with a continuous sigmoidal
+  activation is dense in C([0,1]ⁿ) under the sup norm.
+- Hornik, Stinchcombe and White (1989): the same holds for any
+  squashing activation, and also in Lᵖ(μ). Hornik (1991): for any
+  bounded, nonconstant activation.
+- Leshno, Lin, Pinkus and Schocken (1993): with a continuous
+  activation (more generally, locally bounded and a.e. continuous),
+  one hidden layer is dense in C(K) if and only if the activation is
+  not a polynomial. This covers ReLU. Pinkus (1999, Acta Numerica)
+  surveys these results.
+- Deep and narrow: Lu et al. (2017), ReLU nets of width n+4 are dense
+  in L¹. Hanin and Sellke (2017), ReLU width n+m suffices for uniform
+  approximation on compacts. Kidger and Lyons (2020), width n+m+2 for
+  continuous nonpolynomial activations that are differentiable at
+  some point with nonzero derivative. Park, Yun, Lee and Shin (2021),
+  minimal width max(n+1, m) for ReLU in Lᵖ.
+- Rates: Barron (1993), O(1/√N) in L² for N hidden units, for targets
+  with a finite Barron (Fourier moment) norm. Yarotsky (2017), rates
+  for deep ReLU nets on Sobolev balls.
+- *Constructive route (proposed first target).* ReLU, one dimension:
+  the piecewise-linear interpolant of f on a grid of mesh δ(ε) (from
+  the modulus) is within ε of f, and it is exactly a one-hidden-layer
+  ReLU net, a sum of hinges. That is elementary and explicit. n
+  dimensions: continuous piecewise-linear interpolation on a
+  triangulated grid. Every continuous piecewise-linear function is a
+  ReLU net of depth ⌈log₂(n+1)⌉+1 (Arora, Basu, Mianjy and Mukherjee,
+  2018), via max/min lattice formulas. This gives a deep-ReLU UAT
+  with explicit size, and our `NN.MLP` (dense layers and ReLU) is the
+  architecture. Sigmoid and tanh activations could follow via Leshno,
+  or via a direct approximation of the ReLU.
+
+**2. Deep sets** (functions of finite multisets, invariant under
+permutation):
+- Zaheer et al. (2017): every permutation-invariant function on sets
+  from a countable universe has the form ρ(Σᵢ φ(xᵢ)). Equivariant
+  layers have the form λI + γ11ᵀ.
+- Wagstaff, Fuchs, Engelcke, Posner and Osborne (2019): for continuous
+  ρ, φ and sets of N reals, a latent dimension of N suffices (power
+  sums, by Newton's identities) and is necessary. A smaller latent
+  dimension is not enough for continuous decompositions.
+- Maron, Fetaya, Segol and Lipman (2019, "On the universality of
+  invariant networks"), and Segol and Lipman (2020, "On universal
+  equivariant set networks"): invariant and equivariant set networks,
+  DeepSets and PointNet, are universal for continuous invariant and
+  equivariant functions on compacts.
+- Dym and Gortler ("Low-dimensional invariant embeddings for universal
+  geometric learning"): injective invariant embeddings of dimension
+  about 2·(intrinsic dimension)+1, for multisets in ℝᵈ, d > 1.
+- *Constructive route.* Elements in ℝ, set size N: the power sums
+  pₖ = Σ xᵢᵏ for k ≤ N determine the multiset (Newton's identities,
+  algebraic). A continuous invariant f is uniformly approximated by
+  symmetric polynomials (Weierstrass via Bernstein polynomials is
+  constructive; then symmetrise by averaging). These are polynomials
+  in the pₖ. Then approximate φ = (x ↦ xᵏ)ₖ and the outer polynomial
+  ρ by MLPs, using the MLP theorem twice. For d > 1, multisymmetric
+  power sums take the place of the pₖ, with a larger latent dimension.
+  The architecture needs a sum over a set axis: our `sum`/reduction
+  over a Naperian index, with permutation invariance a lemma over the
+  index's automorphisms.
+
+**3. Graph networks** (invariant or equivariant under relabelling the
+nodes):
+- Expressivity bound: message-passing networks distinguish no more
+  graphs than the 1-WL (colour refinement) test (Xu, Hu, Leskovec and
+  Jegelka, 2019, GIN; Morris et al., 2019, k-GNNs match k-WL). So no
+  MPNN is universal over all graphs.
+- Chen, Villar, Chen and Bruna (2019): approximating every invariant
+  function is equivalent to distinguishing all non-isomorphic graphs.
+- Universality up to WL: Azizian and Lelarge (2021, ICLR): MPNNs are
+  dense in the continuous invariant functions that are constant on
+  1-WL classes, with the analogue for higher-order (k-WL) networks.
+  The proof uses a Stone–Weierstrass theorem for separating classes.
+- Full universality needs high-order tensors: Maron et al. (2019) and
+  Keriven and Peyré (2019, NeurIPS) show invariant/equivariant
+  networks with tensors of order up to n (the number of nodes) are
+  universal. That is exponential in size, as expected: a polynomial
+  universal architecture would decide graph isomorphism.
+- *Constructive route.* Fix the node count n and features from a
+  compact set. Colour refinement is a fixed-point iteration of a
+  deep-sets aggregation, so each round is the deep-sets theorem with
+  a node's neighbourhood as the multiset. After n rounds the colours
+  are stable, and the readout is one more deep-sets step. The result
+  is "dense in functions constant on 1-WL classes". The architecture:
+  an adjacency tensor over `ι n ⊗ ι n`, aggregation as a matmul with
+  it, and the deep-sets pieces above.
+
+**4. Transformers** (sequences of fixed length n, tokens in ℝᵈ):
+- Yun, Bhojanapalli, Rawat, Reddi and Kumar (2020, ICLR): transformers
+  without positional encodings are dense, in Lᵖ on compacts, in the
+  continuous permutation-equivariant sequence-to-sequence functions.
+  With positional encodings, they are dense in all continuous
+  sequence-to-sequence functions. The proof is constructive in
+  spirit:
+  - quantise the input with feed-forward layers;
+  - give each quantised sequence a unique "contextual mapping" using
+    attention (with hardmax in the construction, then softmax as its
+    limit);
+  - map values with feed-forward layers.
+- Later refinements (check before citing): one-layer, single-head
+  attention with low-rank weights already gives universality (Kajitsuka
+  and Sato, 2024), and there are results with sparse attention (Yun
+  et al., 2020, NeurIPS).
+- Turing completeness (Pérez, Marinković and Barceló, 2019/2021) is a
+  different claim, about computation with unbounded precision and
+  length. It is not approximation; record it as such if stated.
+- *Constructive route.* Follow Yun et al. with the hardmax-as-limit
+  step made explicit: softmax with temperature β → ∞ converges to
+  hardmax uniformly away from ties, so ties must be excluded by the
+  quantisation. This step needs care with the modulus. Needed
+  architecture: attention, layer norm (optional for the theorem),
+  positional encodings ("Reach and impact" item 4 builds these).
+
+**Order, if this goes ahead.** The 1-D ReLU theorem first (small, and it
+settles the definitions: compact domain, modulus, sup distance, a net's
+semantics as a function over ℝ), then n-D ReLU via continuous
+piecewise-linear functions. Deep sets follow by reuse. Graphs and
+transformers follow when those architectures exist here. Each
+statement is phrased over this project's `⟦_⟧` of `NN.MLP` (and its
+successors), so the approximating network is one we can compile and
+run.
 
 ### Pseudo-random numbers (RNG)
 
@@ -1909,7 +2084,7 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 
 ## 5. Status
 
-**2026-12-19 (authoring ergonomics, steps 1–5; §4 "Authoring ergonomics"):** networks and SGD's update in the surface syntax (`Surface.Linalg`: `matmul`, `conv2d`, `maxPool2d`); a named-variable front end for effectful programs, `Syntax.Prog.Term` (do notation, `compileᴾ` proven by `compile-soundᴾ`), with the tensor surface generic in the signature (`Surface.Tensor`, `Surface.Full`); layers as components, `NN.Layer` (`mlp = dense ⊳ relu ▹ dense`, `net = conv ⊳ relu ⊳ pool ▹ dense`, initialisers included); and one training loop, `NN.Loop`, taking the optimiser as a parameter (`NN.Train.Optimiser`), of which `Testing.Train` and `Testing.TrainCNN` are instances; inference likewise through `NN.Classify` (`Testing.MLP`, `Testing.CNN`); README shows what a program looks like. Emitted MLIR unchanged up to SSA names except the trainers' initialisation (one shared value); `make mnist-train` 97.51% (2.4 s), `make mnist-train-cnn` 97.43% (8.7 s). An assessment of the project's reach and what to do about it is in §4, "Reach and impact".
+**2026-12-19 (authoring ergonomics, steps 1–6; §4 "Authoring ergonomics"):** networks and SGD's update in the surface syntax (`Surface.Linalg`: `matmul`, `conv2d`, `maxPool2d`); a named-variable front end for effectful programs, `Syntax.Prog.Term` (do notation, `compileᴾ` proven by `compile-soundᴾ`), with the tensor surface generic in the signature (`Surface.Tensor`, `Surface.Full`); layers as components, `NN.Layer` (`mlp = dense ⊳ relu ▹ dense`, `net = conv ⊳ relu ⊳ pool ▹ dense`, initialisers included); and one training loop, `NN.Loop`, taking the optimiser as a parameter (`NN.Train.Optimiser`), of which `Testing.Train` and `Testing.TrainCNN` are instances; inference likewise through `NN.Classify` (`Testing.MLP`, `Testing.CNN`); README shows what a program looks like; and the bridge theorem, `Syntax.Prog.FreeMonad`: first-order `Prog` (ret, call, share) is stdlib's `Data.Container.Indexed.FreeMonad` at a container of commands, with `>=>` its bind. Emitted MLIR unchanged up to SSA names except the trainers' initialisation (one shared value); `make mnist-train` 97.51% (2.4 s), `make mnist-train-cnn` 97.43% (8.7 s). An assessment of the project's reach and what to do about it is in §4, "Reach and impact".
 
 **2026-12-19 (AD restructuring finished and merged into `main`; [ADPlan.md](ADPlan.md) §0, 3b.4 to 3b.6, Stage 4):** `grad` is the emission of the transposed forward mode (`Rᵉ`, `AD.Full.Lin.Emit`) with no switch back to the hand-written `Rᵒ` (`AD.Select`); the specification (`dot`, `T`, `Def`, the generators' derivatives) is split from the `Correct` modules into `AD.Model`, `AD.Body.Semantics`, `AD.Full.Semantics`, which all the linear-fibre modules import; and `AD.Full.Lin.EmitCorrect` proves `Rᵉ f` is the transpose of `T f` (`rev-adjointᵉ`), the statement `AD.Reverse.Correct` proved for `Rᵒ`; `AD.Full.Lin.Domain` proves it on the specification's domain `M.Def f x` (`rev-adjoint-Def`, via `Def-tan`).  ADPlan.md was restructured: its §0 now holds the state, the finish line of the AD restructure and the parked items.  The derivative theorems (`AD.Full.Deriv`, `NN.Loss.Deriv`, `NN.Loss.Def`'s `*-correctᵉ`) are restated for `Rᵉ`, so the gradient `grad` emits is the one proved to be the true gradient.  The hand-written reverse mode `AD.Reverse`/`AD.Body`/`AD.Full` and its `Correct` proofs are deleted (ADPlan.md 3b.5; `AD.Reverse.Deriv` is now `AD.Model.Deriv`); `make profile` 64.7 s, slowest module `AD.Full.Deriv` 3.9 s, peak 1.9 GB.  Stage 2 is closed by decision: `D`'s fused Linalg rules are the kernel-family overrides and `D-correct` their proof, so no default rule is derived; `make bench-forward` baseline recorded (shipped rules 1.6–2.7× the primal; ADPlan.md §7, "Closing Stage 2").  Stage 4 (a kernel generator and its transpose) is designed on paper in ADPlan.md and not started.  `make test-grad` (665 entries, 17 programs), `make mnist-train` (97.51%), `make mnist-train-cnn` (97.43%) as before.
 
@@ -1986,6 +2161,7 @@ can't import it.
 | `Semantics.IO` | (M4) Meta-level I/O: commands `put`/`openF`/`get` (next n tokens)/`diverge` as a container, `IO X = IOC ⋆ X` (stdlib free monad), tree equality `≋` and the monad laws up to it; `World` (streams, files, read cursors), `step`, and the handler `run` (monad morphism, natural, respects ≋) |
 | `Signature.Cmp` | (M4) `lt` (cmpi/cmpf) and `cast` (index_cast, ext/trunc, int↔float); lawless `CmpOps`, including `isTrue` to branch |
 | `Syntax.Prog Σ` | (M4) Effectful programs `Prog H Γ B` over 𝓕 Σ: `ret`, `call` (puts/print/printT/readT), `for`, `if`, `while`, `withFile` (scoped handles); `pre`, `>=>`, `keep`, `>>=ᴾ`, `⨾` |
+| `Syntax.Prog.FreeMonad Σ` | Bridge theorem (2026-12-19): first-order `Prog` (`ret`, `call`, `share`) ≅ stdlib's `Cmds H ⋆ Ret B` (`toW`, `fromW`, inverse up to `_≈_`); `>=>` is its bind (`>=>-bind`), `ret` its return |
 | `Syntax.Prog.Term Σ` | Named-variable front end for `Prog` (2026-12-19): `Pg H Γ B` over contexts, written in do notation (`x ← readFrom …`, `value`, `for`, `while`, `if`, `withFile λ f → …`, `block`); `readAll`/`writeAll` for objects of tensors, one file each (`Names`); `compileᴾ` to `Prog`. `Syntax.Prog.Term.Sound`: `compile-soundᴾ` against the environment semantics `evalᴾ` |
 | `Semantics.Prog Σ R` | (M4) `⟦_⟧ᴾ` into `IO`; `exec`, and `execIn` from a world with input files; (scalars shown by a given `show` and read by a given `parse`, tensors as row-major `csv`, `while` on fuel), `exec` = `run` ∘ ⟦_⟧ᴾ; `pre-sem`, `seq-sem`, `keep-sem`, `bind-sem`, and the category laws of `>=>` up to ≈ᴾ |
 | `Codegen.Prog` | (M4) Codegen handler: `@main` with `scf.for`/`scf.if`/`scf.while`, `rt_*` calls, deduplicated string globals; tensors printed by loops of `tensor.extract` and read by loops of `tensor.insert` |

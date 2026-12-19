@@ -16,8 +16,9 @@
 --   withFile p m b k open p, run b with it as file 0, close it
 --
 -- This is the free monad over the I/O commands, indexed by contexts
--- (cf. Data.Container.Indexed.FreeMonad: a command's continuation is
--- in context Γ × Y), extended with scoped operations (loops,
+-- (Data.Container.Indexed.FreeMonad: a command's continuation is in
+-- context Γ × Y; Syntax.Prog.FreeMonad proves that the fragment of
+-- ret, call and share is exactly its free monad), extended with scoped operations (loops,
 -- branches, file scopes) whose bodies are programs themselves.  With
 -- `ret` as the embedding of pure morphisms, Prog forms a Freyd
 -- category over 𝓕 Σ (`pre`: precomposition with pure morphisms,
