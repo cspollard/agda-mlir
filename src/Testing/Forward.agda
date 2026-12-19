@@ -8,7 +8,7 @@
 --
 --   p<k>   the program         In ⇒ Tsr 𝟏 f64
 --   d<k>   its forward derivative D f : Bun In ⇒ Bun (Tsr 𝟏 f64)
---   g<k>   its gradient           grad f : In ⇒ In  (AD.Full)
+--   g<k>   its gradient           grad f : In ⇒ In  (AD.Select.grad)
 --
 -- `size` is a tool for counting ops in the printed text
 -- (scripts/forward-size.sh); there is no run-time test here, the
