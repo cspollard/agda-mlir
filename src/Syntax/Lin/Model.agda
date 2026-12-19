@@ -144,7 +144,7 @@ module Semantics {d : Level} (⟦_⟧ᴳ : Ev.Gens)
             Defᴸ l q → dot X (⟦ Λᵀ l ⟧ˡ q b) v ≈ dot Y b (⟦ l ⟧ᴸ q v)) where
 
     open Simp using (Zero?; zero; nonzero; zero?; compZ; plusZ; pairZ; copairZ;
-                     IsPair; pair; nopair; isPair?; compN; compR; compRC; plusN; plusP; projN₁; projN₂; injN; copN; compC; projC₁; projC₂; plusA; atomC₁; atomC₂; copA; isAtom; isCheap; _+ˢ_)
+                     IsPair; pair; nopair; isPair?; compN; compR; compRC; injP; plusN; plusP; projN₁; projN₂; injN; copN; compC; projC₁; projC₂; plusA; atomC₁; atomC₂; copA; isAtom; isCheap; _+ˢ_)
     open Simp.Transposeˢ Λᵀ using (_ᵀˢ)
 
     -- Equal pairings with every vector.  The fusion rules of
@@ -244,7 +244,12 @@ module Semantics {d : Level} (⟦_⟧ᴳ : Ev.Gens)
                  (va : Zero? a) (vb : Zero? b) → injN a b g va vb ≃ (⟨ a , b ⟩ˡ ∘ˡ g)
       injN-dot a b g va (zero ≡refl) x bb (v , w) = ∙-cong (compN-dot a g x bb v) refl
       injN-dot a b g (zero ≡refl) nonzero x bb (v , w) = ∙-cong refl (compN-dot b g x bb w)
-      injN-dot a b g nonzero nonzero x bb v = refl
+      injN-dot a b g nonzero nonzero = injP-dot a b g (isCheap g)
+
+      injP-dot : ∀ {Γ X Y Z W} (a : Lin Γ Y Z) (b : Lin Γ Y W) (g : Lin Γ X Y) (t : Bool) →
+                 injP a b g t ≃ (⟨ a , b ⟩ˡ ∘ˡ g)
+      injP-dot a b g true  x bb (v , w) = ∙-cong (compN-dot a g x bb v) (compN-dot b g x bb w)
+      injP-dot a b g false x bb v = refl
 
       copN-dot : ∀ {Γ X Y W Z} (a : Lin Γ Y Z) (b : Lin Γ W Z) (g : Lin Γ X (Y ⊕ W))
                  (w : IsPair g) → copN a b g w ≃ ([ a , b ]ˡ ∘ˡ g)

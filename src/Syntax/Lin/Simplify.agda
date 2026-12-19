@@ -192,7 +192,14 @@ mutual
   injN : (a : Lin Γ Y Z) (b : Lin Γ Y W) (g : Lin Γ X Y) → Zero? a → Zero? b → Lin Γ X (Z ⊕ W)
   injN a b g _          (zero _) = ⟨ compN a g , 0ˡ ⟩ˡ
   injN a b g (zero _)   nonzero  = ⟨ 0ˡ , compN b g ⟩ˡ
-  injN a b g nonzero    nonzero  = ⟨ a , b ⟩ˡ ∘ˡ g
+  injN a b g nonzero    nonzero  = injP a b g (isCheap g)
+
+  -- ⟨ a , b ⟩ ∘ g: a cheap g is pushed in (a copy of at most `cheapSize`
+  -- nodes), so that the result stays a literal pair, which the sum rule
+  -- (⟨ a , b ⟩ + ⟨ c , d ⟩) then merges without a zero.
+  injP : (a : Lin Γ Y Z) (b : Lin Γ Y W) (g : Lin Γ X Y) → Bool → Lin Γ X (Z ⊕ W)
+  injP a b g true  = ⟨ compN a g , compN b g ⟩ˡ
+  injP a b g false = ⟨ a , b ⟩ˡ ∘ˡ g
 
   copN : (a : Lin Γ Y Z) (b : Lin Γ W Z) (g : Lin Γ X (Y ⊕ W)) → IsPair g → Lin Γ X Z
   copN a b g (pair c d _) = compN a c +ˢ compN b d
@@ -393,7 +400,12 @@ mutual
     ≈ˡ-trans (⟨⟩-resp (compN-sound a g) (≈ˡ-sym zero-r)) (pair-nat a 0ˡ g)
   injN-sound a b g (zero refl) nonzero =
     ≈ˡ-trans (⟨⟩-resp (≈ˡ-sym zero-r) (compN-sound b g)) (pair-nat 0ˡ b g)
-  injN-sound a b g nonzero nonzero = ≈ˡ-refl
+  injN-sound a b g nonzero nonzero = injP-sound a b g (isCheap g)
+
+  injP-sound : (a : Lin Γ Y Z) (b : Lin Γ Y W) (g : Lin Γ X Y) (t : Bool) →
+               injP a b g t ≈ˡ ⟨ a , b ⟩ˡ ∘ˡ g
+  injP-sound a b g true  = ≈ˡ-trans (⟨⟩-resp (compN-sound a g) (compN-sound b g)) (pair-nat a b g)
+  injP-sound a b g false = ≈ˡ-refl
 
   copN-sound : (a : Lin Γ Y Z) (b : Lin Γ W Z) (g : Lin Γ X (Y ⊕ W)) (v : IsPair g) →
                copN a b g v ≈ˡ [ a , b ]ˡ ∘ˡ g

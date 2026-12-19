@@ -70,14 +70,20 @@ only when both arguments are non-zero.
 | F | `(f ∘ π₁) ∘ ⟨ a , b ⟩ = f ∘ a`, `(f ∘ π₂) ∘ ⟨ a , b ⟩ = f ∘ b` | `compC`, `projC₁/₂` |
 | S | `⟨ a , b ⟩ + ⟨ c , d ⟩ = ⟨ a + c , b + d ⟩` | `plusN`, `plusP` |
 
-Rule I only fires when one component is zero. A pairing with two non-zero
-components is left alone (see §4). Rule Z4 plus rule F is what removes the
+Rule I fires when one component is zero. With two non-zero components the pairing is
+pushed into `g` only if `g` is cheap (rule I′: at most `cheapSize` nodes are
+copied); otherwise it is left alone (see §4). I′ matters: in the transposed chain
+the right operand is one small transposed piece and the accumulated part is on the
+left, so the accumulated pair stays a literal pair, and rule S can then add the
+parameter-tuple contributions without a zero (this is what removed the `x + 0`
+chains from the weight update). Rule Z4 plus rule F is what removes the
 `[ f , 0 ]` that `ι`-heavy terms produce.
 
 ### Reassociation (`compR`)
 
 | # | Rule | Function |
 |---|---|---|
+| I′ | `⟨ a , b ⟩ ∘ g = ⟨ a ∘ g , b ∘ g ⟩` when `g` is cheap and both components are non-zero | `injP` |
 | U | `f ∘ idˡ = f` (in `compR`; the identity costs nothing once emitted, so this only tidies terms) |
 | R | `f ∘ (h ∘ r) = (f ∘ h) ∘ r`, with `f ∘ h` simplified first, itself by R (not when the operand is an atom) | `compR`, `compRC` |
 
@@ -115,9 +121,9 @@ without these rules a zero add stays next to every reduction.
 
 | Not done | Why |
 |---|---|
-| `⟨ a , b ⟩ ∘ g = ⟨ a ∘ g , b ∘ g ⟩` for general `g` | Copies `g`. Exponential along a chain. Only a pairing with a zero component is pushed in (rule I). |
+| `⟨ a , b ⟩ ∘ g = ⟨ a ∘ g , b ∘ g ⟩` for a big `g` | Copies `g`; exponential along a chain. Only a cheap `g` (rule I′) or a pairing with a zero component (rule I) is pushed in. |
 | `(f ∘ h) ∘ g = f ∘ (h ∘ g)`, simplifying `h ∘ g` first | Not sound: `f` would be applied to a vector that is only pairing-equal. The opposite direction is rule R. |
-| A pairing against a composite operand that is not a composition of simplifiable pieces | Left alone. What is left is a sum of a big composite and a pair with zero components, `f + ⟨ 0 , g ⟩`: removing the zero means copying `f` (ADPlan.md, 3b.4). |
+| A pairing against a composite operand that is not a composition of simplifiable pieces | Left alone. What is left is one `x + 0` per weight update and a materialised broadcast, which is a matter for the emitter, not for these rules (ADPlan.md, 3b.4). |
 | Normalising `x + x`, `0 ∘ f` hidden under `≈ˡ` | Only the literal `0ˡ` is recognised. |
 
 ## 5. Soundness: how to read the proofs

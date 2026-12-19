@@ -684,7 +684,25 @@ whole checklist before any commit, and commit only when the user asks.
    (`size ≤ 32`) are eta-expanded by the atom rules instead of atoms only.
    Together: the `mnist-train` step 500 → 487 scalar ops (`Rᵒ` 469), ops with a
    literal `0.0` operand 26 → 15 (`Rᵒ` 5), g4 38 → 36; training time unchanged
-   (2.5 s, 9.1 s).
+   (2.5 s, 9.1 s).  Then rule I′: `⟨ a , b ⟩ ∘ g = ⟨ a ∘ g , b ∘ g ⟩` for a cheap
+   `g` (`injP`), so that the accumulated cotangent of a parameter tuple stays a
+   literal pair and rule S merges the contributions without a zero.  The
+   earlier diagnosis below (that only sharing or a zero-aware `ev` could help)
+   was wrong: the right operand of each composition is one small transposed
+   piece, so the copy is bounded.  Result, `mnist-train` step after fusion:
+   473 scalar ops (`Rᵒ` 469), 7 ops with a literal `0.0` (5), g4 33 ops (34);
+   training 2.3 s against 2.1–2.2 s and 8.7 s against 8.1–8.3 s (three and two
+   runs each).  Emitted, before fusion, the terms are larger (g4 84 → 112
+   ops); fusion and CSE remove the copies.  What is left: one `x + 0` per
+   update, and one extra generic that materialises the broadcast of a
+   cotangent (`lgather`, `100×10×128`) consumed by two reductions, which
+   `linalg-fuse-elementwise-ops` does not inline into a multi-use consumer
+   pair.  Duplicating that generic per consumer and fusing before CSE (done
+   by hand on the emitted MLIR, then the unchanged pipeline) gives 27
+   generics (`Rᵒ` 29) and 2.1–2.3 s: parity.  Making that part of the emitter
+   needs either generator-level fusion `ltrans ∘ lgather` (a new generator with a
+   proof) or an emitter and pipeline change (emit one broadcast per use and run
+   the fusion before `--cse`), which affects every program.
    Training is unchanged (2.5 s, 97.51%; 9.0 s, 97.43%).
    The float deviation (skipped `0 · y`, dropped `x + 0`) is the existing
    PLAN.md §1.8 entry for `Rᵒ`, extended.
@@ -735,12 +753,12 @@ whole checklist before any commit, and commit only when the user asks.
    the small ones.  (2) The weight updates: the fused SGD generic is
    `w − (g + 0 + 0 + 0 + 0)/N` where `Rᵒ` has `w − g/N`, because every use of
    the parameter tuple contributes `⟨ 0 , … , g , … , 0 ⟩` and the sum of the
-   uses is a big composite plus such a pair.  That one cannot be cured by a
-   bounded copy: it needs sharing (a `let` in `Lin`) or a zero-aware sum
-   in `ev`, whose proof needs `x + 0 = x` exactly.  It costs about 0.3 s of
-   the 2.5 s (4 extra adds over 100k weights per step); the other
-   difference in the step is one extra generic that materialises the
-   broadcast `lgather` as a `100×10×128` tensor.  `mnist-train` ends at a different
+   uses is a composite plus such a pair.  (I first thought only sharing, a
+   `let` in `Lin`, or a zero-aware sum in `ev` could remove it; rule I′
+   above did, with a bounded copy.)  It cost about 0.3 s of the 2.5 s (4
+   extra adds over 100k weights per step); the other difference in the step
+   is one extra generic that materialises the broadcast `lgather` as a
+   `100×10×128` tensor.  `mnist-train` ends at a different
    accuracy from `Rᵒ` (97.58% against 97.55%): float reassociation, as
    the replay differs from both at the 1e-2 level in the parameters.
    (`make bench` not run.)  `useLin` stays `false` until `make bench` and
