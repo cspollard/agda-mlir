@@ -29,7 +29,6 @@ module AD.Forward.Body {c ℓ ℓ₂} (Rs : Scalar → Semiring c ℓ)
 open import Data.Maybe.Base using (Maybe; map)
 open import Data.Product.Base using (_,_)
 open import Data.Sum.Base using (inj₁; inj₂)
-open import AD.Body using (R)
 open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl; cong; cong₂; trans)
 
 open import Syntax.Ty
@@ -37,7 +36,7 @@ open import Signature.Arith using (S; add; mul; const)
 open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp)
 open import Syntax.Free Body hiding (Δ)
 import AD.Forward Body Body as Fwd
-open import AD.Body.Correct Rs ops s₀ law using (Tᴳ; module M)
+open import AD.Body.Semantics Rs ops s₀ law using (Tᴳ; module M)
 import AD.Forward.Correct as FC
 
 private

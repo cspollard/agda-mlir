@@ -52,9 +52,6 @@ module AD.Reverse.Correct {Σ : Sig}
   (⟦_⟧ᵀ : Ty → Set c)
   where
 
-open import Categories.Category.Cartesian.Bundle using (CartesianCategory)
-open import Categories.Category.Instance.Sets using (Sets)
-open import Categories.Category.Monoidal.Instance.Sets using (module Product)
 open import Data.Product.Base using (_,_; proj₁; proj₂) renaming (_×_ to _∧_)
 open import Data.Unit.Polymorphic.Base using (⊤; tt)
 open import Relation.Binary.PropositionalEquality.Core using (_≡_; subst)
@@ -64,9 +61,8 @@ open import AD.Reverse zeroᵗ plusᵗ Rᴳ Zᴳ
   using (R; zero; plus; 0̂; SCot; 𝟘; ⟪_⟫; _,ᶜ_; pairᶜ; fstᶜ; sndᶜ; mat; addᶜ; addˡ; add⁺; genᶜ; R′; R⁺; Rᵒ)
 open import Syntax.Free Σ hiding (Δ; _≈_)
 
-SetsCC : CartesianCategory (suc c) c c
-SetsCC = record { U = Sets c ; cartesian = Product.Sets-is }
-
+open import AD.Model {Σ} K ⟦_⟧ᵀ using (SetsCC) public
+import AD.Model {Σ} K ⟦_⟧ᵀ as Base
 open import Syntax.Free.Universal Σ SetsCC ⟦_⟧ᵀ using (⟦_⟧ₒ; Gens; module Interpret)
 
 open Semiring K renaming (Carrier to Kc) hiding (zero)
@@ -84,28 +80,8 @@ module Model (⟦_⟧ᴳ : Gens) {d : Level}
 
   open Interpret ⟦_⟧ᴳ using (⟦_⟧)
 
-  ----------------------------------------------------------------------
-  -- Inner products, forward derivatives, domains
-
-  dot : ∀ A → ⟦ A ⟧ₒ → ⟦ A ⟧ₒ → Kc
-  dot 𝟙       _       _         = 0#
-  dot (‵ t)   x       y         = dotᵗ t x y
-  dot (A × B) (x , y) (x′ , y′) = dot A x x′ + dot B y y′
-
-  T : A ⇒ B → ⟦ A ⟧ₒ → ⟦ A ⟧ₒ → ⟦ B ⟧ₒ
-  T id        x v = v
-  T (g ∘ f)   x v = T g (⟦ f ⟧ x) (T f x v)
-  T (gen σ)   x v = Tᴳ σ x v
-  T !         x v = tt
-  T π₁        x v = proj₁ v
-  T π₂        x v = proj₂ v
-  T ⟨ f , g ⟩ x v = T f x v , T g x v
-
-  Def : A ⇒ B → ⟦ A ⟧ₒ → Set d
-  Def (g ∘ f)   x = Def f x ∧ Def g (⟦ f ⟧ x)
-  Def (gen σ)   x = Defᴳ σ x
-  Def ⟨ f , g ⟩ x = Def f x ∧ Def g x
-  Def _         x = ⊤
+  -- Inner products, forward derivatives, domains (AD.Model)
+  open Base.Model ⟦_⟧ᴳ dotᵗ Tᴳ Defᴳ public
 
   ----------------------------------------------------------------------
   -- What is to be shown, for possibly missing morphisms

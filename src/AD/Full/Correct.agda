@@ -121,14 +121,8 @@ import AD.Body as RB
 module Sm s = Semiring (Rs s)
 module O = RealOps ops
 
-------------------------------------------------------------------------
--- Reference semantics of Signature.Full
-
-⟦_⟧ᴳ : Gens
-⟦ inj₁ (inj₁ g) ⟧ᴳ = BodyR.⟦ g ⟧ᴳ
-⟦ inj₁ (inj₂ g) ⟧ᴳ = CmpR.⟦ g ⟧ᴳ
-⟦ inj₂ (inj₁ g) ⟧ᴳ = LinR.⟦ g ⟧ᴳ
-⟦ inj₂ (inj₂ g) ⟧ᴳ = IotaR.⟦ g ⟧ᴳ
+open import AD.Full.Semantics Rs ops cops s₀ law public
+  using (⟦_⟧ᴳ; dotTE; dotᵗ; Tcast; DefCast; Tᴳ; Defᴳ)
 
 open Interpret ⟦_⟧ᴳ renaming (⟦_⟧ to ⟦_⟧ᶠ) using ()
 open LinR using (gatherAll)
@@ -155,15 +149,6 @@ import Linear.Einsum.Adjoint (Rs s₀) *-comm as Adj
 ------------------------------------------------------------------------
 -- Inner products
 
--- The inner product at s₀ of two tensors of s (zero for other s).
-dotTE : ∀ s Z → Dec (s ≡ s₀) → (P Z → Car s) → (P Z → Car s) → Carrier
-dotTE s Z (yes refl) a b = ∑ ⌜ Z ⌝ (λ p → a p * b p)
-dotTE s Z (no _)     a b = 0#
-
-dotᵗ : ∀ t → ⟦ t ⟧ᵀ → ⟦ t ⟧ᵀ → Carrier
-dotᵗ (scalar s)   = BC.dotᵗ (scalar s)
-dotᵗ (tensor Z s) = dotTE s Z (s ≟ˢ s₀)
-
 -- The same on the arguments of a body and on several tensors, for a
 -- given decision e (so that the recursion matches AD.Reverse.Correct.dot).
 dotAE : ∀ s Ss → Dec (s ≡ s₀) → ⟦ Args Ss s ⟧ₒ → ⟦ Args Ss s ⟧ₒ → Carrier
@@ -173,53 +158,6 @@ dotAE s (_ ∷ Ss) e (x , xs) (y , ys) = BC.dotS s e x y + dotAE s Ss e xs ys
 dotIE : ∀ s Ss → Dec (s ≡ s₀) → ⟦ Ins Ss s ⟧ₒ → ⟦ Ins Ss s ⟧ₒ → Carrier
 dotIE s []       e _        _        = 0#
 dotIE s (Z ∷ Ss) e (x , xs) (y , ys) = dotTE s Z e x y + dotIE s Ss e xs ys
-
-------------------------------------------------------------------------
--- Derivatives and domains
-
--- A cast between floats casts the tangent; others are constant.
-Tcast : Bool → ∀ s t → Car s → Car t
-Tcast true  s t v = CmpOps.castᶜ cops s t v
-Tcast false s t v = Sm.0# t
-
--- Between two floats, neither may be s₀ (the inner product lives at s₀).
-DefCast : Bool → Scalar → Scalar → Set ℓ₂
-DefCast true  s t = Lift ℓ₂ ((¬ s ≡ s₀) ∧ₚ (¬ t ≡ s₀))
-DefCast false s t = ⊤
-
-Tᴳ : ∀ {A B} → Σ A B → ⟦ A ⟧ₒ → ⟦ A ⟧ₒ → ⟦ B ⟧ₒ
-Tᴳ (inj₁ (inj₁ g))                       = BC.Tᴳ g
-Tᴳ (inj₁ (inj₂ (lt s)))                  _ _ = Sm.0# i1
-Tᴳ (inj₁ (inj₂ (cast s t)))              _ v = Tcast (isFloat s ∧ isFloat t) s t v
-Tᴳ (inj₂ (inj₁ (map s fs b)))            xs vs z =
-  BC.T b (gatherAll fs xs z) (gatherAll fs vs z)
-Tᴳ (inj₂ (inj₁ (scatterᵃ s g)))          _ v =
-  Linear.Einsum.Base.scatterᶠ (Raw s) ⟦ g ⟧ᵃ v
-Tᴳ (inj₂ (inj₁ (reduce s sumᶜ g)))       _ v =
-  Linear.Einsum.Base.scatter (Raw s) g v
-Tᴳ (inj₂ (inj₁ (reduce s maxᶜ g {v})))   x vt =
-  Linear.Einsum.Base.scatter (Raw s) g
-    (λ z → Sm._*_ s (O._≥ᶜ_ s (x z) (LinR.⟦ reduce s maxᶜ g {v} ⟧ᴳ x (I.⟦ g ⟧ z))) (vt z))
-Tᴳ (inj₂ (inj₁ (mapReduce s sumᶜ fs g b))) xs vs =
-  Linear.Einsum.Base.scatter (Raw s) g
-    (λ z → BC.T b (gatherAll fs xs z) (gatherAll fs vs z))
-Tᴳ (inj₂ (inj₁ (mapReduce s maxᶜ fs g b {v}))) xs vs =
-  Linear.Einsum.Base.scatter (Raw s) g
-    (λ z → Sm._*_ s (O._≥ᶜ_ s (BodyR.⟦ b ⟧ (gatherAll fs xs z))
-                             (LinR.⟦ mapReduce s maxᶜ fs g b {v} ⟧ᴳ xs (I.⟦ g ⟧ z)))
-                    (BC.T b (gatherAll fs xs z) (gatherAll fs vs z)))
-Tᴳ (inj₂ (inj₂ (iota s n)))              _ _ _ = Sm.0# s
-Tᴳ (inj₂ (inj₂ (uitofpᵀ s t Z)))         _ _ _ = Sm.0# t
-Tᴳ (inj₂ (inj₂ (scalarᵀ s)))             _ _ _ = Sm.0# s
-Tᴳ (inj₂ (inj₂ (gather s t n Y Z)))      (_ , i) (vx , _) (y , z) =
-  vx (Signature.Real.BitOps.clampᵇ (RealOps.bits ops) t n (i y) , z)
-
-Defᴳ : ∀ {A B} → Σ A B → ⟦ A ⟧ₒ → Set ℓ₂
-Defᴳ (inj₁ (inj₁ g))                       = BC.Defᴳ g
-Defᴳ (inj₁ (inj₂ (cast s t)))              _ = DefCast (isFloat s ∧ isFloat t) s t
-Defᴳ (inj₂ (inj₁ (map s fs b)))            xs = ∀ z → BC.Def b (gatherAll fs xs z)
-Defᴳ (inj₂ (inj₁ (mapReduce s c fs g b)))  xs = ∀ z → BC.Def b (gatherAll fs xs z)
-Defᴳ _                                     _ = ⊤
 
 import AD.Reverse.Correct zeroᵗ plusᵗ Rᴳ Zᴳ (Rs s₀) ⟦_⟧ᵀ as RC
 module M = RC.Model ⟦_⟧ᴳ dotᵗ Tᴳ Defᴳ

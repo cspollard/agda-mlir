@@ -67,61 +67,7 @@ private
   module S s = Semiring (Rs s)
   open LawfulReal law using (isFloatˢ; _#_; _<_; -_; isOrderedHeytingField; −-def; ÷-def; field′)
 
-------------------------------------------------------------------------
--- Inner products, derivatives and domains
-
-dotS : ∀ s → Dec (s ≡ s₀) → Car s → Car s → Car s₀
-dotS s (yes refl) x y = S._*_ s₀ x y
-dotS s (no _)     _ _ = S.0# s₀
-
-dotᵗ : ∀ t → ⟦ t ⟧ᵀ → ⟦ t ⟧ᵀ → Car s₀
-dotᵗ (scalar s)   = dotS s (s ≟ˢ s₀)
-dotᵗ (tensor _ _) = λ _ _ → S.0# s₀
-
--- A condition on s₀ values, vacuous at other scalar types.
-DefS : ∀ s → Dec (s ≡ s₀) → (Car s₀ → Set ℓ₂) → Car s → Set ℓ₂
-DefS s (yes refl) P x = P x
-DefS s (no _)     P x = ⊤
-
--- Tangents exist at float types only: add and mul have the literal 0 at
--- an integer type (as D, AD.Forward.Body.Syntax); `onFloat` is the
--- identity at a float type and 0 at the others.
-onFloat : ∀ s → Car s → Car s
-onFloat f32 a = a
-onFloat f64 a = a
-onFloat s   a = S.0# s
-
-onFloat-float : ∀ s → True (isFloat s) → ∀ a → onFloat s a ≡ a
-onFloat-float f32 _ a = refl
-onFloat-float f64 _ a = refl
-
-Tᴳ : ∀ {A B} → Body A B → ⟦ A ⟧ₒ → ⟦ A ⟧ₒ → ⟦ B ⟧ₒ
-Tᴳ (inj₁ (add s))     (x , y) (v , w) = onFloat s (S._+_ s v w)
-Tᴳ (inj₁ (mul s))     (x , y) (v , w) = onFloat s (S._+_ s (S._*_ s v y) (S._*_ s x w))
-Tᴳ (inj₁ (const s n)) _       _       = S.0# s
-Tᴳ (inj₂ (sub s))     (x , y) (v , w) = O._−_ s v w
-Tᴳ (inj₂ (div s))     (x , y) (v , w) =
-  O._−_ s (O._÷_ s v y) (S._*_ s (O._÷_ s x y) (O._÷_ s w y))
-Tᴳ (inj₂ (max s))     (x , y) (v , w) =
-  S._+_ s (S._*_ s (O._≥ᶜ_ s x y) v) (O._−_ s w (S._*_ s (O._≥ᶜ_ s x y) w))
-Tᴳ (inj₂ (ge s))      _       _       = S.0# s
-Tᴳ (inj₂ (exp s))     x       v       = S._*_ s (O.e^ s x) v
-Tᴳ (inj₂ (log s))     x       v       = O._÷_ s v x
-Tᴳ (inj₂ (sqrt s))    x       v       = O._÷_ s v (S._+_ s (O.√ s x) (O.√ s x))
-Tᴳ (inj₂ (sin s))     x       v       = S._*_ s (O.cosine s x) v
-Tᴳ (inj₂ (cos s))     x       v       = O._−_ s (S.0# s) (S._*_ s (O.sine s x) v)
-Tᴳ (inj₂ (xori s))    _       _       = S.0# s
-Tᴳ (inj₂ (shrui s))   _       _       = S.0# s
-Tᴳ (inj₂ (shli s))    _       _       = S.0# s
-Tᴳ (inj₂ (remui s))   _       _       = S.0# s
-Tᴳ (inj₂ (uitofp s t)) _      _       = S.0# t
-
-Defᴳ : ∀ {A B} → Body A B → ⟦ A ⟧ₒ → Set ℓ₂
-Defᴳ (inj₂ (div s)) (x , y) = DefS s (s ≟ˢ s₀) (λ y → y # S.0# s₀) y
-Defᴳ (inj₂ (log s)) x       = DefS s (s ≟ˢ s₀) (λ x → S.0# s₀ < x) x
-Defᴳ (inj₂ (sqrt s)) x      = DefS s (s ≟ˢ s₀) (λ x → S.0# s₀ < x) x
-Defᴳ _              _       = ⊤
-
+open import AD.Body.Semantics Rs ops s₀ law public hiding (module M)
 module M = RC.Model ⟦_⟧ᴳ dotᵗ Tᴳ Defᴳ
 open import Syntax.Free Body using (gen)
 
@@ -190,15 +136,6 @@ plusOK (scalar s)   = go s (s ≟ˢ s₀)
         go s (yes refl) a a′ v = distribʳ v a a′
         go s (no _)     a a′ v = sym 0+0
 plusOK (tensor _ _) = tt
-
--- Null derivatives: zero cotangents pair to 0 with every tangent.
-dotS-zeroˡ : ∀ s e (v : Car s) → dotS s e (S.0# s) v ≈ 0#
-dotS-zeroˡ s (yes refl) v = zeroˡ v
-dotS-zeroˡ s (no _)     v = ≈refl
-
-dotS-zeroʳ : ∀ s e (b : Car s) → dotS s e b (S.0# s) ≈ 0#
-dotS-zeroʳ s (yes refl) b = zeroʳ b
-dotS-zeroʳ s (no _)     b = ≈refl
 
 zero₂ : ∀ s e (b v w : Car s) →
         dotS s e (S.0# s) v + dotS s e (S.0# s) w ≈ dotS s e b (S.0# s)

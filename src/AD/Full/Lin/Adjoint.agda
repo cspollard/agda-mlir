@@ -92,7 +92,7 @@ module O = RealOps ops
 -- The reference semantics of Full
 
 -- (that of AD.Full.Correct, so the two theorems speak of the same ⟦_⟧)
-open import AD.Full.Correct Rs ops cops s₀ law using (⟦_⟧ᴳ)
+open import AD.Full.Semantics Rs ops cops s₀ law using (⟦_⟧ᴳ)
 
 ------------------------------------------------------------------------
 -- The semantics and domains of the linear generators
@@ -135,7 +135,7 @@ open CommutativeRing CR using (_≈_; _+_; 0#; setoid; sym; trans; +-cong; +-ide
 open import Data.Empty using (⊥-elim)
 import Data.Unit.Base as U
 open import Syntax.Lin.Space using (Space)
-open import AD.Body.Correct Rs ops s₀ law using (dotS)
+open import AD.Body.Semantics Rs ops s₀ law using (dotS)
 open LA using (gs-float; dotC)
 open Vec K Ty space using (dot-0ˡᵛ; dot-0ʳᵛ)
 import Relation.Binary.Reasoning.Setoid setoid as SR

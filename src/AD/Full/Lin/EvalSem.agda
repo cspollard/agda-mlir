@@ -82,7 +82,7 @@ private
 
 open import Semantics.Reference Raw using (⟦_⟧ᵀ; Car; RefCC)
 open import Signature.Linalg.Pointwise Raw ops using (Rᵗ)
-open import AD.Full.Correct Rs ops cops s₀ law using (⟦_⟧ᴳ)
+open import AD.Full.Semantics Rs ops cops s₀ law using (⟦_⟧ᴳ)
 open import Syntax.Free.Universal Σ RefCC ⟦_⟧ᵀ using (⟦_⟧ₒ; module Interpret)
 open Interpret ⟦_⟧ᴳ using (⟦_⟧)
 import AD.Full.Lin.Adjoint Rs ops cops s₀ law as FA

@@ -45,7 +45,7 @@ private
 
 open import Semantics.Reference Raw using (⟦_⟧ᵀ; Car)
 open Signature.Real.Reference Raw ops using (⟦_⟧ᴳ; ⟦_⟧ₒ)
-open import AD.Body.Correct Rs ops s₀ law
+open import AD.Body.Semantics Rs ops s₀ law
   using (dotS; DefS; dotS-zeroˡ; dotS-zeroʳ)
 open import Linear.Index using (P; ⌜_⌝)
 

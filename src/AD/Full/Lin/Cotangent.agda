@@ -57,7 +57,7 @@ open import AD.Full.Lin.Adjoint Rs ops cops s₀ law
   using (module Sem; adjoint; adjointˢ)
 open import AD.Full.Lin.EvalSem Rs ops cops s₀ law using (Eq; EvSem; ev-sem)
 open import AD.Full.Lin.Correct Rs ops cops s₀ law using (T-rel)
-open import AD.Full.Correct Rs ops cops s₀ law using (module M)
+open import AD.Full.Semantics Rs ops cops s₀ law using (module M)
 open import AD.Linalg.Lin.Correct Rs ops s₀ law using (Rel)
 open import AD.Body.Lin.Adjoint Rs ops s₀ law using (space; K)
 open import Syntax.Lin.Space using (module Vec)
@@ -71,7 +71,7 @@ private
 
 open import Semantics.Reference Raw using (⟦_⟧ᵀ; RefCC)
 open import Syntax.Free.Universal Σ RefCC ⟦_⟧ᵀ using (⟦_⟧ₒ; module Interpret)
-open import AD.Full.Correct Rs ops cops s₀ law using (⟦_⟧ᴳ)
+open import AD.Full.Semantics Rs ops cops s₀ law using (⟦_⟧ᴳ)
 open Interpret ⟦_⟧ᴳ using () renaming (⟦_⟧ to ⟦_⟧ᴹ)
 
 open Dagger.Transpose Λᵀ using (_ᵀ)
