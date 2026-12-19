@@ -481,7 +481,7 @@ order; "Done when" is Stage 3's.
   (composition of `ev-sem`, `adjoint`, `T-rel`; not yet one theorem).
 - **3b.3 Symbolic zeros**: a simplifier on linear terms, sound for `≈ˡ`;
   a PLAN.md §1.8 entry (skipped `0 · y`).
-- **3b.4 `E^op`** and `grad` through it behind a flag; `make test-grad`,
+- **3b.4 `E^op`** and `grad` through it behind a flag (done; default since 2026-12-19); `make test-grad`,
   `make mnist-train`, `make mnist-train-cnn`, `make bench` against the
   current `Rᵒ` (accuracies 97.55% and 97.42%, comparable speed).
 - **3b.5 Retire** `AD.Reverse`, `AD.Body`, `AD.Full` in a separate
@@ -720,8 +720,9 @@ whole checklist before any commit, and commit only when the user asks.
    toCot ∘ π₂ ⟩` (`toCot`/`fromCot` drop the cotangent at integer types
    and put the literal 0 back), `gradᵉ`.  `AD.Select.useLin` picks `grad`
    (a constant: flip it and rebuild the generator, ~30 s; the
-   scripts use `build/agda-mlir-gen`).  Results with `useLin = true`
-   against the default (`Rᵒ`), one run each on one machine:
+   scripts use `build/agda-mlir-gen`; `true` is the default since
+   2026-12-19).  Results of `Rᵉ` against `Rᵒ` (measured while `Rᵒ` was
+   the default), one run each on one machine:
 
    First measurement (before the fusion rules above):
 

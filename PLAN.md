@@ -252,7 +252,7 @@ adds one should add an entry.
   reductions do (an all-zero ReLU window passes it to all four
   positions); the NumPy-trained inference CNN's script splits ties
   instead, the training replay follows the rule.
-- Symbolic zeros (`AD.Reverse.Rᵒ`, used by `grad`): a zero cotangent is
+- Symbolic zeros (`AD.Reverse.Rᵒ`, the fallback `grad` since 2026-12-19): a zero cotangent is
   not propagated through rules, so computations such as `0 · y` are
   skipped. They are 0 for finite `y` but NaN in IEEE for `y = ±∞` or
   NaN, so where IEEE gradients would be NaN ours may be finite.
@@ -260,7 +260,7 @@ adds one should add an entry.
   `+0`). On MNIST, compiled without contraction, training is
   float-identical to the version with explicit zeros (same parameters
   as before, 97.54%).
-  The same deviation will apply to the replacement of `Rᵒ`
+  The same deviation applies to its replacement, the default `grad`
   (ADPlan.md Stage 3b): `Syntax.Lin.Simplify` drops the literal `0ˡ`
   from the transpose of the tangent (`0ˡ ∘ f`, `f ∘ 0ˡ`, `f + 0ˡ`,
   `⟨ 0ˡ , 0ˡ ⟩`, `[ 0ˡ , 0ˡ ]`), which is the same skipped `0 · y`;
@@ -564,9 +564,12 @@ mode as CHAD-style functors `D⃗`, `D⃖` into `Σ_C L` and `Σ_C L^op` over a 
 linear fibre language (`Syntax.Lin`), both from `Syntax.Free.Universal`, with
 reverse derived by transposition.  Stages 0 and 1 are done, Stage 2 (forward
 mode) is done for scalar bodies and the Linalg generators; Stage 3 (reverse)
-is next.  The code below (`AD.Reverse`, `AD.Body`, `AD.Full`, the bundle
-functor `AD.Forward`) stays the emission path and is retired only after
-Stage 3 passes the same tests; ADPlan.md holds the plan, the stage results
+is done up to retiring the old code: since 2026-12-19 `grad` is the emission
+of the transposed forward mode (`AD.Full.Lin.Emit`), with the same tests and
+MNIST gates passing (97.51%, 97.43%).  The code below (`AD.Reverse`,
+`AD.Body`, `AD.Full`, the bundle functor `AD.Forward`) stays as the fallback
+`AD.Select.useLin = false` and cross-check, and is retired in 3b.5; the text
+below describes it.  ADPlan.md holds the plan, the stage results
 and the decisions (e.g. integer types have the zero tangent, and `D` gives
 the literal 0 there).
 
@@ -680,7 +683,7 @@ inner product (at s₀), so `Def (cast s t)` between floats requires
 and unrestricted. (The rule is the transpose of the cast; only the model
 cannot say so.) Checks in under 5 s, 1.3 GB.
 
-**Symbolic zeros (2026-12-12).** `AD.Reverse.Rᵒ` (used by `grad`)
+**Symbolic zeros (2026-12-12).** `AD.Reverse.Rᵒ` (`grad` until 2026-12-19)
 computes the reverse derivative with cotangents that are a known zero,
 a term, or a pair: zeros are never emitted or added, and generators
 with zero derivative (`Zᴳ`: constants, `ge`, `lt`, iota) give a known
