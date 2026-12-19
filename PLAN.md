@@ -1023,6 +1023,7 @@ to MLIR's dead-code removal).
    family: scoped bodies return to their operation, so stdlib's bind,
    which substitutes at every leaf, is the wrong composition for them;
    a full W-type re-encoding would gain little.)
+   Proposed scope and order: "Authoring ergonomics" below.
 Dropout is set aside.
 
 Earlier items, still open where marked:
@@ -1049,6 +1050,71 @@ Earlier items, still open where marked:
    convolution tiling, threads above a size threshold, the small ops
    between matmuls (reading the training data once is done, with
    shuffling).
+
+### Authoring ergonomics (scope proposed 2026-12-19, to review)
+
+**Where we are.** Pure programs already have a named-variable front
+end: `Syntax.Term` (Agda λ for variables, `let′ x ≔ e ⨾ b` for
+sharing, `compile` proven correct in `Syntax.Term.Sound`) and the
+tensor syntax on it, `Surface.Linalg` (`map₁`–`map₃` with Agda-lambda
+bodies, `sum[ g ]`, `max[ g ]`, `einsum₂ "ij,jk->ik"`). `NN.Softmax`
+and `NN.Loss` use it. But the networks (`NN.MLP`, `NN.CNN`) and SGD
+(`NN.Train`) are still point-free (`F.⟨ F.π₁ F.∘ F.π₂ , F.! ⟩`), and
+the training programs are raw `Prog`: `Testing.Train` is 225 lines
+with projections like `π₂ ∘ π₁ ∘ π₁ ∘ π₁ ∘ π₁ ∘ π₁ ∘ π₁ ∘ π₁`, and
+`Testing.TrainCNN` repeats most of it (122 lines of diff, most of the
+rest shared). So the gap is mostly in effectful code and in reuse,
+not in pure expressions.
+
+**Goal and exit.** An MLP or CNN training program reads like its JAX
+counterpart: the model as a composition of layers, the loop as one
+combinator call with a config, no projections by position. Exit: both
+MNIST trainers written this way, each a few dozen lines; the emitted
+MLIR unchanged, or the accuracies and times of `make mnist-train` and
+`make mnist-train-cnn` unchanged (97.51% and 97.43%); every new front
+end proven to compile to what it means, as `Syntax.Term.Sound` does.
+
+**Order.** Each step is usable on its own; 1 and 6 are independent of
+the rest.
+
+1. *Networks in the existing front end* (small). Rewrite `dense`,
+   `relu`, `conv`, `pool`, `mlp₂`, `cnn` and `sgd`'s update with
+   `Surface.Linalg`, adding the missing surface operations (bias
+   broadcast, `conv2d` and `maxPool2d` with shapes inferred: this is
+   earlier item 4's surface syntax for convolution and pooling). Keep
+   each old point-free definition only as long as an equation
+   `new ≡ old` by `refl` (as `softmax≡softmaxPF`) is cheap; the laws
+   (`dense-entry`, …) then carry over. Also: terms over the full
+   signature `Σ`, so a loss need not be renamed in with `lin`.
+2. *Named variables for `Prog`* (the main step; earlier item 2). A
+   front end `Syntax.Prog.Term` with contexts `Cx` and the `Var`
+   trick of `Syntax.Term`, so each command, loop state and file
+   binds a name, and the pure arguments are `Tm` terms. Agda's `do`
+   notation needs no instances (it desugars to whatever `_>>=_` is in
+   scope), so `x ← readT f Q` can bind like `let′`. `compile` to
+   `Prog ⟪ Γ ⟫ B`, with a soundness theorem against `Semantics.Prog`.
+   Open: whether loop bodies get the state as a named tuple or as
+   several names.
+3. *Layers as components.* A record of the input and output objects,
+   the parameter object, the forward term, and an initialiser (a key
+   ⇒ parameters, from `NN.Random`: He for weights, zeros for biases);
+   sequential composition `_▹_` that pairs the parameters, so
+   `mlp = dense n h ▹ relu ▹ dense h m`. Open: whether parameter
+   objects stay nested pairs or get names (then printing to
+   `w1.csv`, … can follow the names).
+4. *A training-loop combinator* `NN.Loop`, from steps 2 and 3: given
+   a model, a loss, and a config (files, batch size, epochs, learning
+   rate, seeds), the `Prog` that `Testing.Train` writes by hand
+   today: initialise or read, load the data once, shuffle per epoch,
+   step per batch, write the parameters. `Testing.Train` and
+   `Testing.TrainCNN` become instances of it.
+5. *Cleanup*: move the inference programs (`Testing.MLP`,
+   `Testing.CNN`) onto the same pieces; update README's examples.
+6. *Bridge theorem* (cheap, any time): `Prog` without scoped
+   operations ≅ `Data.Container.Indexed.FreeMonad`, our `>=>` agreeing
+   with its bind there (item 2 of the order above).
+
+Not in scope: optimisers beyond SGD, and dropout (set aside).
 
 ### Pseudo-random numbers (RNG)
 
