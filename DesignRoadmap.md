@@ -571,7 +571,7 @@ the other half of the Jacobian/gradient paper (linear transpose).
 ## Spike: AD as a CHAD-style functor on the free category
 
 Status: superseded as a plan by [ADPlan.md](ADPlan.md); kept as the
-record of the reading and the prototypes. Reading done; forward-mode prototype done for scalar bodies on branch `dev/AD-restructure` (see "Prototype result"); tensor prototype (map, sum reductions, scatter) done; reverse mode not started.
+record of the reading and the prototypes. Reading done; forward-mode prototype done for scalar bodies on branch `dev/AD-restructure` (see "Prototype result"); tensor prototype (map, sum reductions, scatter) done; reverse mode not started.  (Note 2026-12-19: ADPlan.md carried all of this through, reverse mode included, and the branch is merged into `main`.)
 
 **Why a spike, and why now.** Phase 4b (a lawful model for the sum laws)
 is deferred: its junk-value congruences exist only because the reference
@@ -1161,7 +1161,7 @@ injections of a product index, not strides or windows.
 
 ### B. What we have
 
-All in `src/AD` (forward mode is on branch `dev/AD-restructure`).
+All in `src/AD` (forward mode was then on branch `dev/AD-restructure`; merged into `main` 2026-12-19).
 
 - **Reverse mode** (`AD.Reverse`, `AD.Body`, `AD.Full`; deleted
   2026-12-19 and replaced by the transposed forward mode `Rᵉ`, ADPlan.md
