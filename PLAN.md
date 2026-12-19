@@ -1023,7 +1023,14 @@ to MLIR's dead-code removal).
    family: scoped bodies return to their operation, so stdlib's bind,
    which substitutes at every leaf, is the wrong composition for them;
    a full W-type re-encoding would gain little.)
-   Proposed scope and order: "Authoring ergonomics" below.
+   Proposed scope and order: "Authoring ergonomics" below (steps 1–4
+   done 2026-12-19; 5 and 6 left).
+3. *Reach and impact*, alongside and after ergonomics: what limits who
+   can use and build on the project, and the order to address it in
+   (assessment of 2026-12-19, "Reach and impact" below): a statement
+   of what is trusted and a write-up; reproducible builds and CI that
+   runs the emitted code; a tutorial; a transformer with Adam; GPU and
+   interop; then deeper theorems and libraries others can reuse.
 Dropout is set aside.
 
 Earlier items, still open where marked:
@@ -1208,6 +1215,69 @@ carried in the state, multiplied each step). Floats: ε guards the
 division; a new §1.8 entry is needed only if the emitted form reorders
 these operations. No new generators or AD rules: the update is not
 differentiated.
+
+### Reach and impact (assessment 2026-12-19)
+
+**What is distinctive.** Few projects connect all of these: AD whose
+gradient is *proven* to be the true gradient over abstract reals
+(agda-reals' `IsDerivative`; `AD.Full.Deriv`, `NN.Loss.Deriv`);
+compilation through MLIR to native code; real training (MNIST, MLP
+97.51% in 2.4 s and CNN 97.43% in 8.7 s on one core, competitive with
+single-threaded NumPy/OpenBLAS); and an explicit list of every known
+floating-point deviation (§1.8). Verified-AD work usually stops at a
+calculus, and ML compilers prove nothing; categorical semantics as the
+definition, with each interpretation a functor, makes the design easy
+to explain. The result is publishable as it stands.
+
+**What limits its reach, and the order to address it:**
+
+1. *Say exactly what is trusted, and write it up.* One page (README or
+   a new docs/TRUST.md) stating what is proven and what is trusted.
+   Proven: reference semantics, codegen to SSA blocks (`Codegen.Correct`,
+   against the blocks' dataflow semantics), the fusion and CSE passes,
+   AD and its derivative theorems, the named front ends
+   (`Syntax.Term.Sound`, `Syntax.Prog.Term.Sound`). Trusted: printing
+   blocks as MLIR text and MLIR/LLVM themselves; the effectful codegen
+   (the block semantics of `Prog`'s handler is open, earlier item 2);
+   the C runtime (`rt_*`); raw MLIR generators (unchecked by design);
+   floats, covered by §1.8 and by tests (`test-linalg`, `test-grad`,
+   `test-io`, the NumPy replays), not by proof. Then a paper with an
+   artifact (CPP, ITP or ICFP): the statement above is the first
+   thing reviewers and users ask for, and today it is spread across
+   this file.
+2. *Make it reproducible.* The toolchain (Agda 2.7.0.1, stdlib 2.3, a
+   pinned agda-categories, the agda-reals submodule, LLVM 23) is
+   heavy to assemble. CI (`.github/workflows/check.yml`) type-checks
+   and deploys the HTML but never runs emitted code. A Nix flake or a
+   container image, and a CI job with LLVM that runs `test-io` and
+   `test-grad` (MNIST needs a data download, so stays local or opt-in),
+   would let anyone check the claims.
+3. *A tutorial.* After ergonomics step 5, a literate-Agda page, "an MLP
+   in 40 lines, trained, with its gradient proven", in the deployed
+   HTML. It should also show how to read a shape error, which today
+   is a raw unification error.
+4. *A model people recognise as current.* A small transformer: softmax,
+   matmul, gather (embeddings) and the loop exist; needed are layer
+   norm, attention with masking, and Adam ("Later: Adam and AdamW"
+   under "Authoring ergonomics"; cheap now that the loop takes the
+   optimiser). This would change how the project is perceived more
+   than any single feature.
+5. *Performance and interop* (M7): GPU through MLIR's GPU paths or
+   IREE (whose input is close to what we emit; M7's Apple note), and
+   output in standard dialects that other tools consume. Multi-core
+   first is cheaper ("Performance (M7, single core)", next steps).
+6. *Deeper theorems and reusable pieces.* The training loop means
+   what it says (the semantics of `NN.Loop.program` is iterated SGD on
+   the semantic loss, over abstract reals and the shuffle); translation
+   validation of emitted MLIR against `⟦_⟧ᴿ`, cheaper than M8's
+   verified emission. And libraries others can import: the free
+   cartesian category with its functors, CHAD in Agda, and the bridge
+   theorem of ergonomics step 6, as a standalone library or upstream
+   to agda-categories ([Factorization.md](Factorization.md) lists the
+   candidates).
+
+Items 1 and 2 are mostly writing and packaging and can start at any
+time; 3 waits for ergonomics step 5; 4 for Adam.
 
 ### Pseudo-random numbers (RNG)
 
@@ -1823,6 +1893,8 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 
 ## 5. Status
 
+**2026-12-19 (authoring ergonomics, steps 1–4; §4 "Authoring ergonomics"):** networks and SGD's update in the surface syntax (`Surface.Linalg`: `matmul`, `conv2d`, `maxPool2d`); a named-variable front end for effectful programs, `Syntax.Prog.Term` (do notation, `compileᴾ` proven by `compile-soundᴾ`), with the tensor surface generic in the signature (`Surface.Tensor`, `Surface.Full`); layers as components, `NN.Layer` (`mlp = dense ⊳ relu ▹ dense`, `net = conv ⊳ relu ⊳ pool ▹ dense`, initialisers included); and one training loop, `NN.Loop`, taking the optimiser as a parameter (`NN.Train.Optimiser`), of which `Testing.Train` and `Testing.TrainCNN` are instances. Emitted MLIR unchanged up to SSA names except the trainers' initialisation (one shared value); `make mnist-train` 97.51% (2.4 s), `make mnist-train-cnn` 97.43% (8.7 s). An assessment of the project's reach and what to do about it is in §4, "Reach and impact".
+
 **2026-12-19 (AD restructuring finished and merged into `main`; [ADPlan.md](ADPlan.md) §0, 3b.4 to 3b.6, Stage 4):** `grad` is the emission of the transposed forward mode (`Rᵉ`, `AD.Full.Lin.Emit`) with no switch back to the hand-written `Rᵒ` (`AD.Select`); the specification (`dot`, `T`, `Def`, the generators' derivatives) is split from the `Correct` modules into `AD.Model`, `AD.Body.Semantics`, `AD.Full.Semantics`, which all the linear-fibre modules import; and `AD.Full.Lin.EmitCorrect` proves `Rᵉ f` is the transpose of `T f` (`rev-adjointᵉ`), the statement `AD.Reverse.Correct` proved for `Rᵒ`; `AD.Full.Lin.Domain` proves it on the specification's domain `M.Def f x` (`rev-adjoint-Def`, via `Def-tan`).  ADPlan.md was restructured: its §0 now holds the state, the finish line of the AD restructure and the parked items.  The derivative theorems (`AD.Full.Deriv`, `NN.Loss.Deriv`, `NN.Loss.Def`'s `*-correctᵉ`) are restated for `Rᵉ`, so the gradient `grad` emits is the one proved to be the true gradient.  The hand-written reverse mode `AD.Reverse`/`AD.Body`/`AD.Full` and its `Correct` proofs are deleted (ADPlan.md 3b.5; `AD.Reverse.Deriv` is now `AD.Model.Deriv`); `make profile` 64.7 s, slowest module `AD.Full.Deriv` 3.9 s, peak 1.9 GB.  Stage 2 is closed by decision: `D`'s fused Linalg rules are the kernel-family overrides and `D-correct` their proof, so no default rule is derived; `make bench-forward` baseline recorded (shipped rules 1.6–2.7× the primal; ADPlan.md §7, "Closing Stage 2").  Stage 4 (a kernel generator and its transpose) is designed on paper in ADPlan.md and not started.  `make test-grad` (665 entries, 17 programs), `make mnist-train` (97.51%), `make mnist-train-cnn` (97.43%) as before.
 
 **2026-12-15 (AD restructuring, then on `dev/AD-restructure`; plan and results in [ADPlan.md](ADPlan.md)):** the linear fibre language `Syntax.Lin` with its dagger and a semantic model proving the transpose theorem for every linear term (Stage 1); `Σ_C L` as a cartesian category and the generic forward functor `D⃗` with `D⃗ f = (f , tan f)` (Stage 2); the theorem that the bundle functor `D` agrees with `D⃗`, by `≡` for scalar bodies (`AD.Body.Lin.Correct`, with the integer tangent now the literal 0 in `D`) and up to integer tangents, entry by entry, for every Linalg generator (`AD.Linalg.Lin.Correct`); the transposes of the Linalg generators are Stage 3. `make profile` 58.6 s in total, no module over 1.2 s among the new ones; emitted code unchanged (`make test-forward`, `make size-forward` identical).
@@ -1892,19 +1964,21 @@ can't import it.
 | `Semantics.Lawful` | `LawfulMax Rs ops s`: `(⊔, −∞)` is an idempotent commutative monoid (stdlib). `LawfulReal Rs ops s`: the model's semiring at a float scalar is an ordered Heyting field and `e^` an exponential (agda-reals' `Data.Real.Abstract`), `x − y ≈ x + − y`, `(x ÷ y) · y ≈ x` when `y # 0` (total division otherwise unconstrained, as for floats), away from ties `⊔`/`[x ≥ y]` as max/indicator, and `√` nonnegative with `√x · √x ≈ x` on `0 ≤ x` (agda-reals' `IsSqrt` fields; `0<√` derived). `LawfulDeriv law`: a pseudo-ordered lattice, `IsArchimedean`, `IsTrig` for sine/cosine, `√-cong` (for `AD.Body.Deriv`). `LawfulTies law`: `⊔` below strict upper bounds and `[x ≥ y]` 1 at ties (for max reductions, `AD.Full.Deriv`) |
 | `NN.Softmax.Stable` | `stable`: `softmaxPF` (max-shifted) ≈ `softmaxNaive` entrywise in every lawful model; `core`: any shift constant on fibres cancels |
 | `Signature.Linalg.Named` | (M3) `matmul`, `matvec`, `transpose`, `dot`, `outer`, `trace` as einsums for all sizes; `einsum-sum` (an entry is the sum over reduced letters of the product of the operands) and each op's entry theorem; `matmul-∘`: matmul is composition in Lin |
-| `Surface.Linalg` | (M3) Surface syntax for tensors: `map₁/₂/₃` with bodies as lambdas (`+ * - / exp max lit`), `sum[ g ]`, `max[ g ]`, `einsum₁/₂/₃ "spec"`; float evidence as `True (isFloat s)`, or `open Float s fl` in generic code |
+| `Surface.Linalg` | (M3) Surface syntax for tensors: `map₁/₂/₃` with bodies as lambdas (`+ * - / exp max lit`), `sum[ g ]`, `max[ g ]`, `einsum₁/₂/₃ "spec"`, `matmul`, `conv2d`, `maxPool2d`, `einsumˢ`; float evidence as `True (isFloat s)`, or `open Float s fl` in generic code. Since 2026-12-19 an instance of `Surface.Tensor` (the operations, generic in a signature containing Linalg) with scalar bodies in `Surface.Body`; `Surface.Full` is the instance over the full signature |
 | `NN.Softmax` | (M3) Numerically stable softmax along the fibres of any index map `g`, in the surface syntax (4 generics: m and e shared). `softmaxPF` is the old point-free form (6 generics); `softmax≡softmaxPF` holds by refl in every model |
 | `Testing.Linalg` | (M3) 70 programs: contractions, pointwise maps (1–3 inputs, broadcasting), reductions, unfused/fused matmul at f32/f64/i32/i64, plus softmax (rows, columns, fused), max reduction and a sub/div/exp map at f32/f64. The oracle tags each line with its type: integers must be exact, floats within relative 1e-5 (f32) or 1e-12 (f64). `make test-linalg` |
 | `Semantics.IO` | (M4) Meta-level I/O: commands `put`/`openF`/`get` (next n tokens)/`diverge` as a container, `IO X = IOC ⋆ X` (stdlib free monad), tree equality `≋` and the monad laws up to it; `World` (streams, files, read cursors), `step`, and the handler `run` (monad morphism, natural, respects ≋) |
 | `Signature.Cmp` | (M4) `lt` (cmpi/cmpf) and `cast` (index_cast, ext/trunc, int↔float); lawless `CmpOps`, including `isTrue` to branch |
 | `Syntax.Prog Σ` | (M4) Effectful programs `Prog H Γ B` over 𝓕 Σ: `ret`, `call` (puts/print/printT/readT), `for`, `if`, `while`, `withFile` (scoped handles); `pre`, `>=>`, `keep`, `>>=ᴾ`, `⨾` |
+| `Syntax.Prog.Term Σ` | Named-variable front end for `Prog` (2026-12-19): `Pg H Γ B` over contexts, written in do notation (`x ← readFrom …`, `value`, `for`, `while`, `if`, `withFile λ f → …`, `block`); `readAll`/`writeAll` for objects of tensors, one file each (`Names`); `compileᴾ` to `Prog`. `Syntax.Prog.Term.Sound`: `compile-soundᴾ` against the environment semantics `evalᴾ` |
 | `Semantics.Prog Σ R` | (M4) `⟦_⟧ᴾ` into `IO`; `exec`, and `execIn` from a world with input files; (scalars shown by a given `show` and read by a given `parse`, tensors as row-major `csv`, `while` on fuel), `exec` = `run` ∘ ⟦_⟧ᴾ; `pre-sem`, `seq-sem`, `keep-sem`, `bind-sem`, and the category laws of `>=>` up to ≈ᴾ |
 | `Codegen.Prog` | (M4) Codegen handler: `@main` with `scf.for`/`scf.if`/`scf.while`, `rt_*` calls, deduplicated string globals; tensors printed by loops of `tensor.extract` and read by loops of `tensor.insert` |
 | `Testing.IO` | (M4) A program that loops (nested, multi-value state, while), logs to stderr, writes two CSV files and returns an exit code; `expected` = the oracle world. `make test-io` |
 | `Testing.TensorIO` | (M5) Tensor CSV round trips: writes files, reads them as f32 / i32 / rank-0 i64 tensors (mixed separators, negatives), prints them and transpose / matvec results. Run by `make test-io` |
-| `NN.MLP` | (M5) `dense` (matmul + broadcast bias), `relu`, `mlp₂` for any sizes; `dense-entry` |
+| `NN.MLP` | (M5) `denseᵗ` (matmul + broadcast bias), `relu`; the layer `dense` and `mlp = dense ⊳ relu ▹ dense` (NN.Layer); `mlp₂ = model mlp` for any sizes; `dense-entry` |
+| `NN.Layer` | Layers as components (2026-12-19): parameter object, forward pass on terms, initialiser `Key ⇒ Par`; `_▹_` (sequence, parameters paired, key split), `_⊳_` (then a parameter-free function), `model` |
 | `Testing.MLP` | (M5) MLP inference with inputs and weights read at run time; `expectedIn` (reference world from the files on disk, read by the driver); `small` (3×6→5→4) is checked by `make test-io`; `mnist` (784→128→10, 10000 images) by `make mnist` |
-| `NN.CNN` | (M5) conv 3×3 + channel bias, `relu`, 2×2 max-pool, dense as einsum `bhwc,hwck->bk`; sizes from pooled extents |
+| `NN.CNN` | (M5) conv 3×3 + channel bias, `relu`, 2×2 max-pool, dense as einsum `bhwc,hwck->bk`; sizes from pooled extents; layers `conv`, `dense` and `net = conv ⊳ relu ⊳ pool ▹ dense`, `cnn = model net` |
 | `Testing.CNN` | (M5) CNN inference with weights read at run time; `small` checked by `make test-io`, `mnist` by `make mnist` |
 | `Testing.Oracle` | (M5) Σ = (Body ⊕ Cmp) ⊕ (Linalg ⊕ Iota), its oracle semantics (results memoised: `memo`, `fromTable`) and generator equality `eqΣ` |
 | `Signature.Iota` | (M5) `iota s n`, the index tensor k ↦ k; reference, printer (`linalg.index`), `eqIota`; `uitofpᵀ`; `scalarᵀ` (a word scalar as a rank-0 tensor) and the data-dependent `gather` (clamping, `BitOps.clampᵇ`; no reverse rule) |
@@ -1929,9 +2003,10 @@ can't import it.
 | `Linear.Einsum.Adjoint` | (M6) gather and scatter are adjoint: `⟨ a , scatterᶠ φ w ⟩ ≈ Σ_z a (φ z) · w z` for any function φ (index maps: `adjˡ`/`adjʳ`; affine maps with windows: via φ = `⟦ f ⟧ᵃ`) |
 | `Testing.Grad` | (M6) gradients vs central finite differences in the f64 oracle (16 losses, including sqrt/sin/cos, including convolutions, pools and the CNN), and the emitted gradient programs vs the oracle (`make test-grad`) |
 | `NN.Loss` | (M6) batch-mean softmax cross-entropy with a stable log-sum-exp |
-| `NN.Train` | (M6) `sgd` update on every float leaf; `step`: one SGD step from a loss via `grad` |
-| `Testing.Train` | (M6) minibatch SGD training of a two-layer MLP as a `Prog`: training set read once into memory, batches gathered by a per-epoch Feistel permutation (`NN.Random.permutationRow`, `gather`); initial parameters read or, given `seed`, generated in the program (He, `NN.Random.he`); `small` (reference-checked), `mnist` (`make mnist-train`, He init, shuffle seed 0, 97.55%) |
-| `Testing.TrainCNN` | (M6) the same for `NN.CNN` (window reads differentiated by `scatterᵃ`); `small` (reference-checked, `train-cnn`), `mnist` (`make mnist-train-cnn`, He init, shuffle seed 0, 97.42%) |
+| `NN.Train` | (M6) `sgd` update on every float leaf; `Optimiser` (state, initial state, update) and `SGD`; `step`: one optimiser step from a loss via `grad` |
+| `NN.Loop` | The training loop as one combinator (2026-12-19): a `Task` (network, preprocessing, loss, optimiser, parameter file names, schedule) gives the whole training `Prog`: initialise or read, load the data once, shuffle per epoch, one step per batch, write the parameters |
+| `Testing.Train` | (M6) minibatch SGD training of a two-layer MLP, an instance of `NN.Loop`: training set read once into memory, batches gathered by a per-epoch Feistel permutation (`NN.Random.permutationRow`, `gather`); initial parameters read or, given `seed`, generated in the program by the layers' initialisers (He, `NN.Random.he`); `small` (reference-checked), `mnist` (`make mnist-train`, He init, shuffle seed 0, 97.51%) |
+| `Testing.TrainCNN` | (M6) the same for `NN.CNN` (window reads differentiated by `scatterᵃ`); `small` (reference-checked, `train-cnn`), `mnist` (`make mnist-train-cnn`, He init, shuffle seed 0, 97.43%) |
 | `Testing.Perm` | Feistel permutations (`NN.Random.permutation`, `permutationRow`, `foldInᵀ`), `gather` and `scalarᵀ` against the oracle (`perm`), and the 60000-element permutations for the NumPy replay and statistics (`perm-big`); `make test-rng` |
 | `Examples.MatMul` | (M3) `refl` tests: matmul's affine maps and a concrete product over ℕ |
 | `Linear.Reindex R` | (M3) `Idx` (position maps), `f*` and `f_!` as functors `Pull : Idx^op → Lin` and `Push : Idx → Lin`, `f_! ≈ (f*)ᵀ`, and `f*` is a gather |
