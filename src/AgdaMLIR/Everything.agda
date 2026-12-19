@@ -176,3 +176,5 @@ import Testing.RNG
 import Testing.Perm
 import UAT.Base
 import UAT.Net.Shallow
+import UAT.PL.Interval
+import UAT.ReLU.Interval

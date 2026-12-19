@@ -1034,8 +1034,9 @@ to MLIR's dead-code removal).
    interop; then deeper theorems and libraries others can reuse.
 4. *Universal approximation* ([UAT.md](UAT.md), decided 2026-12-19):
    UATs for MLPs, deep sets, graph networks and transformers, in
-   `src/UAT/`, separable for a later spin-off. Phase 0 (setting and
-   statements) done; phase 1 (one-dimensional ReLU) next.
+   `src/UAT/`, separable for a later spin-off. Phases 0 (setting and
+   statements) and 1 (one-dimensional ReLU, `relu-uat`) done; phase 2
+   (the link to `NN.MLP`) next.
 Dropout is set aside.
 
 Earlier items, still open where marked:
@@ -1324,9 +1325,10 @@ phases with exit criteria, risks, the literature with constructive
 proof routes, and the spin-off. They stay in this repository for now
 (decided 2026-12-19), under a dependency rule that keeps them separable:
 `UAT.*` imports only the standard library and agda-reals, except
-`UAT.Link.*`, which ties the networks to `NN`. Phase 0 is done
-(`UAT.Base`, `UAT.Net.Shallow`: the setting and the statement
-`ReLU-UAT`); next is phase 1, the one-dimensional ReLU theorem.
+`UAT.Link.*`, which ties the networks to `NN`. Phases 0 and 1
+are done: the setting and statements (`UAT.Base`, `UAT.Net.Shallow`),
+and the one-dimensional ReLU theorem `relu-uat` (`UAT.PL.Interval`,
+`UAT.ReLU.Interval`). Next is phase 2, the link to `NN.MLP`.
 
 ### Pseudo-random numbers (RNG)
 
@@ -1942,6 +1944,8 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 
 ## 5. Status
 
+**2026-12-19 (universal approximation, phase 1; [UAT.md](UAT.md)):** the one-dimensional ReLU theorem, `UAT.ReLU.Interval.relu-uat : IsArchimedean → ∀ l u → ReLU-UAT 1 l u`: every uniformly continuous f on [l, u] is within 1/[1+ n ] of a one-hidden-layer ReLU network of width 2 + 2K·(1 + ω n) (u − l ≤ K, ω the modulus), built by piecewise-linear interpolation with ramps on a grid of step 1/[1+ ω n ] (`UAT.PL.Interval`), constructive and with no division.
+
 **2026-12-19 (universal approximation, phase 0; [UAT.md](UAT.md)):** a plan and a hierarchy, `src/UAT/`, for universal approximation theorems (MLPs, deep sets, graph networks, transformers), kept separable for a later spin-off (`UAT.*` imports only the standard library and agda-reals, except `UAT.Link.*`). Phase 0: `UAT.Base` (boxes, uniform continuity with a modulus, `Within`, `Universal`) and `UAT.Net.Shallow` (one-hidden-layer networks, `relu` as the lattice join, the statement `ReLU-UAT`). Next: phase 1, the one-dimensional ReLU theorem.
 
 **2026-12-19 (authoring ergonomics, steps 1–6; §4 "Authoring ergonomics"):** networks and SGD's update in the surface syntax (`Surface.Linalg`: `matmul`, `conv2d`, `maxPool2d`); a named-variable front end for effectful programs, `Syntax.Prog.Term` (do notation, `compileᴾ` proven by `compile-soundᴾ`), with the tensor surface generic in the signature (`Surface.Tensor`, `Surface.Full`); layers as components, `NN.Layer` (`mlp = dense ⊳ relu ▹ dense`, `net = conv ⊳ relu ⊳ pool ▹ dense`, initialisers included); and one training loop, `NN.Loop`, taking the optimiser as a parameter (`NN.Train.Optimiser`), of which `Testing.Train` and `Testing.TrainCNN` are instances; inference likewise through `NN.Classify` (`Testing.MLP`, `Testing.CNN`); README shows what a program looks like; and the bridge theorem, `Syntax.Prog.FreeMonad`: first-order `Prog` (ret, call, share) is stdlib's `Data.Container.Indexed.FreeMonad` at a container of commands, with `>=>` its bind. Emitted MLIR unchanged up to SSA names except the trainers' initialisation (one shared value); `make mnist-train` 97.51% (2.4 s), `make mnist-train-cnn` 97.43% (8.7 s). An assessment of the project's reach and what to do about it is in §4, "Reach and impact".
@@ -2023,6 +2027,8 @@ can't import it.
 | `Syntax.Prog Σ` | (M4) Effectful programs `Prog H Γ B` over 𝓕 Σ: `ret`, `call` (puts/print/printT/readT), `for`, `if`, `while`, `withFile` (scoped handles); `pre`, `>=>`, `keep`, `>>=ᴾ`, `⨾` |
 | `UAT.Base F L` | Universal approximation, the setting ([UAT.md](UAT.md)): points `ℕ → A`, boxes `_∈ᴮ[_,_]`, `Close`, `IsUniformlyContinuousᴮ` (modulus), `Within` (error 1/[1+ n ]), `Universal`; imports only stdlib and agda-reals |
 | `UAT.Net.Shallow F L` | One-hidden-layer networks `Shallow` with `⟦_⟧ˢ` for an activation σ (sums `Σ[< n ]` of agda-reals), `relu x = x ⊔ 0`, and the statement `ReLU-UAT d l u` (phase 1 proves it at d = 1) |
+| `UAT.PL.Interval F L` | Piecewise-linear interpolation on a grid of step 1/[1+ M ] with ramps `relu (x − t k) − relu (x − t (k+1))`; `locate` (the segment, under ¬¬), `interp-seg`, and `bound` (the interpolation error from closeness to the grid values) |
+| `UAT.ReLU.Interval F L` | `relu-uat : IsArchimedean → ∀ l u → ReLU-UAT 1 l u`: the interpolant as a `Shallow` network of width 2N (`Net.net≈interp`, `pick`) |
 | `Syntax.Prog.FreeMonad Σ` | Bridge theorem (2026-12-19): first-order `Prog` (`ret`, `call`, `share`) ≅ stdlib's `Cmds H ⋆ Ret B` (`toW`, `fromW`, inverse up to `_≈_`); `>=>` is its bind (`>=>-bind`), `ret` its return |
 | `Syntax.Prog.Term Σ` | Named-variable front end for `Prog` (2026-12-19): `Pg H Γ B` over contexts, written in do notation (`x ← readFrom …`, `value`, `for`, `while`, `if`, `withFile λ f → …`, `block`); `readAll`/`writeAll` for objects of tensors, one file each (`Names`); `compileᴾ` to `Prog`. `Syntax.Prog.Term.Sound`: `compile-soundᴾ` against the environment semantics `evalᴾ` |
 | `Semantics.Prog Σ R` | (M4) `⟦_⟧ᴾ` into `IO`; `exec`, and `execIn` from a world with input files; (scalars shown by a given `show` and read by a given `parse`, tensors as row-major `csv`, `while` on fuel), `exec` = `run` ∘ ⟦_⟧ᴾ; `pre-sem`, `seq-sem`, `keep-sem`, `bind-sem`, and the category laws of `>=>` up to ≈ᴾ |

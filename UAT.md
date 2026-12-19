@@ -26,8 +26,18 @@ the first statement, all type-checked:
   an activation σ, `relu x = x ⊔ 0`, and the statement
   `ReLU-UAT d l u : Set`.
 
-No theorem is proved yet. **Next: phase 1**, the one-dimensional ReLU
-theorem (§4).
+**Phase 1 is done.** The one-dimensional theorem is proved:
+- `UAT.PL.Interval` interpolates piecewise-linearly on a grid of step
+  h = 1/[1+ M ], written with ramps relu (x − tₖ) − relu (x − tₖ₊₁) and
+  so with no division. Its `bound` turns closeness to the grid values
+  into an error bound.
+- `UAT.ReLU.Interval` gives `relu-uat : IsArchimedean → ∀ l u →
+  ReLU-UAT 1 l u`. Every uniformly continuous f on [l, u] is within
+  1/[1+ n ] of a one-hidden-layer ReLU network of width
+  2 + 2K·(1 + ω n), where u − l ≤ K and ω is f's modulus. No hypothesis
+  l < u is needed.
+
+**Next: phase 2**, the link to `NN.MLP` (§4).
 
 ## 1. Conventions
 
@@ -92,13 +102,12 @@ UAT
 │   ├── Graph            message passing with a readout
 │   └── Transformer      attention (softmax, hardmax), feed-forward blocks
 ├── PL                   piecewise-linear functions
-│   ├── Interval         interpolation on a uniform grid of [l, u];
-│   │                    error from the modulus
-│   ├── Hinge            the interpolant as a sum of hinges cⱼ·relu (x − tⱼ)
+│   ├── Interval         interpolation by ramps on a grid of step 1/[1+ M ];
+│   │                    the error bound                                   (done)
 │   └── Lattice          continuous piecewise-linear functions on boxes
 │                        as max–min of affine maps (depth bound)
 ├── ReLU
-│   ├── Interval         ReLU-UAT 1 l u                                   (phase 1)
+│   ├── Interval         relu-uat : ReLU-UAT 1 l u                        (done)
 │   └── Box              deep ReLU networks on Πᵢ<d [lᵢ, uᵢ]               (phase 3)
 ├── Poly
 │   ├── Bernstein        Weierstrass via Bernstein polynomials, with the
@@ -131,8 +140,8 @@ Each target is a `Set`, in the module named. Phase 0 has the first.
 
 | Statement | Module | Phase |
 |---|---|---|
-| `ReLU-UAT d l u`: shallow ReLU networks are universal for uniformly continuous targets on the box | `UAT.Net.Shallow` (done) | 1 (d = 1) |
-| The same with the width: h = N for any N with fromℕ N ≥ (u − l)·(1 + ω n) (a grid fine enough for error 1/[1+ n ]) | `UAT.ReLU.Interval` | 1 |
+| `ReLU-UAT d l u`: shallow ReLU networks are universal for uniformly continuous targets on the box | `UAT.Net.Shallow` | 1 (d = 1) |
+| `relu-uat`: `ReLU-UAT 1 l u` holds in every Archimedean field, with width 2 + 2K·(1 + ω n) for u − l ≤ K | `UAT.ReLU.Interval` (done) | 1 |
 | Every such network is an `NN.MLP` (batch 1) whose lawful semantics is `⟦_⟧ˢ` | `UAT.Link.MLP` | 2 |
 | Deep ReLU networks of depth ⌈log₂(d+1)⌉ + 1 are universal on boxes, with an explicit size | `UAT.ReLU.Box` | 3 |
 | Bernstein polynomials converge uniformly, at a rate given by the modulus | `UAT.Poly.Bernstein` | 4 |
@@ -145,23 +154,29 @@ Each target is a `Set`, in the module named. Phase 0 has the first.
 Each phase ends with every module type-checked under the binding
 limits, and with PLAN.md's status section updated.
 
-**Phase 1: one dimension, ReLU.** The exit is that `ReLU-UAT 1 l u` is
-proved for `l < u`.
-1. *`UAT.PL.Interval`.* The grid tₖ = l + k(u − l)/N for k ≤ N, and the
-   interpolant g of f through (tₖ, f tₖ). The bound: if the mesh
-   (u − l)/N is at most 1/[1+ ω n ], then ∣ f x − g x ∣ ≤ 1/[1+ n ] on
-   [l, u].
-   - On a segment, g x is a convex combination of f tₖ and f tₖ₊₁, both
-     within 1/[1+ n ] of f x.
-   - The segment is found inside the ≤ goal (§1, "Case splits").
-   - N comes from the Archimedean property: fromℕ N ≥ (u − l)·(1 + ω n).
-2. *`UAT.PL.Hinge`.* The interpolant is the network
-   c₀ + Σₖ cₖ · relu (x − tₖ), with c₀ = f l and cₖ the slope
-   changes (the first slope for k = 0). Equality holds pointwise on [l, u]. The proof needs
-   relu (y) ≈ y for 0 ≤ y and relu (y) ≈ 0 for y ≤ 0 (lattice laws),
-   and telescoping (`Series.Base`).
-3. *`UAT.ReLU.Interval`.* Combine the two, giving a `Shallow` network
-   with w = 1, b = −tₖ, and output weights the slope changes.
+**Phase 1: one dimension, ReLU.** *Done 2026-12-19.* The exit was that
+`ReLU-UAT 1 l u` is proved. The plan changed in two ways while
+writing it:
+- *The grid does not divide [l, u].* Its step is h = 1/[1+ ω n ],
+  whose inverse is the natural number 1 + ω n, so no division is
+  needed. It has N = 1 + K·(1 + ω n) segments (with u − l ≤ K, from the
+  Archimedean property), which reach past u. The target is sampled at
+  the clamped points tₖ ⊓ u, which stay in the box.
+- *Ramps, not hinges.* The interpolant is
+  v₀ + Σₖ Dₖ · (relu (x − tₖ) − relu (x − tₖ₊₁)), Dₖ = (vₖ₊₁ − vₖ)·(1 + ω n),
+  so the planned `UAT.PL.Hinge` (an Abel summation) was not needed.
+  Each ramp is two hidden units, giving width 2N.
+
+The modules:
+1. *`UAT.PL.Interval`.* The grid, the ramps (full below the segment of
+   x, empty above it, linear on it), `locate` (the segment of x, under
+   ¬¬), `interp-seg` (on segment j, the interpolant is
+   vⱼ + (vⱼ₊₁ − vⱼ)·ρ with ρ ∈ [0, 1]), and `bound` (a convex
+   combination of the errors at the segment's two ends).
+2. *`UAT.ReLU.Interval`.* `pick` places two families side by side as
+   the hidden units. `Net.net≈interp` shows the network computes the
+   interpolant, and `relu-uat` assembles the theorem from the modulus,
+   the Archimedean bound and `bound`.
 
 **Phase 2: the link to the compiler.** Do this early: it checks the
 spin-off boundary, and it makes the theorem about networks we run.
