@@ -49,8 +49,16 @@ the first statement, all type-checked:
   lattice join (`Semantics.Lawful.⊔≈∨`). IEEE `maximumf` satisfies
   them away from NaN.
 
-**Next: phase 3**, deep ReLU networks on boxes (§4); first choose the
-route.
+**Phase 3 is under way, on the lattice route** (§4). `UAT.Net.Deep`
+is done: deep networks (`Deep m D n`, D hidden layers), the embedding
+of `Shallow`, networks side by side (`diag`, `∥`), composition of
+affine maps and an appended layer (`∘ᵃ`, `snoc`), and the max, min and
+identity of networks one layer deeper (`maxᵈ`, `minᵈ`, `padᵈ`), each
+with its semantics. Next: `UAT.PL.Lattice`, the Freudenthal hat
+functions and their partition of unity.
+
+Lemmas about agda-reals' structures alone are staged in `src/Upstream/`
+for agda-reals and listed in [UPSTREAM.md](UPSTREAM.md) (§2).
 
 ## 1. Conventions
 
@@ -107,18 +115,19 @@ Modules and what each holds. *Done* marks what exists.
 ```
 UAT
 ├── Base                 setting, boxes, continuity, Within, Universal   (done)
+├── Family               ℕ-indexed families side by side (pick)        (done)
 ├── Net
 │   ├── Shallow          one hidden layer, ⟦_⟧ˢ, relu, ReLU-UAT            (done)
-│   ├── Deep             ReLU networks of any depth; composition,
-│   │                    parallel sum, identity (x = relu x − relu (−x))
+│   ├── Deep             ReLU networks of any depth; side by side, an
+│   │                    appended layer, max, min, identity       (done)
 │   ├── Set              ρ (Σ φ xᵢ), sum over a multiset axis
 │   ├── Graph            message passing with a readout
 │   └── Transformer      attention (softmax, hardmax), feed-forward blocks
 ├── PL                   piecewise-linear functions
 │   ├── Interval         interpolation by ramps on a grid of step 1/[1+ M ];
 │   │                    the error bound                                   (done)
-│   └── Lattice          continuous piecewise-linear functions on boxes
-│                        as max–min of affine maps (depth bound)
+│   └── Lattice          Freudenthal hat functions on a grid in a box:
+│                        support, partition of unity, the error bound    (phase 3)
 ├── ReLU
 │   ├── Interval         relu-uat : ReLU-UAT 1 l u                        (done)
 │   └── Box              deep ReLU networks on Πᵢ<d [lᵢ, uᵢ]               (phase 3)
@@ -223,8 +232,8 @@ As done:
   grows with phase 3).
 
 **Phase 3: boxes, deep ReLU.** `UAT.Net.Deep` (layers, composition,
-parallel sum), then `UAT.PL.Lattice` and `UAT.ReLU.Box`. Choose the
-route first:
+parallel sum), then `UAT.PL.Lattice` and `UAT.ReLU.Box`. The routes
+considered:
 - (a) *Lattice route.* Continuous piecewise-linear interpolation on a
   triangulated grid (Kuhn/Freudenthal). Then the max–min
   representation of CPWL functions (Arora et al.), giving depth
@@ -232,6 +241,30 @@ route first:
 - (b) *Polynomial route.* Approximate x² by sawtooth compositions
   (Yarotsky), hence products, then use phase 4's Bernstein polynomials.
   This reuses more of phase 4, but the networks are larger.
+
+Chosen (2026-12-19): the lattice route, through hat functions rather
+than a general max–min representation, which needs only the max and
+min of networks:
+1. *`UAT.Net.Deep` (done).* `Deep m D n`; `fromShallow`; `diag` and
+   `∥` (side by side, by `UAT.Family.pick`); `∘ᵃ` and `snoc` (an
+   affine map after the output, by `Σ-swap`); `maxᵈ`, `minᵈ`, `padᵈ`
+   (one layer deeper; x ⊔ y = x + (y − x) ⊔ 0, x ⊓ y = x − (x − y) ⊔ 0,
+   x = x ⊔ 0 − (−x) ⊔ 0). The lemmas about reals alone are staged in
+   `Upstream.Field.Lattice` and `Upstream.Series.Base`.
+2. *`UAT.PL.Lattice`.* The grid tᵥ = l + v·h (v ∈ ℕᵈ, h = 1/[1+ M ])
+   and, with y = (1 + M)(x − tᵥ) (no division), the Freudenthal hat
+   φᵥ(x) = (1 − (maxᵢ yᵢ ⊔ 0) − (maxᵢ (−yᵢ) ⊔ 0)) ⊔ 0. To prove:
+   0 ≤ φᵥ; φᵥ(x) = 0 unless x is within h of tᵥ (ℓ∞); and the partition
+   of unity Σᵥ φᵥ(x) = 1 on the box. The last is the hard step: locate
+   x's cube and the order of its fractional coordinates under ¬¬; the
+   d + 1 nonzero hats are then the consecutive differences of the
+   sorted coordinates, which telescope. The error bound is then a
+   convex combination, as in phase 1 (a Σ form of `convex`).
+3. *`UAT.ReLU.Box`.* Each φᵥ as a `Deep` network (maxima over the d
+   coordinates by a `maxᵈ` tree, depth ⌈log₂ d⌉ + 2), the hats side by
+   side, and the weighted sum Σᵥ f(tᵥ ⊓ u) φᵥ as the output layer; then
+   the box theorem for `Deep`, with sizes. Index the vertices v by
+   mixed radix, so that sums over vertices are `Σ[<]`.
 
 **Phase 4: polynomials and deep sets.** `UAT.Poly.Bernstein` (1-D,
 then boxes), `UAT.Poly.Symmetric`, `UAT.Net.Set`, `UAT.Set`.

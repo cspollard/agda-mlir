@@ -162,6 +162,8 @@ import Upstream.Field.Properties
 import Upstream.Field.Abs
 import Upstream.Lattice.Properties
 import Upstream.Order.Properties
+import Upstream.Series.Base
+import Upstream.Field.Lattice
 import Linear.Sum.Ordered
 import Semantics.Lawful
 import NN.Softmax.Stable
@@ -179,6 +181,8 @@ import Testing.RNG
 import Testing.Perm
 import UAT.Base
 import UAT.Net.Shallow
+import UAT.Family
+import UAT.Net.Deep
 import UAT.PL.Interval
 import UAT.ReLU.Interval
 import UAT.Link.MLP

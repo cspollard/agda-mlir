@@ -53,6 +53,7 @@ open import Data.Real.Abstract.Lattice.Properties L using (⊓-glb)
 open import Data.Real.Abstract.Series.Base F L using (Σ[<_]_; Σ-cong<; Σ-cong; Σ-split; Σ-+)
 
 open import UAT.Base F L
+open import UAT.Family using (pick; pick-<; pick-+)
 open import UAT.Net.Shallow F L
 open import UAT.PL.Interval F L using (module Grid)
 
@@ -63,21 +64,7 @@ private
 open import Data.Real.Abstract.Solver.Ring CR
 
 ------------------------------------------------------------------------
--- Two families side by side: pick n p q j is p j for j < n and
--- q (j − n) above.
-
-pick : ℕ → (ℕ → A) → (ℕ → A) → ℕ → A
-pick zero    p q j       = q j
-pick (suc n) p q zero    = p 0
-pick (suc n) p q (suc j) = pick n (λ i → p (suc i)) q j
-
-pick-< : ∀ n p q j → j ℕ.< n → pick n p q j ≡.≡ p j
-pick-< (suc n) p q zero    _         = ≡.refl
-pick-< (suc n) p q (suc j) (s≤s j<n) = pick-< n (λ i → p (suc i)) q j j<n
-
-pick-+ : ∀ n p q i → pick n p q (n ℕ.+ i) ≡.≡ q i
-pick-+ zero    p q i = ≡.refl
-pick-+ (suc n) p q i = pick-+ n (λ i → p (suc i)) q i
+-- Helpers
 
 ≡⇒≈ : ∀ {x y} → x ≡.≡ y → x ≈ y
 ≡⇒≈ ≡.refl = refl

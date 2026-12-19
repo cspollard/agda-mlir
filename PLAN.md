@@ -1043,8 +1043,9 @@ to MLIR's dead-code removal).
    UATs for MLPs, deep sets, graph networks and transformers, in
    `src/UAT/`, separable for a later spin-off. Phases 0 (setting and
    statements), 1 (one-dimensional ReLU, `relu-uat`) and 2 (the link
-   to `NN.MLP`, `relu-uat-mlp`) done; phase 3 (deep ReLU on boxes)
-   next.
+   to `NN.MLP`, `relu-uat-mlp`) done; phase 3 (deep ReLU on boxes,
+   lattice route) under way: `UAT.Net.Deep` done, the hat functions
+   (`UAT.PL.Lattice`) next.
 Dropout is set aside.
 
 Earlier items, still open where marked:
@@ -1339,7 +1340,7 @@ proof routes, and the spin-off. They stay in this repository for now
 are done: the setting and statements (`UAT.Base`, `UAT.Net.Shallow`),
 the one-dimensional ReLU theorem `relu-uat` (`UAT.PL.Interval`,
 `UAT.ReLU.Interval`), and its transfer to `NN.MLP` (`UAT.Link.MLP`).
-Next is phase 3, deep ReLU networks on boxes.
+Phase 3, deep ReLU networks on boxes, is under way (`UAT.Net.Deep`).
 
 ### Pseudo-random numbers (RNG)
 
@@ -1957,6 +1958,8 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 
 ## 5. Status
 
+**2026-12-19 (universal approximation, phase 3 started; [UAT.md](UAT.md)):** the lattice route, through Freudenthal hat functions. `UAT.Net.Deep`: deep ReLU networks (`Deep m D n`) with `fromShallow`, networks side by side (`diag`, `∥`), composition of affine maps and an appended layer (`∘ᵃ`, `snoc`), and the max, min and identity one layer deeper (`maxᵈ`, `minᵈ`, `padᵈ`), each with its semantics; `UAT.Family` (`pick`, moved from `UAT.ReLU.Interval`). Staged for agda-reals: `Σ-swap`, `x+[y-x]⊔0`, `x-[x-y]⊔0`, `x⊔0-[-x]⊔0` (15 staged lemmas). Next: `UAT.PL.Lattice`.
+
 **2026-12-19 (upstream ledger; [UPSTREAM.md](UPSTREAM.md)):** lemmas for agda-reals are now staged in `src/Upstream/`, in modules mirroring their agda-reals targets (same parameters), and listed in UPSTREAM.md (staged, proposals, already in agda-reals, upstreamed). `make upstream` (`test/upstream.py`, on the STYLE.md checklist) checks the import rule, that ledger and code agree, and that no staged lemma is already in its target. That check found three lemmas of `Algebra.Ordered.Lemmas` already in agda-reals (`pos⇒#0` = `0<⇒#0`, `nonneg+pos` = `0≤+0<`, `nonneg+nonneg` = `0≤+0≤`): the module is deleted, its users use agda-reals' names, and `pos+nonneg` (now `0<+0≤`) and `*-cancelʳ` are staged. Phase 1's generic lemmas (`≤⇒-≤0`, `convex`, the lattice facts behind `relu-pos`/`relu-neg`, the ¬¬ order split) and the join uniqueness behind `⊔≈∨` moved there too: 11 staged lemmas in 4 modules.
 
 **2026-12-19 (universal approximation, phase 2; [UAT.md](UAT.md)):** the link to the compiler, `UAT.Link.MLP`: a `Shallow` network is `NN.MLP`'s `mlp₂` (batch 1, one output) in the reference semantics of any model with `LawfulDeriv` and `LawfulTies` (`mlp-link`), so universality transfers (`mlp-universal`), and phase 1 holds for `NN.MLP` (`relu-uat-mlp`). `LawfulTies` gains `⊔-ubˡ`/`⊔-ubʳ` (`max` is an upper bound; IEEE `maximumf` satisfies them), which with `⊔-lub` make the program's `max` the lattice join (`Semantics.Lawful.⊔≈∨`). Next: phase 3.
@@ -2033,6 +2036,8 @@ can't import it.
 | `Upstream.Field.Properties F` | Staged for agda-reals' `Field.Properties` ([UPSTREAM.md](UPSTREAM.md)): `0<+0≤`, `*-cancelʳ`, `≤⇒-≤0` |
 | `Upstream.Field.Abs F L` | Staged for agda-reals' `Field.Abs`: `convex` |
 | `Upstream.Lattice.Properties L` | Staged for agda-reals' `Lattice.Properties`: joins and meets of comparable elements, `⊔-unique` |
+| `Upstream.Field.Lattice F L` | Staged for agda-reals' `Field.Lattice`: max, min and the identity through `x ⊔ 0` (`x+[y-x]⊔0`, `x-[x-y]⊔0`, `x⊔0-[-x]⊔0`) |
+| `Upstream.Series.Base F L` | Staged for agda-reals' `Series.Base`: `Σ-swap` |
 | `Upstream.Order.Properties P` | Staged for agda-reals' `Order.Properties`: `≤⊎>-¬¬`, `¬¬-≤` (order case splits under ¬¬) |
 | `Linear.Prod.Fold` | Folds in any monoid: `fold-ε`, `fold-pick` (a fold masked to one position is that value), `fold-π₁` (a fold masked to a fibre of the first projection is a fold over the rest) |
 | `Linear.Sum.Ordered` | Over an ordered Heyting field: `δ-view` (δ a b ≈ 0 or a ≡ b), `δ-refl`, `∑-nonneg`, `∑-pos` (one positive term makes the sum positive) |
@@ -2048,6 +2053,8 @@ can't import it.
 | `UAT.Base F L` | Universal approximation, the setting ([UAT.md](UAT.md)): points `ℕ → A`, boxes `_∈ᴮ[_,_]`, `Close`, `IsUniformlyContinuousᴮ` (modulus), `Within` (error 1/[1+ n ]), `Universal`; imports only stdlib and agda-reals |
 | `UAT.Net.Shallow F L` | One-hidden-layer networks `Shallow` with `⟦_⟧ˢ` for an activation σ (sums `Σ[< n ]` of agda-reals), `relu x = x ⊔ 0`, and the statement `ReLU-UAT d l u` (phase 1 proves it at d = 1) |
 | `UAT.PL.Interval F L` | Piecewise-linear interpolation on a grid of step 1/[1+ M ] with ramps `relu (x − t k) − relu (x − t (k+1))`; `locate` (the segment, under ¬¬), `interp-seg`, and `bound` (the interpolation error from closeness to the grid values) |
+| `UAT.Family` | ℕ-indexed families side by side: `pick`, `drop`, `pick-<`, `pick-+`, `pick-map` |
+| `UAT.Net.Deep F L` | Deep ReLU networks `Deep m D n` and their semantics `⟦_⟧ᵈ`; `fromShallow`; side by side (`diag`, `∥`); `∘ᵃ`, `snoc`; `maxᵈ`, `minᵈ`, `padᵈ` (one layer deeper), each with its semantics |
 | `UAT.Link.MLP Rs ops s law dlaw ties` | the link to the compiler: `params`, `fromPoint`, `mlp-link` (`NN.MLP.mlp₂`, batch 1, one output, computes `⟦ N ⟧ˢ d relu`), `mlp-universal` (universality transfers from `Shallow`), `relu-uat-mlp` (phase 1 for `NN.MLP`); the only UAT module importing the compiler |
 | `UAT.ReLU.Interval F L` | `relu-uat : IsArchimedean → ∀ l u → ReLU-UAT 1 l u`: the interpolant as a `Shallow` network of width 2N (`Net.net≈interp`, `pick`) |
 | `Syntax.Prog.FreeMonad Σ` | Bridge theorem (2026-12-19): first-order `Prog` (`ret`, `call`, `share`) ≅ stdlib's `Cmds H ⋆ Ret B` (`toW`, `fromW`, inverse up to `_≈_`); `>=>` is its bind (`>=>-bind`), `ret` its return |
