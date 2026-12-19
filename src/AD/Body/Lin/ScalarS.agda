@@ -22,7 +22,7 @@ open import AD.Body.Lin.Scalar
 open import Syntax.Lin.Core Body ΛBSig
 import Syntax.Lin.Simplify Body ΛBSig as Simp
 open Simp using (Zero?; zero; nonzero; zero?; IsPair; pair; nopair; isPair?; isAtom; isCheap;
-                 plusZ; plusN; plusP; plusA; compZ; compN; compR; compRC; compC; projN₁; projN₂; injN; copN; copA;
+                 plusZ; plusN; plusP; plusA; compZ; compN; compR; compRC; injP; compC; projN₁; projN₂; injN; copN; copA;
                  projC₁; projC₂; atomC₁; atomC₂; pairZ; copairZ)
 open Simp.Transposeˢ Λᵀ using (_ᵀˢ)
 
@@ -171,7 +171,13 @@ mutual
     ok-pair _ _ (ok-compN a g (pair-fst a _ oab) og) (ok-zero (srcOk g og) (pair-tgt₂ a _ oab))
   ok-injN a b g (zero refl) nonzero oab og =
     ok-pair _ _ (ok-zero (srcOk g og) (pair-tgt₁ _ b oab)) (ok-compN b g (pair-snd _ b oab) og)
-  ok-injN a b g nonzero nonzero oab og = ok-comp ⟨ a , b ⟩ˡ g oab og
+  ok-injN a b g nonzero nonzero oab og = ok-injP a b g (isCheap g) oab og
+
+  ok-injP : (a : Lin Γ Y Z) (b : Lin Γ Y W) (g : Lin Γ X Y) (t : Bool) →
+            Ok ⟨ a , b ⟩ˡ → Ok g → Ok (injP a b g t)
+  ok-injP a b g true  oab og =
+    ok-pair _ _ (ok-compN a g (pair-fst a b oab) og) (ok-compN b g (pair-snd a b oab) og)
+  ok-injP a b g false oab og = ok-comp ⟨ a , b ⟩ˡ g oab og
 
   ok-copN : (a : Lin Γ Y Z) (b : Lin Γ W Z) (g : Lin Γ X (Y ⊕ˡ W)) (v : IsPair g) →
             Ok [ a , b ]ˡ → Ok g → Ok (copN a b g v)
