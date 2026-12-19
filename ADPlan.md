@@ -1,7 +1,7 @@
 # AD plan: forward and reverse mode as CHAD-style functors
 
 Status: proposed 2026-12-14; reviewed the same day (§8); **Stage 0 done
-(§7): go; Stage 1 done (§7); Stage 2 done for the Body and Linalg generators' forward mode (§7); Stage 3 in progress: the Linalg transposes, `adjΛ` and `D⃖` with `D⃖ = (·ᵀ) ∘ D⃗` done (§7); Stage 3b (reverse mode for `Full` and emission): 3b.1 and 3b.2 done (2026-12-16), 3b.3 (symbolic zeros) done as a simplifying dagger (2026-12-18), 3b.4 (`E^op`) done and the default `grad` since 2026-12-19, `Rᵒ` kept behind `AD.Select.useLin = false` until 3b.5; see "Handover" under Stage 3b.**  Supersedes the options table in
+(§7): go; Stage 1 done (§7); Stage 2 done for the Body and Linalg generators' forward mode (§7); Stage 3 in progress: the Linalg transposes, `adjΛ` and `D⃖` with `D⃖ = (·ᵀ) ∘ D⃗` done (§7); Stage 3b (reverse mode for `Full` and emission): 3b.1 and 3b.2 done (2026-12-16), 3b.3 (symbolic zeros) done as a simplifying dagger (2026-12-18), 3b.4 (`E^op`) done and the default `grad` since 2026-12-19, the `useLin` switch to `Rᵒ` removed 2026-12-19, `Rᵒ` and its proofs kept as reference semantics until 3b.5 (see its entry in the Handover); see "Handover" under Stage 3b.**  Supersedes the options table in
 [DesignRoadmap.md](DesignRoadmap.md) ("Automatic differentiation:
 literature, current state, options", §D).  Background, measurements and
 the reading notes stay in DesignRoadmap.md ("Spike: AD as a CHAD-style
@@ -718,10 +718,9 @@ whole checklist before any commit, and commit only when the user asks.
 3. *3b.4 `E^op`: done; the default `grad` since 2026-12-19 (about 6–7%
    slower than `Rᵒ` on training, correct on every test).*  `AD.Full.Lin.Emit`: `Rᵉ f = fromCot ∘ ev (cot f) ∘ ⟨ π₁ ,
    toCot ∘ π₂ ⟩` (`toCot`/`fromCot` drop the cotangent at integer types
-   and put the literal 0 back), `gradᵉ`.  `AD.Select.useLin` picks `grad`
-   (a constant: flip it and rebuild the generator, ~30 s; the
-   scripts use `build/agda-mlir-gen`; `true` is the default since
-   2026-12-19).  Results of `Rᵉ` against `Rᵒ` (measured while `Rᵒ` was
+   and put the literal 0 back), `gradᵉ`.  `AD.Select.grad` is `gradᵉ`
+   (until 2026-12-19 the constant `useLin` chose between it and `Rᵒ`; the
+   switch is removed).  Results of `Rᵉ` against `Rᵒ` (measured while `Rᵒ` was
    the default), one run each on one machine:
 
    First measurement (before the fusion rules above):
@@ -774,13 +773,20 @@ whole checklist before any commit, and commit only when the user asks.
    `make bench` (the matmul benchmark, which does not go through `grad`) is
    unaffected.  Decision (2026-12-19): the 6–7% is accepted for the gain in
    how primitives are added (a forward rule and a transpose, no separate
-   reverse rule or its proof; `gather` gets one), so `useLin` is `true`.
-   `Rᵒ` stays behind `useLin = false` until 3b.5 as a fallback and
-   cross-check.  The reference accuracies become 97.51% and 97.43%
+   reverse rule or its proof; `gather` gets one), so `useLin` was `true`.
+   `Rᵒ` stayed behind `useLin = false` as a cross-check; the switch was
+   removed (2026-12-19) and `Rᵒ` is no longer reachable from `grad`.  The reference accuracies become 97.51% and 97.43%
    (docs/STYLE.md).  Nothing yet proves `Rᵉ` itself against
    `T f` (the wrappers `toCot`/`fromCot`); `AD.Full.Lin.Cotangent` proves
    it for `ev (cot f)`.
-4. *3b.5*: retire `AD.Reverse`, `AD.Body`, `AD.Full` in a separate change
+4. *3b.5* (the `useLin` switch and `Old.grad` are already gone; what remains is
+   below, and it is mostly a proof port, not a deletion: the `*.Correct`
+   modules hold the semantic base (`Tᴳ`, `⟦_⟧ᴳ`, `dotS`, `DefS`, `M.T`) that
+   ten `Lin` modules import and must be split out first, and the derivative
+   theorems of `AD.Body.Deriv`, `AD.Full.Deriv`, `NN.Loss.Deriv` are stated
+   for `Rᵒ`, to be restated for `Rᵉ` in Stage 5; `AD.Forward.Body.Syntax`'s
+   `fwd-over-rev` uses `AD.Body.R`).  Baseline `make profile` 2026-12-19:
+   70.6 s in all, slowest `AD.Full.Correct` 5.1 s.  Retire `AD.Reverse`, `AD.Body`, `AD.Full` in a separate change
    (also needs the relation of `(tan f)ᵀ` to the old `R`, if wanted).
 5. Not planned until needed: `scatterIx` (above); even split of max
    reductions at ties (Stage 4).

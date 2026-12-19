@@ -61,7 +61,7 @@ through MLIR.
 | `make hello poly raw` | Smoke tests: print `hello`, `10`, `10` |
 | `make test-random [N=… SEED=…]` | Random well-typed programs: verify and agree with the oracle |
 | `make test-linalg` | Tensor programs (`linalg.generic`) agree with the oracle; the schedule leaves window scatters alone |
-| `make test-grad` | Reverse-mode gradients agree with finite differences and, emitted, with the oracle (`grad` is the emission of the transposed forward mode, `AD.Full.Lin.Emit`; `AD.Select.useLin = false` switches back to the hand-written `AD.Full` reverse mode, about 6–7% faster on training: ADPlan.md Stage 3b) |
+| `make test-grad` | Reverse-mode gradients agree with finite differences and, emitted, with the oracle (`grad` is the emission of the transposed forward mode, `AD.Full.Lin.Emit`; the hand-written `AD.Full` reverse mode `Rᵒ` is no longer selectable, it was about 6–7% faster on training: ADPlan.md Stage 3b) |
 | `make size-forward` | Op counts of forward-mode AD (`D f`) against the primal and the reverse mode, before and after fusion |
 | `make test-forward` | Forward-mode derivatives agree with finite differences and, emitted, with the oracle |
 | `make bench-forward` | Run time of `D f` against the primal on larger programs (matmul, MLP, softmax), for three compilations of the rules |

@@ -266,7 +266,7 @@ adds one should add an entry.
   `⟨ 0ˡ , 0ˡ ⟩`, `[ 0ˡ , 0ˡ ]`), which is the same skipped `0 · y`;
   its fusion rules (`⟨ a , 0ˡ ⟩ + ⟨ 0ˡ , b ⟩ = ⟨ a , b ⟩`, `[ f , 0ˡ ] =
   f ∘ π₁`, ...) drop the same `x + 0`, exact except at `x = −0`.
-  The emission built on it (`AD.Full.Lin.Emit`, `grad` through `AD.Select.useLin`)
+  The emission built on it (`AD.Full.Lin.Emit`, `grad` through `AD.Select`)
   has been the default `grad` since 2026-12-19 (ADPlan.md, 3b.4); so this
   deviation now applies to the default reverse mode, as it did to `Rᵒ`.
 - For scalar bodies the forward derivative `T` is proven to be the
@@ -567,8 +567,9 @@ mode) is done for scalar bodies and the Linalg generators; Stage 3 (reverse)
 is done up to retiring the old code: since 2026-12-19 `grad` is the emission
 of the transposed forward mode (`AD.Full.Lin.Emit`), with the same tests and
 MNIST gates passing (97.51%, 97.43%).  The code below (`AD.Reverse`,
-`AD.Body`, `AD.Full`, the bundle functor `AD.Forward`) stays as the fallback
-`AD.Select.useLin = false` and cross-check, and is retired in 3b.5; the text
+`AD.Body`, `AD.Full`, the bundle functor `AD.Forward`) stays as the reference
+semantics (the `useLin` switch was removed on 2026-12-19) and is retired in
+3b.5, with its derivative theorems restated for `Rᵉ` in Stage 5; the text
 below describes it.  ADPlan.md holds the plan, the stage results
 and the decisions (e.g. integer types have the zero tangent, and `D` gives
 the literal 0 there).

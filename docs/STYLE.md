@@ -176,6 +176,6 @@ initialisation with seed 0 and shuffles the training set every epoch
 with shuffle seed 0; other initialisation seeds move the CNN's
 accuracy between about 97.4% and 97.95%.)  The values 97.51% and 97.43%
 are those of the reverse mode `Rᵉ` (the default since 2026-12-19); the
-hand-written `Rᵒ` (`AD.Select.useLin = false`) gives 97.55% and 97.42%.
+hand-written `Rᵒ` (selectable until 2026-12-19) gave 97.55% and 97.42%.
 The difference is float reassociation (a different order of the same
 additions), not a different gradient.
