@@ -28,7 +28,7 @@
 -- Integer scalars are abstract semirings in the semantics, where xor
 -- and shifts cannot be defined: a model supplies them as `BitOps`, a
 -- field of RealOps, with no laws at all (the oracle: wrap-around on
--- 32/64 bits, Semantics.Float).  They have derivative 0 (AD.Body).
+-- 32/64 bits, Semantics.Float).  They have derivative 0 (AD.Body.Semantics).
 --
 -- For the same reason an integer value cannot be read as a position:
 -- BitOps.clampᵇ s n x is the position of [0, n] that the integer x

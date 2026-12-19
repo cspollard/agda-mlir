@@ -18,9 +18,7 @@
 
 module AD.Forward.Body.Syntax where
 
-open import Data.Maybe.Base using (Maybe; map)
 open import Data.Sum.Base using (inj₁; inj₂)
-open import AD.Body using (R)
 
 open import Syntax.Ty
 open import Signature.Arith using (S; add; mul; const)
@@ -91,9 +89,3 @@ Dᴳ (inj₂ (uitofp s t {w})) = ⟨ gen (inj₂ (uitofp s t {w})) ∘ x₁ , ze
 -- The functor on bodies.
 bodyD : ∀ {A B} → A ⇒ B → Fwd.Bun A ⇒ Fwd.Bun B
 bodyD = Fwd.Derivative.D Dᴳ
-
--- Forward over reverse: the derivative of the reverse derivative (a
--- Hessian-vector product, when the output cotangent is held fixed).
--- Both are morphisms of Body, so this is just their composition.
-fwd-over-rev : ∀ {A B} → A ⇒ B → Maybe (Fwd.Bun (A × B) ⇒ Fwd.Bun A)
-fwd-over-rev f = map (Fwd.Derivative.D Dᴳ) (R f)

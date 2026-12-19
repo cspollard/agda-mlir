@@ -42,8 +42,8 @@
 -- clamps explicitly (PLAN.md §1.8).  Emitted as a parallel
 -- linalg.generic over Y ⊗ Z that reads idx through the projection to Y
 -- and reads x with tensor.extract at (min (idx, n), z).  Its reverse
--- derivative (a scatter-add) is not implemented: AD reports none
--- (AD.Full), so gather belongs outside differentiated code.
+-- derivative (a scatter-add) has no primal generator: grad reports none
+-- (AD.Full.Lin.Eval), so gather belongs outside differentiated code.
 ------------------------------------------------------------------------
 
 module Signature.Iota where

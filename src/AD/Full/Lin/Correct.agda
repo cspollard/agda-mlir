@@ -7,7 +7,7 @@
 --
 --   T f x v  ∼  ⟦ tan f ⟧ˡ x u        (T-rel)
 --
--- where T is the specification of AD.Full.Correct (the T its reverse
+-- where T is the specification of AD.Full.Semantics (the T the reverse
 -- mode is proved against), tan f is the linear part of D⃗ f
 -- (AD.Full.Lin.Forward), and v ∼ u relates a tangent v to a direction u
 -- as in AD.Linalg.Lin.Correct (entry by entry at a float, nothing at an
@@ -17,7 +17,7 @@
 --
 -- The Body generators are read through AD.Body.Lin.Link, the Linalg
 -- ones as in AD.Linalg.Lin.Correct (the body's derivative there is
--- AD.Forward.Body's T, equal to AD.Body.Correct's by T≡), the new ones
+-- AD.Forward.Body's T, equal to AD.Body.Semantics's by T≡), the new ones
 -- directly.  There is no bundle functor D for Full (the emitted forward
 -- pipeline is Linalg-only), so D-correct is not repeated here.
 ------------------------------------------------------------------------
@@ -133,7 +133,7 @@ zeroRel i64   Q = λ ()
 zeroRel index Q = λ ()
 
 -- The Linalg generators, as in AD.Linalg.Lin.Correct, against the
--- body's derivative of AD.Body.Correct (equal to AD.Forward.Body's).
+-- body's derivative of AD.Body.Semantics (equal to AD.Forward.Body's).
 linT : ∀ {A B} (σ : Linalg A B) (x v : ⟦ A ⟧ₒ) (u : Vec (TanO A)) →
        Rel A v u → Rel B (Tᴳ (inj₂ (inj₁ σ)) x v) (LSem.⟦ LT.Dᴸ σ ⟧ˡ x u)
 linT (map s {Z} fs b) xs vs us r = λ fl z →

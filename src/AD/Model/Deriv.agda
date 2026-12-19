@@ -34,7 +34,7 @@ open import Syntax.Ty
 open import Algebra.Bundles using (Semiring)
 open import Level using (Level)
 
-module AD.Reverse.Deriv {Σ : Sig}
+module AD.Model.Deriv {Σ : Sig}
   {c k ℓk} (K : Semiring k ℓk)
   (⟦_⟧ᵀ : Ty → Set c)
   where

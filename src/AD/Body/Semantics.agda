@@ -4,8 +4,8 @@
 -- The semantic specification of scalar bodies (Body = Arith ⊕ Real), in
 -- every lawful model (Semantics.Lawful.LawfulReal at a float type s₀):
 -- the inner product, the forward derivative Tᴳ and the domains Defᴳ of
--- each generator.  No proof about a reverse mode (AD.Body.Correct,
--- AD.Body.Deriv) is here; the linear fibre language's proofs
+-- each generator.  No proof about a derivative (AD.Body.Deriv) is
+-- here; the linear fibre language's proofs
 -- (AD.Body.Lin.*) are stated against this module.
 --
 -- Tangents are taken at s₀: the inner product of two s₀ values is their

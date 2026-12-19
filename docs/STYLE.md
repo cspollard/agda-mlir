@@ -18,9 +18,15 @@ expands it.
   - its reference semantics, and its value in the float oracle
     (`Semantics.Float`);
   - its MLIR printer, and decidable equality (`Signature.DecEq`);
-  - an AD rule and the matching cases in `AD.Body.Correct` /
-    `AD.Full.Correct`, or a rule that reports "no derivative" (`R`
-    is Maybe-valued);
+  - its derivative: the semantic tangent `Tᴳ` and domain `Defᴳ`
+    (`AD.Body.Semantics` / `AD.Full.Semantics`); its linear part `Dᴸ`
+    (`AD.Body.Lin.Tangent`, `AD.Linalg.Lin.Tangent` or `AD.Full.Lin`),
+    with a new linear generator and its transpose if no existing one
+    fits; and the matching cases of the proofs about them (`Link` or
+    `Correct`: `T` is the linear part; `Adjoint`; `Eval`/`EvalSem`;
+    `Domain`).  The type checker lists the missing cases; ADPlan.md §3a
+    maps the modules.  A linear generator with no primal counterpart
+    makes `ev`, and so `grad`, report "no derivative" (`nothing`);
   - its case in the derivative theorems: for a scalar primitive, a
     lemma from agda-reals' `IsDerivative` rules in
     `AD.Body.Deriv.Prim`; for a tensor generator, its case in
@@ -94,8 +100,8 @@ expands it.
   `-with-rtsopts=-M4G`).
 - **Every module must type-check in under 60 s.** Check with
   `make profile`, which builds from scratch. Today the whole project
-  takes about 72 s (2026-12-19; peak heap not re-measured, 1.9 GB earlier) and the slowest module
-  (`AD.Full.Correct`) about 5 s.
+  takes about 65 s (2026-12-19; peak resident 1.9 GB) and the slowest module
+  (`AD.Full.Deriv`) about 4 s.
   Split a module that approaches the limit.
 - **Measure small first.** Before running anything large (a long test
   run, a big generated program, a benchmark), measure time and peak
@@ -176,6 +182,6 @@ initialisation with seed 0 and shuffles the training set every epoch
 with shuffle seed 0; other initialisation seeds move the CNN's
 accuracy between about 97.4% and 97.95%.)  The values 97.51% and 97.43%
 are those of the reverse mode `Rᵉ` (the default since 2026-12-19); the
-hand-written `Rᵒ` (selectable until 2026-12-19) gave 97.55% and 97.42%.
+hand-written `Rᵒ` (deleted 2026-12-19) gave 97.55% and 97.42%.
 The difference is float reassociation (a different order of the same
 additions), not a different gradient.

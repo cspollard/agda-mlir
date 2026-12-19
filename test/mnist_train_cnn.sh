@@ -1,7 +1,7 @@
 #!/bin/sh
 # M6: train the CNN of NN.CNN (3x3 conv, 8 filters, ReLU, 2x2 max-pool,
 # dense 1352 -> 10) on MNIST from scratch with the generated program
-# (Testing.TrainCNN.mnist: minibatch SGD, gradients by AD.Full, the
+# (Testing.TrainCNN.mnist: minibatch SGD, gradients by grad, the
 # window reads differentiated by scatter), then
 #  1. replay the same SGD in NumPy and compare parameters and accuracy
 #     (test/mnist_train_cnn_check.py; exit criterion: test accuracy >= 97%);

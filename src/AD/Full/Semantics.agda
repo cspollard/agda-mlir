@@ -6,7 +6,7 @@
 -- model (Semantics.Lawful.LawfulReal at a float type s₀): the reference
 -- semantics ⟦_⟧ᴳ, the inner product, the forward derivative Tᴳ and the
 -- domains Defᴳ of each generator.  No proof about a reverse mode
--- (AD.Full.Correct, AD.Full.Deriv) is here; the linear fibre language's
+-- (AD.Full.Deriv) is here; the linear fibre language's
 -- proofs (AD.Full.Lin.*) are stated against this module.
 --
 -- As in AD.Body.Semantics, the inner product of two s₀ values is their

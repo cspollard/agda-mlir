@@ -23,7 +23,7 @@
 --
 -- Window scatter.  A window read (convolution, pooling) has no
 -- projection as index map, so its adjoint, needed by reverse-mode AD
--- (AD.Full), is not a mapReduce (output maps are projections).
+-- (AD.Full.Lin), is not a mapReduce (output maps are projections).
 --
 --   scatterᵃ s g : tensor Z → tensor T     t ↦ Σ_{z : g z = t} v z
 --

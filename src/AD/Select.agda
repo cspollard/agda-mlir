@@ -3,14 +3,11 @@
 ------------------------------------------------------------------------
 -- `grad`: the reverse mode used by the generator, tests and training.
 -- It is the emission E^op of the transposed linear part of forward mode
--- (AD.Full.Lin.Emit, `Rᵉ`; ADPlan.md, Stage 3b.4).  It has the type of
--- AD.Reverse.grad.
+-- (AD.Full.Lin.Emit, `Rᵉ`; ADPlan.md, Stage 3b.4).
 --
 -- Until 2026-12-19 a flag `useLin` chose between this and the
--- hand-written reverse derivative `Rᵒ` of AD.Full; the flag is gone.
--- `Rᵒ` and its proofs (AD.Reverse, AD.Body, AD.Full and their
--- `Correct`/`Deriv` modules) stay as the reference semantics until the
--- derivative theorems are restated for `Rᵉ` (ADPlan.md, Stage 5).
+-- hand-written reverse derivative `Rᵒ`; the flag and `Rᵒ` are gone
+-- (ADPlan.md, 3b.5).
 ------------------------------------------------------------------------
 
 module AD.Select where

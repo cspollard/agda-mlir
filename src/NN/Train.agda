@@ -6,7 +6,8 @@
 -- sgd A k d : A × A ⇒ A updates parameters p by gradients g, leaf by
 -- leaf, p − (k/d)·g on float tensors and scalars (other leaves are
 -- kept).  step turns a loss on data and parameters into one SGD step,
--- its gradient from AD.Full (nothing if some generator has no rule).
+-- its gradient from grad (AD.Select; nothing if some generator has no
+-- reverse rule).
 ------------------------------------------------------------------------
 
 module NN.Train where

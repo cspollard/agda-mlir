@@ -6,12 +6,12 @@
 -- and `adjΛ`: each generator is self-adjoint, so the transpose theorem
 -- of Syntax.Lin.Model holds for every linear term over Body.
 --
--- As in AD.Body.Correct, the pairing is the product at s₀ and 0 at
+-- As in AD.Body.Semantics, the pairing is the product at s₀ and 0 at
 -- every other scalar type; the pairing lands in the additive monoid
 -- of the scalars at s₀.  Tensors do not occur in bodies, but the same
 -- space carries the Linalg generators (AD.Linalg.Lin.Adjoint): the
 -- pairing of two tensors of s₀ is the sum over positions of the
--- products (0 at the other scalar types), as in AD.Full.Correct.
+-- products (0 at the other scalar types), as in AD.Full.Semantics.
 -- Domains: divR needs a divisor apart from 0 (that is where ÷-def is
 -- used); nothing else needs one.
 ------------------------------------------------------------------------
@@ -69,7 +69,7 @@ private
   open SetoidReasoning setoid
   open import Linear.Sum (Rs s₀) using (∑; ∑-cong; ∑-zero; ∑-+)
 
-  -- As in AD.Body.Correct (where they are private): division by an
+  -- Division by an
   -- element apart from 0 is multiplication by 1 ÷ y, and 0 − a is - a.
   ÷≈ : ∀ a {y} → y # 0# → O._÷_ s₀ a y ≈ a * O._÷_ s₀ 1# y
   ÷≈ a {y} y#0 = *-cancelʳ y#0 (begin

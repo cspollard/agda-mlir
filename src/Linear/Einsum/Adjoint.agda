@@ -11,7 +11,7 @@
 -- paired with a read through g), and, in a commutative semiring, with
 -- the pairing the other way round.  No distinctness of g's results is
 -- needed.  This is the heart of the correctness of reverse-mode AD for
--- linalg (AD.Full.Correct): the cotangent of an input read through g
+-- linalg (AD.Linalg.Lin.Adjoint): the cotangent of an input read through g
 -- is a scatter, the adjoint of the gather that reads it.
 ------------------------------------------------------------------------
 

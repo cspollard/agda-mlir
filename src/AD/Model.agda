@@ -12,11 +12,11 @@
 --   Def f x  f is defined at x: every generator met while evaluating f
 --            at x is at a point of its domain (Defᴳ).
 --
--- Both reverse modes are specified against these (AD.Reverse.Correct:
--- `⟨ R f (x , b) , v ⟩ ≈ ⟨ b , T f x v ⟩`; AD.Full.Lin.Cotangent).  They
--- used to be defined in AD.Reverse.Correct, next to the proof for the
--- hand-written reverse mode Rᵒ; this module is what is left when that
--- proof is retired (ADPlan.md, 3b.5).
+-- The reverse mode is specified against these:
+-- `⟨ R f (x , b) , v ⟩ ≈ ⟨ b , T f x v ⟩` (AD.Full.Lin.Cotangent,
+-- AD.Full.Lin.EmitCorrect).  They used to be defined in AD.Reverse.Correct,
+-- next to the proof for the hand-written reverse mode Rᵒ, deleted
+-- 2026-12-19 (ADPlan.md, 3b.5).
 ------------------------------------------------------------------------
 
 open import Syntax.Sig using (Sig)

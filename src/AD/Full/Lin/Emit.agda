@@ -9,12 +9,13 @@
 --   Rᵉ f = fromCot ∘ ev (cot f) ∘ ⟨ π₁ , toCot ∘ π₂ ⟩
 --
 -- `ev` speaks of tangent objects (`lobj (TanO A)`: an integer type has
--- the terminal object), the reverse derivative of AD.Full of the types
+-- the terminal object), the reverse derivative of the types
 -- themselves, so the cotangent is dropped at integer types on the way
 -- in (`toCot`) and the integer components of the result are the literal
--- 0 (`fromCot`, as `mat` of AD.Reverse does).  `Rᵉ f` is `nothing`
+-- 0 (`fromCot`).  `Rᵉ f` is `nothing`
 -- exactly when `cot f` mentions `lscatterIx` (a data-dependent gather).
--- It replaces `Rᵒ` of AD.Reverse (same type); `gradᵉ` replaces `grad`.
+-- It replaced the hand-written reverse mode `Rᵒ` (same type; deleted
+-- 2026-12-19, ADPlan.md 3b.5); `gradᵉ` is `AD.Select.grad`.
 --
 -- That `ev (cot f)` is adjoint to T f is AD.Full.Lin.Cotangent.
 ------------------------------------------------------------------------

@@ -62,7 +62,7 @@ through MLIR.
 | `make hello poly raw` | Smoke tests: print `hello`, `10`, `10` |
 | `make test-random [N=… SEED=…]` | Random well-typed programs: verify and agree with the oracle |
 | `make test-linalg` | Tensor programs (`linalg.generic`) agree with the oracle; the schedule leaves window scatters alone |
-| `make test-grad` | Reverse-mode gradients agree with finite differences and, emitted, with the oracle (`grad` is the emission of the transposed forward mode, `AD.Full.Lin.Emit`; the hand-written `AD.Full` reverse mode `Rᵒ` is no longer selectable, it was about 6–7% faster on training: ADPlan.md Stage 3b) |
+| `make test-grad` | Reverse-mode gradients agree with finite differences and, emitted, with the oracle (`grad` is the emission of the transposed forward mode, `AD.Full.Lin.Emit`; the earlier hand-written reverse mode `Rᵒ` was deleted 2026-12-19; it was about 6–7% faster on training: ADPlan.md Stage 3b) |
 | `make size-forward` | Op counts of forward-mode AD (`D f`) against the primal and the reverse mode, before and after fusion |
 | `make test-forward` | Forward-mode derivatives agree with finite differences and, emitted, with the oracle |
 | `make bench-forward` | Run time of `D f` against the primal on larger programs (matmul, MLP, softmax), for three compilations of the rules |
@@ -86,7 +86,7 @@ Before every commit the full checklist in
 | `src/Semantics/` | The reference semantics, the float oracle (`Float`), lawful scalars (`Lawful`), I/O |
 | `src/Codegen/` | SSA blocks, the `emit` functor, its correctness, and MLIR printing |
 | `src/Linear/` | Shapes, sums, Lin R, index and affine maps, einsum and its adjoints |
-| `src/AD/` | The default reverse mode `grad` is the emission of the transposed forward mode (`Lin/`, `Full/Lin/Emit`, `Select`; ADPlan.md), specified against `Model` and the `*/Semantics` modules and proved adjoint to the tangent map in `Full/Lin/EmitCorrect`. The earlier hand-written reverse mode (`Reverse`, `Body`, `Full`) stays as the reference until its derivative theorems are restated (ADPlan.md 3b.5). Correctness theorems (`*/Correct`: the reverse derivative is the transpose of the tangent map), and the proofs that the tangents are true derivatives (`*/Deriv`; generic linear lemmas in `Linear.Deriv`) |
+| `src/AD/` | The default reverse mode `grad` is the emission of the transposed forward mode (`Lin/`, `Full/Lin/Emit`, `Select`; ADPlan.md), specified against `Model` and the `*/Semantics` modules and proved adjoint to the tangent map in `Full/Lin/EmitCorrect`. The proofs that the tangents are true derivatives and that `grad` computes the true gradient (`*/Deriv`, `Model/Deriv`; generic linear lemmas in `Linear.Deriv`); the forward-mode bundle functor (`Forward`). The earlier hand-written reverse mode was deleted on 2026-12-19 (ADPlan.md 3b.5) |
 | `src/NN/` | MLP, CNN, softmax, losses, training step, random numbers |
 | `src/Surface/` | Surface syntax for tensor programs |
 | `src/Testing/` | Test programs, oracles and generators used by the `make test-*` targets |

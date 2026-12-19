@@ -2,7 +2,7 @@
 
 ------------------------------------------------------------------------
 -- Code size of forward-mode AD (AD.Forward.Linalg) against the
--- primal program and the reverse mode (AD.Full), on tensor programs.  For each case the same program is written once, over any
+-- primal program and the reverse mode (grad), on tensor programs.  For each case the same program is written once, over any
 -- signature that contains Linalg, and emitted three
 -- ways, each after CSE:
 --

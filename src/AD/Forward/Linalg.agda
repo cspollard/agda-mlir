@@ -23,7 +23,7 @@
 -- (so they need only the side condition of the reduction, a part of the
 -- mapReduce's), and their correctness is that of the two by `resp`.
 -- A max reduction sends the tangent to every maximiser ([x ≥ y] is 1 at a
--- tie), the same convention as AD.Full.Correct.  The mapReduce rules use
+-- tie), the same convention as AD.Full.Semantics.  The mapReduce rules use
 -- the unfused reduce ∘ map for the tangent, which needs only the side
 -- condition of the reduction (distinct results), a part of the original's.
 -- The correctness (D-correct, AD.Forward.CorrectRel) is up to entry-by-

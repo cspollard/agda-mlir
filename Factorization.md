@@ -67,6 +67,15 @@ over MLIR.
 
 ### Layers, by what they depend on
 
+*Note (2026-12-19).*  The hand-written reverse mode (`AD.Reverse`,
+`AD.Reverse.Correct`, `AD.Body`, `AD.Body.Correct`, `AD.Full`,
+`AD.Full.Correct`) has been deleted; `grad` is the transposed forward
+mode of the linear fibre layer (ADPlan.md 3b.5).  The generic layer is now
+`AD.Model` (specification) and `AD.Model.Deriv` (formerly
+`AD.Reverse.Deriv`); the per-signature specifications are
+`AD.Body.Semantics` and `AD.Full.Semantics`.  The text below predates
+this and is kept as written.
+
 | Layer | Modules | Depends on |
 |---|---|---|
 | Generic | `AD.Reverse`, `AD.Reverse.Correct`, `AD.Reverse.Deriv` | `Syntax.{Free,Sig,Ty}`, `Syntax.Free.Universal` only (plus stdlib, agda-categories) |

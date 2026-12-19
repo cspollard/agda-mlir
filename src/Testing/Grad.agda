@@ -1,7 +1,7 @@
 {-# OPTIONS --without-K --safe #-}
 
 ------------------------------------------------------------------------
--- Gradients (AD.Full) against central finite differences, in the
+-- Gradients (grad, AD.Select) against central finite differences, in the
 -- reference oracle at f64 (Semantics.Float).
 --
 -- Each case is a loss  f : A ⇒ Tsr 𝟏 f64  with every input an f64

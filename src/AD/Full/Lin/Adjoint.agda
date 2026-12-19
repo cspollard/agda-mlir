@@ -11,7 +11,7 @@
 --
 --   lext, ltrunc    the cast of the tangent between f32 and f64; their
 --                   laws need neither type to be s₀ (the pairing lives
---                   at s₀): the same restriction as AD.Full.Correct's
+--                   at s₀): the same restriction as AD.Full.Semantics's
 --                   DefCast, here the domain of the generator;
 --   lgatherIx       v ↦ (y , z) ↦ v (φ (y , z)), φ (y , z) = (clamp (i y) , z)
 --   lscatterIx      the sum over the fibres of φ
@@ -91,7 +91,7 @@ module O = RealOps ops
 ------------------------------------------------------------------------
 -- The reference semantics of Full
 
--- (that of AD.Full.Correct, so the two theorems speak of the same ⟦_⟧)
+-- (that of the specification, so the theorems speak of the same ⟦_⟧)
 open import AD.Full.Semantics Rs ops cops s₀ law using (⟦_⟧ᴳ)
 
 ------------------------------------------------------------------------
