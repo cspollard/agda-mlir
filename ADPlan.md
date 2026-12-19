@@ -22,10 +22,13 @@ Before any change read [CLAUDE.md](CLAUDE.md), [docs/STYLE.md](docs/STYLE.md)
 (97.51%, 97.43%), about 6–7% slower than the hand-written `Rᵒ` on training.
 `Rᵒ` is no longer reachable from `grad`.
 
-**The gap.**  The theorem that the gradient is the true derivative
-(`reverse-deriv` in `AD.Reverse.Deriv`, `AD.Body.Deriv`, `AD.Full.Deriv`,
-`NN.Loss.Deriv`) is stated for `Rᵒ`, so it currently covers code that is no
-longer emitted.  The README's claim needs this gap closed.
+**The gap (closed 2026-12-19).**  The theorem that the gradient is the
+true derivative (`reverse-deriv`, `gradient`, `gradient¹` and the `-line`
+forms in `AD.Full.Deriv`; `loss-gradient` in `NN.Loss.Deriv`; the
+unconditional `loss-correctᵉ` and `softmax-correctᵉ` in `NN.Loss.Def`) is
+now stated for `Rᵉ`, the code `grad` emits (step 1).  What still mentions
+`Rᵒ` is only the old reverse mode itself and its proofs, which step 2
+deletes.
 
 | stage | what | status |
 |---|---|---|
@@ -36,7 +39,7 @@ longer emitted.  The README's claim needs this gap closed.
 | 3 | reverse mode `D⃖ = ᵀ ∘ D⃗` for Body and Linalg | done |
 | 3b | reverse for `Full`, emission, `grad` = `Rᵉ` | 3b.1–3b.4 and 3b.6 done; 3b.5 (retire the old code) open |
 | 4 | kernels (generators with bodies) | designed on paper only; parked |
-| 5 | derivative theorems for the new reverse mode | open: the restatement that 3b.5 needs |
+| 5 | derivative theorems for the new reverse mode | the restatement that 3b.5 needs: done (finish line, step 1) |
 | 6 | point-dependent fibres (sums, guards) | parked |
 
 **Finish line.**  The AD restructure ends when these four steps are done.
@@ -48,10 +51,14 @@ After that, work returns to the project-level priority in PLAN.md §4.
      (`AD.Full.Lin.Domain`), and from it `rev-adjoint-Def`: the pairing
      theorem for `Rᵉ` under `M.Def f x` (the hypothesis the derivative
      theorems carry) in place of `DefL (tan f) x`.  See §7, "Domain lemma".
-   - (b) Restate `reverse-deriv` for `Rᵉ f ≡ just r` from `rev-adjointᵉ`,
-     (a), and the fact that `T` is the derivative.  Do `NN.Loss.Deriv`
-     first, since it is the smallest consumer, then `AD.Full.Deriv`,
-     `AD.Body.Deriv` and `AD.Reverse.Deriv`.
+   - (b) *Restatement: done 2026-12-19.*  `AD.Full.Deriv`'s corollaries,
+     `NN.Loss.Deriv.loss-gradient` and `NN.Loss.Def`'s `*-correctᵉ` take
+     `Rᵉ f ≡ just r` and go through `rev-adjoint-Def`; `AD.Reverse.Deriv`
+     is rebased on `AD.Model` (it never mentioned a reverse mode).
+     `AD.Body.Deriv`'s `reverse-deriv`, `reverse-derivᴿ`, `gradient` and
+     `gradient-line` stay on `Rᵒ`/`R` for bodies: there is no `Rᵉ` for a
+     body on its own (bodies are differentiated inside `map`), so they are
+     deleted in step 2, not restated.  See §7, "Restatement for `Rᵉ`".
 2. *3b.5: delete the old reverse mode*: `AD.Reverse`, `AD.Body`, `AD.Full`,
    their `Correct` proofs, and `fwd-over-rev`, which is unused.  The table
    under 3b.5 (§4) lists each dependent.  Update STYLE.md's "New primitives
@@ -634,8 +641,8 @@ the `Semantics` modules, so the files below are unchanged.
 | `AD.Reverse`, `.Correct` (the `Proof` half: `correct`, `correctᵒ`), `.Deriv` | `Rᴳ`, `Zᴳ`, `Rᵒ` | delete with the rest; keep nothing but `AD.Model` |
 | `AD.Body` (`R`, `Rᴳ`, `Zᴳ`, `Rᵒ` on bodies), `AD.Full` (`Rᵒ`, `Cot`, `embed`, ...) | the rules themselves | delete; no `Lin` module imports them directly (checked 2026-12-19), but `AD.Forward.Body.Syntax` does (next row), so every `Lin` module depends on `AD.Body` through `AD.Forward.Body` until `fwd-over-rev` is decided |
 | `AD.Body.Correct`, `AD.Full.Correct` (the proofs `genOK`, `zgOK`, `correctᵒ`; 363 + 865 lines) | `AD.Body`, `AD.Full`, `AD.Reverse.Correct` | delete the proofs; the re-exports go away with them |
-| `AD.Body.Deriv` (+ `.Prim`), `AD.Full.Deriv` (+ `.Max`), `AD.Reverse.Deriv`, `NN.Loss.Deriv` (about 1500 lines): "the gradient is the derivative" | stated for `Rᵒ` (`reverse-deriv : Rᵒ f ≡ just r → ...`) | the real work, Stage 5: restate for `Rᵉ` using `rev-adjoint` (the wrapper theorem, below) |
-| `NN.Loss.Def` | imports `AD.Full.Correct` (`FC.dot`, `FC.Sm`, `FC.⟦_⟧ᴳ`), `AD.Body.Correct` (`DefS`), `AD.Full (Rᵒ)` | repoint to the `Semantics` modules; its `Unc` statement is about `Rᵒ` and becomes about `Rᵉ` |
+| `AD.Body.Deriv` (+ `.Prim`), `AD.Full.Deriv` (+ `.Max`), `AD.Reverse.Deriv`, `NN.Loss.Deriv` (about 1500 lines): "the gradient is the derivative" | was stated for `Rᵒ` | restated for `Rᵉ` 2026-12-19 (§0 step 1b), except `AD.Body.Deriv`'s corollaries `reverse-deriv`, `reverse-derivᴿ`, `gradient`, `gradient-line` (bodies have no `Rᵉ`): delete those, keep `deriv`, `domain`, `D`, `line` |
+| `NN.Loss.Def` | imports `AD.Full.Correct` (`FC.dot`, `FC.Sm`, `FC.⟦_⟧ᴳ`), `AD.Body.Correct` (`DefS`) | its `Unc` statements are about `Rᵉ` since 2026-12-19 (`*-correctᵉ`); repoint the imports to the `Semantics` modules |
 | `AD.Forward.Body.Syntax` | `fwd-over-rev f = D (R f)` uses `AD.Body.R` | not used anywhere else (re-exported by `AD.Forward.Body` only); DesignRoadmap.md item mentions it.  Either drop it, or define it over the new reverse mode once `Body` has `Rᵉ` (it needs a reverse mode for bodies, `AD.Body.Lin` has `(tan b)ᵀ`) |
 | `AD.Forward.Body` | an unused `open import AD.Body using (R)` | removed 2026-12-19 (the dependency stays through `.Syntax`, above) |
 | docs | PLAN.md (about 20 references to `Rᵒ`, §1.8's deviation entry), README, PERFORMANCE.md, STYLE.md | reword in the same change |
@@ -1503,8 +1510,33 @@ Body and Linalg linear generators into Full, transported along
 
 Corollary `rev-adjoint-Def`: `Rᵉ f ≡ just r → M.Def f x → ⟨ ⟦ r ⟧ (x , b) , v ⟩
 ≈ ⟨ b , T f x v ⟩`.  Checked to be able to fail: removing `log`'s domain from
-`AD.Body.Semantics.Defᴳ` makes `AD.Body.Lin.Domain` fail.  Next: §0 step 1b,
-starting with `NN.Loss.Deriv`.
+`AD.Body.Semantics.Defᴳ` makes `AD.Body.Lin.Domain` fail.
+
+### Restatement for `Rᵉ` (2026-12-19; §0 step 1b)
+
+Each restated theorem has the hypothesis `Rᵉ f ≡ just r` in place of
+`Rᵒ f ≡ just r`, and its transpose half is `rev-adjoint-Def` applied to
+`domain` (the path's domain gives `M.Def f (q t)`).  Before, it was
+`subst OK e correctᵒ`.  No new lemma was needed.  `FC.dot`, `FC.T` and
+`M.dot`, `M.T` (`AD.Full.Semantics`) are copies of the same `AD.Model`
+application and agree definitionally.
+- `AD.Full.Deriv`: `reverse-deriv`, `gradient`, `gradient¹`,
+  `gradient-line`, `gradient¹-line`.
+- `NN.Loss.Deriv.loss-gradient`: only the import changed.
+- `NN.Loss.Def`: `total-correctᵉ` (one line, in place of the `go` helper),
+  `loss-correctᵉ`, `softmax-correctᵉ` (renamed from `ᵒ`).
+- `AD.Reverse.Deriv`: now parameterised by `K` and `⟦_⟧ᵀ` only, on
+  `AD.Model` (it took `zeroᵗ plusᵗ Rᴳ Zᴳ` just to reach `T` and `Def`
+  through `AD.Reverse.Correct`).
+- `AD.Body.Deriv`: not restated (§0 step 1b); its body-level `Rᵒ`
+  corollaries go in step 2.
+
+`AD.Full.Deriv`, `NN.Loss.Deriv` and `NN.Loss.Def` still import
+`AD.Full.Correct` and `AD.Body.Correct`, but only for re-exports of the
+`Semantics` modules (and `Tcast`, `DefCast`).  Repointing those imports is
+part of step 2.  `make profile`: 74.0 s, `AD.Full.Deriv` 4.0 s,
+`NN.Loss.Deriv` 3.1 s.  Checked to be able to fail: seeding
+`loss-gradient`'s cotangent with 0 instead of 1 makes `NN.Loss.Deriv` fail.
 
 ### `tanh` baseline: adding a primitive the current way (2026-12-14)
 

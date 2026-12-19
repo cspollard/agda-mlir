@@ -21,10 +21,11 @@
 -- At s ≠ s₀ the conditions are vacuous (DefS).  Not needed: m = 0 or
 -- b = 0 are outside (log of the empty sum 0), hence the suc's.
 --
--- total-correctᵒ turns a domain that is everything into the
--- unconditional statement; loss-correctᵒ and softmax-correctᵒ: the
--- reverse derivative Rᵒ computes the transpose of the derivative T at
--- every point, with no hypothesis.
+-- total-correctᵉ turns a domain that is everything into the
+-- unconditional statement; loss-correctᵉ and softmax-correctᵉ: the
+-- reverse derivative Rᵉ (as grad computes it) computes the transpose of
+-- the derivative T at every point, with no hypothesis
+-- (AD.Full.Lin.Domain.rev-adjoint-Def).
 ------------------------------------------------------------------------
 
 module NN.Loss.Def where
@@ -186,29 +187,27 @@ module _ {c ℓ ℓ₂} (Rs : Scalar → Semiring c ℓ)
   private module Rf = Semantics.Reference (λ s → Semiring.rawSemiring (Rs s))
   open import Syntax.Free.Universal Σ Rf.RefCC Rf.⟦_⟧ᵀ using (module Interpret)
   open Interpret FC.⟦_⟧ᴳ using (⟦_⟧)
-  open import AD.Full using (Rᵒ)
+  open import AD.Full.Lin.Emit using (Rᵉ)
+  open import AD.Full.Lin.Domain Rs ops cops s₀ law using (rev-adjoint-Def)
 
   -- r computes the transpose of the derivative, as a pairing.
   Unc : ∀ {A B} → A FS.⇒ B → A × B FS.⇒ A → Set (c ⊔ ℓ)
   Unc {A} {B} f r = ∀ x b v → Semiring._≈_ (Rs s₀) (FC.dot A (⟦ r ⟧ (x , b)) v)
                                                    (FC.dot B b (FC.T f x v))
 
-  -- Where the domain is everything, Rᵒ is correct outright.
-  total-correctᵒ : ∀ {A B} (f : A FS.⇒ B) r → (∀ x → FC.Def f x) → Rᵒ f ≡ Mb.just r → Unc f r
-  total-correctᵒ {A} {B} f r dom e x b v = go (Rᵒ f) e (FC.correctᵒ f)
-    where go : ∀ m → m ≡ Mb.just r → FC.OK f m →
-               Semiring._≈_ (Rs s₀) (FC.dot A (⟦ r ⟧ (x , b)) v) (FC.dot B b (FC.T f x v))
-          go .(Mb.just r) refl ok = ok x b v (dom x)
+  -- Where the domain is everything, Rᵉ is correct outright.
+  total-correctᵉ : ∀ {A B} (f : A FS.⇒ B) r → (∀ x → FC.Def f x) → Rᵉ f ≡ Mb.just r → Unc f r
+  total-correctᵉ f r dom e x b v = rev-adjoint-Def f e x b v (dom x)
 
   -- The softmax cross-entropy loss and the softmax have a reverse
   -- derivative, wherever it is defined, correct at every point.
-  loss-correctᵒ : ∀ s .(fl : True (isFloat s)) b′ m′ r →
-                  Rᵒ (lin (crossEntropy s fl (suc b′) (suc m′))) ≡ Mb.just r →
+  loss-correctᵉ : ∀ s .(fl : True (isFloat s)) b′ m′ r →
+                  Rᵉ (lin (crossEntropy s fl (suc b′) (suc m′))) ≡ Mb.just r →
                   Unc (lin (crossEntropy s fl (suc b′) (suc m′))) r
-  loss-correctᵒ s fl b′ m′ r =
-    total-correctᵒ (lin (crossEntropy s fl (suc b′) (suc m′))) r (λ { (z , y) → crossEntropy-Def s fl b′ m′ z y })
+  loss-correctᵉ s fl b′ m′ r =
+    total-correctᵉ (lin (crossEntropy s fl (suc b′) (suc m′))) r (λ { (z , y) → crossEntropy-Def s fl b′ m′ z y })
 
-  softmax-correctᵒ : ∀ s .(fl : True (isFloat s)) {Z T} (g : Z ⇒ⁱ T) .(d : True (distinct (results g))) r →
-                     Rᵒ (lin (softmax s fl g d)) ≡ Mb.just r →
+  softmax-correctᵉ : ∀ s .(fl : True (isFloat s)) {Z T} (g : Z ⇒ⁱ T) .(d : True (distinct (results g))) r →
+                     Rᵉ (lin (softmax s fl g d)) ≡ Mb.just r →
                      Unc (lin (softmax s fl g d)) r
-  softmax-correctᵒ s fl g d r = total-correctᵒ (lin (softmax s fl g d)) r (softmax-Def s fl g d)
+  softmax-correctᵉ s fl g d r = total-correctᵉ (lin (softmax s fl g d)) r (softmax-Def s fl g d)

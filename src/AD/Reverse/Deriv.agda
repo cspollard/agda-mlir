@@ -1,7 +1,7 @@
 {-# OPTIONS --without-K --safe #-}
 
 ------------------------------------------------------------------------
--- The forward derivative T of AD.Reverse.Correct is a derivative along
+-- The forward derivative T of AD.Model is a derivative along
 -- paths, for any signature whose generators are: the chain rule is
 -- functoriality.
 --
@@ -24,22 +24,17 @@
 -- rule, so composition, pairing and projections hold by definition.
 -- And (domain): if each DIᴳ implies Defᴳ at every point of In, then
 -- DI f q implies Def f (q t) at every such t, so that the transpose
--- theorems (correct, correctᵒ) apply along the path.
+-- theorem for the reverse mode (rev-adjoint-Def, AD.Full.Lin.Domain)
+-- applies along the path.  T, Def and dot are AD.Model's: nothing here
+-- depends on a reverse mode.
 ------------------------------------------------------------------------
 
-open import Data.Bool.Base using (Bool)
-open import Data.Maybe.Base using (Maybe)
 open import Syntax.Sig using (Sig)
 open import Syntax.Ty
-import Syntax.Free as Fr
 open import Algebra.Bundles using (Semiring)
 open import Level using (Level)
 
 module AD.Reverse.Deriv {Σ : Sig}
-  (zeroᵗ : ∀ t → Maybe (Fr._⇒_ Σ 𝟙 (‵ t)))
-  (plusᵗ : ∀ t → Maybe (Fr._⇒_ Σ (‵ t × ‵ t) (‵ t)))
-  (Rᴳ : ∀ {A B} → Σ A B → Maybe (Fr._⇒_ Σ (A × B) A))
-  (Zᴳ : ∀ {A B} → Σ A B → Bool)
   {c k ℓk} (K : Semiring k ℓk)
   (⟦_⟧ᵀ : Ty → Set c)
   where
@@ -47,9 +42,9 @@ module AD.Reverse.Deriv {Σ : Sig}
 open import Data.Product.Base using (_,_; proj₁; proj₂) renaming (_×_ to _∧_)
 open import Data.Unit.Polymorphic.Base using (⊤; tt)
 
-import AD.Reverse.Correct zeroᵗ plusᵗ Rᴳ Zᴳ K ⟦_⟧ᵀ as RC
+import AD.Model {Σ} K ⟦_⟧ᵀ as Base
 open import Syntax.Free Σ hiding (Δ; _≈_)
-open import Syntax.Free.Universal Σ RC.SetsCC ⟦_⟧ᵀ using (⟦_⟧ₒ; Gens; module Interpret)
+open import Syntax.Free.Universal Σ Base.SetsCC ⟦_⟧ᵀ using (⟦_⟧ₒ; Gens; module Interpret)
 
 private
   variable
@@ -61,7 +56,7 @@ module Model (⟦_⟧ᴳ : Gens) {d : Level}
   (Defᴳ : ∀ {A B} → Σ A B → ⟦ A ⟧ₒ → Set d)
   where
 
-  open RC.Model ⟦_⟧ᴳ dotᵗ Tᴳ Defᴳ using (T; Def)
+  open Base.Model ⟦_⟧ᴳ dotᵗ Tᴳ Defᴳ using (T; Def)
   open Interpret ⟦_⟧ᴳ using (⟦_⟧)
 
   module Paths {p i e d′ : Level} (P : Set p) (In : P → Set i)

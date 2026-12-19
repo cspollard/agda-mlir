@@ -8,7 +8,7 @@
 -- which every row of the logits has a strict maximum:
 --
 --   loss-DI       : StrictMax π₁ⁱ z → DI (lin (crossEntropy s₀ fl₀ b m)) (z , y)
---   loss-gradient : Rᵒ (lin (crossEntropy …)) ≡ just r → D (z , y) (z′ , y′) →
+--   loss-gradient : Rᵉ (lin (crossEntropy …)) ≡ just r → D (z , y) (z′ , y′) →
 --                   StrictMax π₁ⁱ z →
 --                   t ↦ L (z t , y t) has derivative
 --                   t ↦ ⟨ r ((z t , y t) , 1) , (z′ t , y′ t) ⟩
@@ -78,7 +78,7 @@ module _ {c ℓ ℓ₂} (Rs : Scalar → Semiring c ℓ)
   open import Semantics.Reference (λ s → Semiring.rawSemiring (Rs s)) using (Car; fromℕ)
   import AD.Body.Deriv Rs ops s₀ law dlaw fl₀ l u l<u as BD
   import AD.Full.Deriv.Max law dlaw ties l u l<u as MX
-  open import AD.Full using (Rᵒ)
+  open import AD.Full.Lin.Emit using (Rᵉ)
   open Reference (λ s → Semiring.rawSemiring (Rs s)) ops using (combine)
   private module Rf = Semantics.Reference (λ s → Semiring.rawSemiring (Rs s))
   import AD.Full.Correct Rs ops cops s₀ law as FC
@@ -213,7 +213,7 @@ module _ {c ℓ ℓ₂} (Rs : Scalar → Semiring c ℓ)
       (((_ , _) , _) , ((_ , ((_ , _) , at sm)) , ((_ , ((((_ , (_ , _)) , (_ , _)) , (λ _ → ((_ , (_ , _)) , (((_ , _) , _) , ((((_ , _) , _) , _) , _))))) , _)) , ((_ , ((((_ , (_ , (_ , _))) , ((_ , (_ , _)) , _)) , (λ _ → ((_ , (_ , _)) , (((_ , _) , _) , (((_ , _) , _) , _))))) , _)) , ((_ , (((_ , _) , ((_ , (_ , _)) , (_ , _))) , (λ i → ((_ , ((_ , _) , ((_ , _) , _))) , ((((_ , _) , (_ , _)) , (_ , _)) , ((((((_ , (_ , _)) , di₁ (logPos z sm i)) , (_ , _)) , _) , _) , _)))))) , (((_ , _) , _) , (λ _ → (_ , ((_ , _) , ((_ , (_ , _)) , di₁ litApart))))))))))
 
     -- The gradient of the loss is the true gradient.
-    loss-gradient : ∀ {r} → Rᵒ (lin (crossEntropy s₀ fl₀ (suc b′) (suc m′))) ≡ just r →
+    loss-gradient : ∀ {r} → Rᵉ (lin (crossEntropy s₀ fl₀ (suc b′) (suc m′))) ≡ just r →
                     ∀ (z y z′ y′ : ℝ → P Z → Car s₀) →
                     D (Batch (suc b′) (suc m′) s₀ × Batch (suc b′) (suc m′) s₀)
                       (λ t → z t , y t) (λ t → z′ t , y′ t) →

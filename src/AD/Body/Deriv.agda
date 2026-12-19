@@ -83,7 +83,7 @@ open import AD.Body.Correct Rs ops s₀ law public using (dotS; dotᵗ; DefS; T�
 import AD.Body.Deriv.Prim
 module PR = AD.Body.Deriv.Prim law dlaw l u l<u
 open PR public using (Der; In; Apart; Pos; NoTie)
-import AD.Reverse.Deriv zeroᵗ plusᵗ Rᴳ Zᴳ (Rs s₀) ⟦_⟧ᵀ as RD
+import AD.Reverse.Deriv {Body} (Rs s₀) ⟦_⟧ᵀ as RD
 open import Syntax.Free Body using (_⇒_; gen)
 
 private

@@ -2,7 +2,7 @@
 
 ------------------------------------------------------------------------
 -- The forward derivative T of tensor programs (AD.Full.Correct) is the
--- true derivative, and so the reverse derivative (Rᵒ, as grad computes
+-- true derivative, and so the reverse derivative (Rᵉ, as grad computes
 -- it) computes the true gradient, in every lawful model (LawfulReal,
 -- LawfulDeriv and LawfulTies at the float type s₀).
 --
@@ -29,9 +29,9 @@
 --   deriv    : D A q q′ → DI f q →
 --              D B (λ t → ⟦ f ⟧ (q t)) (λ t → T f (q t) (q′ t))
 --   domain   : DI f q → t ∈ [l, u] → Def f (q t)
---   reverse-deriv : Rᵒ f ≡ just r → deriv, and on [l, u]
+--   reverse-deriv : Rᵉ f ≡ just r → deriv, and on [l, u]
 --              ⟨ r (q t , b) , q′ t ⟩ ≈ ⟨ b , T f (q t) (q′ t) ⟩
---   gradient¹ : for f : A ⇒ tensor 𝟏 s₀ (a loss) with Rᵒ f ≡ just r,
+--   gradient¹ : for f : A ⇒ tensor 𝟏 s₀ (a loss) with Rᵉ f ≡ just r,
 --              t ↦ ⟦ f ⟧ (q t) has derivative t ↦ ⟨ r (q t , 1) , q′ t ⟩
 --   gradient¹-line : the same along x + t·v (every s₀ scalar and
 --              tensor entry of x moves; the rest is fixed)
@@ -86,7 +86,7 @@ open import Data.Sum.Base using (inj₁; inj₂)
 open import Data.Unit.Polymorphic.Base using (⊤; tt)
 open import Data.Unit.Base using () renaming (tt to ⋆)
 open import Level using (_⊔_; lift)
-open import Relation.Binary.PropositionalEquality.Core as ≡ using (_≡_; refl; cong; subst)
+open import Relation.Binary.PropositionalEquality.Core as ≡ using (_≡_; refl; cong)
 open import Relation.Binary.PropositionalEquality using (≡-≟-identity)
 open import Relation.Nullary.Decidable.Core using (Dec; yes; no)
 open import Relation.Nullary.Negation.Core using (¬_)
@@ -125,8 +125,9 @@ open BD using (Const; DS; DT; In; const₁; word≢; wordˡ)
 open BD.PR using (Der; derivative-resp-f; derivative-resp-f′)
 import AD.Full.Deriv.Max law dlaw ties l u l<u as MX
 open MX public using (StrictMax)
-open import AD.Full using (zeroᵗ; plusᵗ; Rᴳ; Zᴳ; Rᵒ)
-import AD.Reverse.Deriv zeroᵗ plusᵗ Rᴳ Zᴳ (Rs s₀) ⟦_⟧ᵀ as RD
+open import AD.Full.Lin.Emit using (Rᵉ)
+open import AD.Full.Lin.Domain Rs ops cops s₀ law using (rev-adjoint-Def)
+import AD.Reverse.Deriv {Σ} (Rs s₀) ⟦_⟧ᵀ as RD
 open import Syntax.Free Σ using (_⇒_)
 open import Syntax.Free.Universal Σ RefCC ⟦_⟧ᵀ using (⟦_⟧ₒ; module Interpret)
 open Interpret FC.⟦_⟧ᴳ using (⟦_⟧)
@@ -323,13 +324,13 @@ open PD.Domain defᴳ public using (domain)
 
 open FC public using (T; Def; dot)
 
--- Along a path in the domain, T f is the derivative of f, and Rᵒ f is
--- its transpose.
-reverse-deriv : ∀ {A B} (f : A ⇒ B) {r} → Rᵒ f ≡ just r → ∀ q q′ → D A q q′ → DI f q →
+-- Along a path in the domain, T f is the derivative of f, and Rᵉ f (as
+-- grad computes it) is its transpose.
+reverse-deriv : ∀ {A B} (f : A ⇒ B) {r} → Rᵉ f ≡ just r → ∀ q q′ → D A q q′ → DI f q →
                 D B (λ t → ⟦ f ⟧ (q t)) (λ t → T f (q t) (q′ t))
                 ∧ₚ (∀ t → In t → ∀ b → dot A (⟦ r ⟧ (q t , b)) (q′ t) ≈ dot B b (T f (q t) (q′ t)))
 reverse-deriv f e q q′ dq di =
-  deriv f q q′ dq di , λ t t∈ b → subst (FC.OK f) e (FC.correctᵒ f) (q t) b (q′ t) (domain f q di t t∈)
+  deriv f q q′ dq di , λ t t∈ b → rev-adjoint-Def f e (q t) b (q′ t) (domain f q di t t∈)
 
 private
   -- at s₀ the decision is yes refl
@@ -342,7 +343,7 @@ private
   fin¹ .(yes refl) refl dg eq = derivative-resp-f′ (λ t t∈ → sym (trans (eq t t∈) (*-identityˡ _))) dg
 
 -- The gradient of a scalar-valued program.
-gradient : ∀ {A} (f : A ⇒ ‵ scalar s₀) {r} → Rᵒ f ≡ just r → ∀ q q′ → D A q q′ → DI f q →
+gradient : ∀ {A} (f : A ⇒ ‵ scalar s₀) {r} → Rᵉ f ≡ just r → ∀ q q′ → D A q q′ → DI f q →
            Der (λ t → ⟦ f ⟧ (q t)) (λ t → dot A (⟦ r ⟧ (q t , 1#)) (q′ t))
 gradient f e q q′ dq di =
   fin (s₀ ≟ˢ s₀) (≡-≟-identity _≟ˢ_ refl) (proj₁ rd) (λ t t∈ → proj₂ rd t t∈ 1#)
@@ -350,7 +351,7 @@ gradient f e q q′ dq di =
 
 -- The gradient of a loss (a program into tensor 𝟏 s₀, as NN.Loss):
 -- the derivative of t ↦ f (q t) is ⟨ ∇f (q t) , q′ t ⟩, ∇f = r (_ , 1).
-gradient¹ : ∀ {A} (f : A ⇒ ‵ tensor I.𝟏 s₀) {r} → Rᵒ f ≡ just r → ∀ q q′ → D A q q′ → DI f q →
+gradient¹ : ∀ {A} (f : A ⇒ ‵ tensor I.𝟏 s₀) {r} → Rᵉ f ≡ just r → ∀ q q′ → D A q q′ → DI f q →
             Der (λ t → ⟦ f ⟧ (q t) ⋆) (λ t → dot A (⟦ r ⟧ (q t , λ _ → 1#)) (q′ t))
 gradient¹ f e q q′ dq di =
   fin¹ (s₀ ≟ˢ s₀) (≡-≟-identity _≟ˢ_ refl) (proj₁ rd ⋆) (λ t t∈ → proj₂ rd t t∈ (λ _ → 1#))
@@ -364,12 +365,12 @@ open BD public using (line)
 line-D : ∀ A x v → D A (line A x v) (λ _ → v)
 line-D A x v = fromB A (BD.line-D A x v)
 
-gradient-line : ∀ {A} (f : A ⇒ ‵ scalar s₀) {r} → Rᵒ f ≡ just r → ∀ x v → DI f (line A x v) →
+gradient-line : ∀ {A} (f : A ⇒ ‵ scalar s₀) {r} → Rᵉ f ≡ just r → ∀ x v → DI f (line A x v) →
                 Der (λ t → ⟦ f ⟧ (line A x v t)) (λ t → dot A (⟦ r ⟧ (line A x v t , 1#)) v)
 gradient-line {A} f e x v di = gradient f e (line A x v) (λ _ → v) (line-D A x v) di
 
 -- The directional derivative of a loss along v at x: the derivative of
 -- t ↦ f (x + t·v) is ⟨ ∇f (x + t·v) , v ⟩.
-gradient¹-line : ∀ {A} (f : A ⇒ ‵ tensor I.𝟏 s₀) {r} → Rᵒ f ≡ just r → ∀ x v → DI f (line A x v) →
+gradient¹-line : ∀ {A} (f : A ⇒ ‵ tensor I.𝟏 s₀) {r} → Rᵉ f ≡ just r → ∀ x v → DI f (line A x v) →
                  Der (λ t → ⟦ f ⟧ (line A x v t) ⋆) (λ t → dot A (⟦ r ⟧ (line A x v t , λ _ → 1#)) v)
 gradient¹-line {A} f e x v di = gradient¹ f e (line A x v) (λ _ → v) (line-D A x v) di
