@@ -1045,8 +1045,12 @@ to MLIR's dead-code removal).
    statements), 1 (one-dimensional ReLU, `relu-uat`) and 2 (the link
    to `NN.MLP`, `relu-uat-mlp`) done; phase 3 (deep ReLU on boxes,
    lattice route) done: `relu-uat-box` (`UAT.ReLU.Box`, d + 1 hidden
-   layers) and its transfer to `NN.Layer` stacks (`UAT.Link.Deep`,
-   `relu-uat-deep`). Next: phase 4 (polynomials, deep sets).
+   layers; `relu-uat-box-log`, ⌈log₂(d+1)⌉ + 1) and its transfer to
+   `NN.Layer` stacks (`UAT.Link.Deep`, `relu-uat-deep`,
+   `relu-uat-deep-log`). Next: phase 4 (polynomials, deep sets).
+   Planned (2026-12-19): phase 7, general activations, up to the
+   constructive Leshno–Lin–Pinkus–Schocken theorem (non-polynomial σ
+   ⇔ universal one-hidden-layer networks).
 Dropout is set aside.
 
 Earlier items, still open where marked:
@@ -1343,7 +1347,11 @@ the one-dimensional ReLU theorem `relu-uat` (`UAT.PL.Interval`,
 `UAT.ReLU.Interval`), and its transfer to `NN.MLP` (`UAT.Link.MLP`).
 Phase 3 has the box theorem for deep ReLU networks, `relu-uat-box`
 (`UAT.Net.Deep`, `UAT.PL.Lattice`, `UAT.ReLU.Box`), and its transfer
-to `NN.Layer` stacks, `relu-uat-deep` (`UAT.Link.Deep`).
+to `NN.Layer` stacks, `relu-uat-deep` (`UAT.Link.Deep`), each also
+at depth ⌈log₂(d+1)⌉ + 1 by balanced trees. Phase 7
+(planned) covers general activations: ReLU-like and sigmoidal ones,
+deep σ networks by replacing each ReLU, and Leshno's theorem for
+continuous non-polynomial σ, made constructive.
 
 ### Pseudo-random numbers (RNG)
 
@@ -1961,6 +1969,8 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 
 ## 5. Status
 
+**2026-12-19 (universal approximation, phase 3, step 5: log depth; [UAT.md](UAT.md)):** `UAT.ReLU.Box`: `relu-uat-box-tree : IsArchimedean → ∀ d k l u → d < 2 ^ k → DeepReLU-UAT d (suc k) l u`, hence `relu-uat-box-log` at depth ⌈log₂(d+1)⌉ + 1 (the stdlib's `⌈log₂_⌉`, with n ≤ 2 ^ ⌈log₂ n⌉ proved by halving). Each hat's max and min are balanced trees (`UAT.Net.Deep.maxTᵈ`/`minTᵈ`) over the d + 1 values, repeated to fill 2ᵏ leaves; a tree equals `lo`/`hi` by antisymmetry, both being the least upper (greatest lower) bound of the same values (`maxT-ub`/`maxT-lub`, `PL.Lattice.lo-lub`/`hi-glb`), so no associativity or padding is needed. The chain and tree networks share one proof, `box-theorem`. `UAT.Link.Deep.relu-uat-deep-log` carries it to `NN.Layer` stacks. UAT.md also gains phase 7 (planned): general activations, up to the constructive Leshno–Lin–Pinkus–Schocken theorem. Next: phase 4.
+
 **2026-12-19 (universal approximation, phase 3 done; [UAT.md](UAT.md)):** `UAT.Link.Deep`: every `Deep` network is an `NN.Layer` stack `dense ⊳ relu ▹ … ▹ dense` (batch 1) whose reference semantics, in any model with `LawfulDeriv` and `LawfulTies`, is `⟦_⟧ᵈ` (`deep-link`, by induction on the network for a forward pass in any context; each layer's semantics unfolds by computation). Universality transfers (`deep-universal`), and `relu-uat-deep` is the box theorem for `NN.Layer` stacks with d + 1 hidden layers. Open: depth ⌈log₂(d+1)⌉ + 1 by balanced trees. Next: phase 4.
 
 **2026-12-19 (universal approximation, phase 3, step 3; [UAT.md](UAT.md)):** `UAT.ReLU.Box`: `relu-uat-box : IsArchimedean → ∀ d l u → DeepReLU-UAT d (suc d) l u`, so ReLU networks with d + 1 hidden layers are universal for uniformly continuous targets on every box in Aᵈ. The network is Σᵥ f(pt v)·φᵥ over the (N + 1)ᵈ hats of `UAT.PL.Lattice`; each hat's max and min are chains of `maxᵈ`/`minᵈ` that follow `PL.Lattice`'s folds step by step, so no associativity proof is needed (balanced trees, for depth ⌈log₂(d+1)⌉ + 1, are left open). `UAT.Net.Deep` gains `post`, `constᵈ`, `coordᵈ`, `padTo`, `zeroᵈ`, `⊕ᵈ`, `Σᵈ`, `castᵈ`, `+ᵗ` and the statement `DeepReLU-UAT`. Staged: `Σ-0*`, `δ`, `Σ-δ` (23 staged lemmas). Next: `UAT.Link` for `Deep`.
@@ -2062,13 +2072,13 @@ can't import it.
 | `UAT.Base F L` | Universal approximation, the setting ([UAT.md](UAT.md)): points `ℕ → A`, boxes `_∈ᴮ[_,_]`, `Close`, `IsUniformlyContinuousᴮ` (modulus), `Within` (error 1/[1+ n ]), `Universal`; imports only stdlib and agda-reals |
 | `UAT.Net.Shallow F L` | One-hidden-layer networks `Shallow` with `⟦_⟧ˢ` for an activation σ (sums `Σ[< n ]` of agda-reals), `relu x = x ⊔ 0`, and the statement `ReLU-UAT d l u` (phase 1 proves it at d = 1) |
 | `UAT.PL.Interval F L` | Piecewise-linear interpolation on a grid of step 1/[1+ M ] with ramps `relu (x − t k) − relu (x − t (k+1))`; `locate` (the segment, under ¬¬), `interp-seg`, and `bound` (the interpolation error from closeness to the grid values) |
-| `UAT.PL.Lattice F L` | Freudenthal hats on a grid over a box: vertex sums `Σᵛ`, cuts `cut` (an interval cut by one cell per coordinate) and their partition `Σᵛ-cut`; in `Hats`: `hat`, `interp`, `hat-nonneg`, `hat-near`, `Σᵛ-hat` (partition of unity), `bound` (the interpolation error) |
+| `UAT.PL.Lattice F L` | Freudenthal hats on a grid over a box: vertex sums `Σᵛ`, cuts `cut` (an interval cut by one cell per coordinate) and their partition `Σᵛ-cut`; `lo-lub`, `hi-glb` (the folds as least upper and greatest lower bounds); in `Hats`: `hat`, `interp`, `hat-nonneg`, `hat-near`, `Σᵛ-hat` (partition of unity), `bound` (the interpolation error) |
 | `UAT.Family` | ℕ-indexed families: `pick` (side by side), `drop`, `_∷ᶠ_` (cons), `pick-<`, `pick-+`, `pick-map` |
-| `UAT.Net.Deep F L` | Deep ReLU networks `Deep m D n` and their semantics `⟦_⟧ᵈ`; `fromShallow`; side by side (`diag`, `∥`); `∘ᵃ`, `snoc`; `maxᵈ`, `minᵈ`, `padᵈ` (one layer deeper), each with its semantics; `post`, `constᵈ`, `coordᵈ`, `padTo`, `zeroᵈ`, `⊕ᵈ`, `Σᵈ`, `castᵈ`, `+ᵗ`; the statement `DeepReLU-UAT d D l u` |
+| `UAT.Net.Deep F L` | Deep ReLU networks `Deep m D n` and their semantics `⟦_⟧ᵈ`; `fromShallow`; side by side (`diag`, `∥`); `∘ᵃ`, `snoc`; `maxᵈ`, `minᵈ`, `padᵈ` (one layer deeper), each with its semantics; `post`, `constᵈ`, `coordᵈ`, `padTo`, `zeroᵈ`, `⊕ᵈ`, `Σᵈ`, `castᵈ`, `+ᵗ`; balanced trees `maxTᵈ`, `minTᵈ` with their bounds (`maxT-ub`, `maxT-lub`, `minT-lb`, `minT-glb`); the statement `DeepReLU-UAT d D l u` |
 | `UAT.Link.MLP Rs ops s law dlaw ties` | the link to the compiler: `params`, `fromPoint`, `mlp-link` (`NN.MLP.mlp₂`, batch 1, one output, computes `⟦ N ⟧ˢ d relu`), `mlp-universal` (universality transfers from `Shallow`), `relu-uat-mlp` (phase 1 for `NN.MLP`); with `UAT.Link.Deep`, the only UAT modules importing the compiler |
-| `UAT.Link.Deep Rs ops s law dlaw ties` | the link for deep networks: `stackᴸ` (`NN.Layer` stacks of dense layers with ReLU), `widths`, `paramsᵈ`, `fwd-link`/`deep-link` (the stack computes `⟦ N ⟧ᵈ`), `deep-universal`, `relu-uat-deep` (the box theorem for the stacks) |
+| `UAT.Link.Deep Rs ops s law dlaw ties` | the link for deep networks: `stackᴸ` (`NN.Layer` stacks of dense layers with ReLU), `widths`, `paramsᵈ`, `fwd-link`/`deep-link` (the stack computes `⟦ N ⟧ᵈ`), `deep-universal`, `relu-uat-deep` (the box theorem for the stacks), `relu-uat-deep-log` (at depth ⌈log₂(d+1)⌉ + 1) |
 | `UAT.ReLU.Interval F L` | `relu-uat : IsArchimedean → ∀ l u → ReLU-UAT 1 l u`: the interpolant as a `Shallow` network of width 2N (`Net.net≈interp`, `pick`) |
-| `UAT.ReLU.Box F L` | `relu-uat-box : IsArchimedean → ∀ d l u → DeepReLU-UAT d (suc d) l u`: the hat interpolant as a `Deep` network (`loᵈ`/`hiᵈ` chains of `maxᵈ`/`minᵈ`, `termᵈ`, `Σᵛᵈ`, `Net.net≈interp`) |
+| `UAT.ReLU.Box F L` | `relu-uat-box : IsArchimedean → ∀ d l u → DeepReLU-UAT d (suc d) l u`: the hat interpolant as a `Deep` network (`loᵈ`/`hiᵈ` chains of `maxᵈ`/`minᵈ`, `termᵈ`, `Σᵛᵈ`, `Net.net≈interp`); `relu-uat-box-tree` (depth k + 1 for d < 2ᵏ, by `Net.Tree`'s balanced trees) and `relu-uat-box-log` (depth ⌈log₂(d+1)⌉ + 1); both through `box-theorem` |
 | `Syntax.Prog.FreeMonad Σ` | Bridge theorem (2026-12-19): first-order `Prog` (`ret`, `call`, `share`) ≅ stdlib's `Cmds H ⋆ Ret B` (`toW`, `fromW`, inverse up to `_≈_`); `>=>` is its bind (`>=>-bind`), `ret` its return |
 | `Syntax.Prog.Term Σ` | Named-variable front end for `Prog` (2026-12-19): `Pg H Γ B` over contexts, written in do notation (`x ← readFrom …`, `value`, `for`, `while`, `if`, `withFile λ f → …`, `block`); `readAll`/`writeAll` for objects of tensors, one file each (`Names`); `compileᴾ` to `Prog`. `Syntax.Prog.Term.Sound`: `compile-soundᴾ` against the environment semantics `evalᴾ` |
 | `Semantics.Prog Σ R` | (M4) `⟦_⟧ᴾ` into `IO`; `exec`, and `execIn` from a world with input files; (scalars shown by a given `show` and read by a given `parse`, tensors as row-major `csv`, `while` on fuel), `exec` = `run` ∘ ⟦_⟧ᴾ; `pre-sem`, `seq-sem`, `keep-sem`, `bind-sem`, and the category laws of `>=>` up to ≈ᴾ |

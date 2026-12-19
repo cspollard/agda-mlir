@@ -76,6 +76,7 @@ open import Data.Real.Abstract.Series.Base F L
 open import Upstream.Field.Properties F using (≤⇒-≤0)
 open import Upstream.Field.Abs F L using (∣x-t⊓u∣≤)
 open import Upstream.Lattice.Properties L using (y≤x⇒x⊔y≈x)
+open import Data.Real.Abstract.Lattice.Properties L using (⊔-lub; ⊓-glb)
 open import Upstream.Order.Properties isPseudoOrder using (≤⊎>-¬¬; ¬¬-≤)
 open import Upstream.Series.Base F L using (Σ-cut-length)
 
@@ -166,6 +167,19 @@ hi-y (suc d) T v y = ≤-trans (hi-y d _ _ _) (x⊓y≤x y (T 0 (suc (v 0))))
 hi-T : ∀ d T v y i → i ℕ.< d → hi d T v y ≤ T i (suc (v i))
 hi-T (suc d) T v y zero    _         = ≤-trans (hi-y d _ _ _) (x⊓y≤y y (T 0 (suc (v 0))))
 hi-T (suc d) T v y (suc i) (s≤s i<d) = hi-T d _ _ _ i i<d
+
+-- lo is the least upper bound of x and the T i (v i), hi the greatest
+-- lower bound of y and the T i (v i + 1) (UAT.ReLU.Box compares them
+-- with balanced trees).
+lo-lub : ∀ d T v x {c} → x ≤ c → (∀ i → i ℕ.< d → T i (v i) ≤ c) → lo d T v x ≤ c
+lo-lub zero    T v x x≤c h = x≤c
+lo-lub (suc d) T v x x≤c h =
+  lo-lub d _ _ _ (⊔-lub x≤c (h 0 (s≤s z≤n))) (λ i i<d → h (suc i) (s≤s i<d))
+
+hi-glb : ∀ d T v y {c} → c ≤ y → (∀ i → i ℕ.< d → c ≤ T i (suc (v i))) → c ≤ hi d T v y
+hi-glb zero    T v y c≤y h = c≤y
+hi-glb (suc d) T v y c≤y h =
+  hi-glb d _ _ _ (⊓-glb c≤y (h 0 (s≤s z≤n))) (λ i i<d → h (suc i) (s≤s i<d))
 
 cut-nonneg : ∀ d T v x y → 0# ≤ cut d T v x y
 cut-nonneg d T v x y = y≤x⊔y _ 0#

@@ -17,6 +17,7 @@
 --                      ≈ ⟦ N ⟧ᵈ p j
 --   deep-universal   universality transfers from Deep to the stacks
 --   relu-uat-deep    the box theorem (UAT.ReLU.Box) for NN.Layer stacks
+--   relu-uat-deep-log  the same with ⌈log₂ (d + 1)⌉ + 1 hidden layers
 --                    with d + 1 hidden layers
 --
 -- Same model requirements as UAT.Link.MLP (LawfulDeriv, LawfulTies).
@@ -63,7 +64,8 @@ open import Linear.Sum (Rs s) using (∑ᶠ-cong)
 open import UAT.Base F L using (Point; Universal; IsUniformlyContinuousᴮ)
 open import UAT.Net.Shallow F L using (relu)
 open import UAT.Net.Deep F L using (Affine; aff; Deep; out; hid; ⟦_⟧ᵈ; DeepReLU-UAT)
-open import UAT.ReLU.Box F L using (relu-uat-box)
+open import UAT.ReLU.Box F L using (relu-uat-box; relu-uat-box-log)
+open import Data.Nat.Logarithm using (⌈log₂_⌉)
 open import UAT.Link.MLP Rs ops s law dlaw ties using (fromPoint; ∑-Σ)
 
 ------------------------------------------------------------------------
@@ -155,3 +157,9 @@ deep-universal d D l u uat f uc n = (widths N , paramsᵈ N) , within
 -- The box theorem of phase 3, for NN.Layer stacks with d + 1 hidden layers.
 relu-uat-deep : ∀ d l u → Universal d (DeepMLP d (ℕ.suc d)) ⟦_⟧ᴰ l u (IsUniformlyContinuousᴮ d l u)
 relu-uat-deep d l u = deep-universal d (ℕ.suc d) l u (relu-uat-box isArchimedean d l u)
+
+-- With balanced trees: ⌈log₂ (d + 1)⌉ + 1 hidden layers.
+relu-uat-deep-log : ∀ d l u →
+  Universal d (DeepMLP d (ℕ.suc ⌈log₂ ℕ.suc d ⌉)) ⟦_⟧ᴰ l u (IsUniformlyContinuousᴮ d l u)
+relu-uat-deep-log d l u =
+  deep-universal d (ℕ.suc ⌈log₂ ℕ.suc d ⌉) l u (relu-uat-box-log isArchimedean d l u)

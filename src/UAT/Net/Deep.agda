@@ -25,6 +25,9 @@
 --   castᵈ, +ᵗ      depth bookkeeping: casting along D ≡ D′, and an
 --                  addition that recurses on its second argument
 --                  through the first, so suc D +ᵗ n is D +ᵗ suc n
+--   maxTᵈ, minTᵈ   balanced trees of maxᵈ, minᵈ over 2ᵏ leaves of depth 0,
+--                  at depth k: the least upper (greatest lower) bound
+--                  of the leaves
 --
 -- The statement for deep networks (UAT.md, phase 3):
 --
@@ -49,11 +52,15 @@ module UAT.Net.Deep
 
 open import Algebra.Bundles using (CommutativeRing)
 open import Data.Integer.Base using (+_)
-open import Data.Nat.Base as ℕ using (ℕ; zero; suc)
+open import Data.Nat.Base as ℕ using (ℕ; zero; suc; z≤n; s≤s; _^_; _∸_)
+open import Data.Product.Base using (Σ-syntax; _,_; _×_)
+open import Data.Sum.Base using (_⊎_; inj₁; inj₂)
 import Data.Nat.Properties as ℕP
 open import Relation.Binary.PropositionalEquality.Core as ≡ using (_≡_)
 
 open IsOrderedHeytingField F
+open IsPseudoOrderedLattice L using (x≤x⊔y; y≤x⊔y; x⊓y≤x; x⊓y≤y)
+open import Data.Real.Abstract.Lattice.Properties L using (⊔-lub; ⊓-glb)
 open import Data.Real.Abstract.Series.Base F L
   using (Σ[<_]_; Σ-cong<; Σ-cong; Σ-split; Σ-zero; Σ-+; Σ-*ˡ; Σ-*ʳ; Σ-neg)
 open import Upstream.Series.Base F L using (Σ-swap; Σ-0*; δ; Σ-δ)
@@ -471,3 +478,88 @@ castᵈ ≡.refl N = N
 DeepReLU-UAT : (d D : ℕ) (l u : Point) → Set _
 DeepReLU-UAT d D l u =
   Universal d (Deep d D 1) (λ N x → ⟦ N ⟧ᵈ x 0) l u (IsUniformlyContinuousᴮ d l u)
+
+------------------------------------------------------------------------
+-- Balanced trees of maxᵈ and minᵈ
+--
+-- Over the leaves P 0, …, P (2ᵏ − 1), at depth k.  The semantics is
+-- given by bounds rather than by a fold: the tree is an upper (lower)
+-- bound of every leaf and below (above) every common bound, which is
+-- what the box theorem compares with UAT.PL.Lattice's lo and hi.
+
+maxTᵈ minTᵈ : ∀ {m} k → (ℕ → Deep m 0 1) → Deep m k 1
+maxTᵈ zero    P = P 0
+maxTᵈ (suc k) P = maxᵈ (maxTᵈ k P) (maxTᵈ k (λ j → P (2 ^ k ℕ.+ j)))
+minTᵈ zero    P = P 0
+minTᵈ (suc k) P = minᵈ (minTᵈ k P) (minTᵈ k (λ j → P (2 ^ k ℕ.+ j)))
+
+private
+  -- An index below p + q is in the first part or is p + j′.
+  split : ∀ p q j → j ℕ.< p ℕ.+ q → (j ℕ.< p) ⊎ (Σ[ j′ ∈ ℕ ] (j′ ℕ.< q × j ≡ p ℕ.+ j′))
+  split p q j j< = go (ℕP.<-≤-connex j p)
+    where
+    go : (j ℕ.< p) ⊎ (p ℕ.≤ j) → (j ℕ.< p) ⊎ (Σ[ j′ ∈ ℕ ] (j′ ℕ.< q × j ≡ p ℕ.+ j′))
+    go (inj₁ j<p) = inj₁ j<p
+    go (inj₂ p≤j) = inj₂ (j ∸ p , ℕP.+-cancelˡ-< p (j ∸ p) q (≡.subst (ℕ._< p ℕ.+ q) e j<) , e)
+      where
+      e : j ≡ p ℕ.+ (j ∸ p)
+      e = ≡.sym (ℕP.m+[n∸m]≡n p≤j)
+
+  -- 2 ^ suc k is 2 ^ k + (2 ^ k + 0) by computation.
+  left< : ∀ k {j} → j ℕ.< 2 ^ k → j ℕ.< 2 ^ suc k
+  left< k j< = ℕP.<-≤-trans j< (ℕP.m≤m+n (2 ^ k) (2 ^ k ℕ.+ 0))
+
+  right< : ∀ k {j} → j ℕ.< 2 ^ k → 2 ^ k ℕ.+ j ℕ.< 2 ^ suc k
+  right< k j< = ℕP.+-monoʳ-< (2 ^ k) (ℕP.<-≤-trans j< (ℕP.m≤m+n (2 ^ k) 0))
+
+  right-back : ∀ k {j} → j ℕ.< 2 ^ k ℕ.+ 0 → j ℕ.< 2 ^ k
+  right-back k j< = ℕP.<-≤-trans j< (ℕP.≤-reflexive (ℕP.+-identityʳ (2 ^ k)))
+
+  leaf-cong : ∀ {m} (P : ℕ → Deep m 0 1) x {i j} → i ≡ j → ⟦ P i ⟧ᵈ x 0 ≤ ⟦ P j ⟧ᵈ x 0
+  leaf-cong P x e = ≤-reflexive (≡⇒≈ (≡.cong (λ i → ⟦ P i ⟧ᵈ x 0) e))
+
+maxT-ub : ∀ {m} k (P : ℕ → Deep m 0 1) x j → j ℕ.< 2 ^ k → ⟦ P j ⟧ᵈ x 0 ≤ ⟦ maxTᵈ k P ⟧ᵈ x 0
+maxT-ub zero    P x zero    _           = ≤-refl
+maxT-ub zero    P x (suc j) (s≤s ())
+maxT-ub (suc k) P x j       j<          =
+  ≤-respʳ-≈ (sym (⟦maxᵈ⟧ (maxTᵈ k P) (maxTᵈ k Q) x)) (go (split (2 ^ k) (2 ^ k ℕ.+ 0) j j<))
+  where
+  Q : ℕ → Deep _ 0 1
+  Q i = P (2 ^ k ℕ.+ i)
+
+  go : (j ℕ.< 2 ^ k) ⊎ (Σ[ j′ ∈ ℕ ] (j′ ℕ.< 2 ^ k ℕ.+ 0 × j ≡ 2 ^ k ℕ.+ j′)) →
+       ⟦ P j ⟧ᵈ x 0 ≤ (⟦ maxTᵈ k P ⟧ᵈ x 0 ⊔ ⟦ maxTᵈ k Q ⟧ᵈ x 0)
+  go (inj₁ j<p)            = ≤-trans (maxT-ub k P x j j<p) (x≤x⊔y _ _)
+  go (inj₂ (j′ , j′< , e)) =
+    ≤-trans (leaf-cong P x e) (≤-trans (maxT-ub k Q x j′ (right-back k j′<)) (y≤x⊔y _ _))
+
+maxT-lub : ∀ {m} k (P : ℕ → Deep m 0 1) x {c} →
+           (∀ j → j ℕ.< 2 ^ k → ⟦ P j ⟧ᵈ x 0 ≤ c) → ⟦ maxTᵈ k P ⟧ᵈ x 0 ≤ c
+maxT-lub zero    P x h = h 0 (s≤s z≤n)
+maxT-lub (suc k) P x h =
+  ≤-respˡ-≈ (sym (⟦maxᵈ⟧ (maxTᵈ k P) (maxTᵈ k (λ j → P (2 ^ k ℕ.+ j))) x))
+    (⊔-lub (maxT-lub k P x (λ j j< → h j (left< k j<)))
+           (maxT-lub k (λ j → P (2 ^ k ℕ.+ j)) x (λ j j< → h (2 ^ k ℕ.+ j) (right< k j<))))
+
+minT-lb : ∀ {m} k (P : ℕ → Deep m 0 1) x j → j ℕ.< 2 ^ k → ⟦ minTᵈ k P ⟧ᵈ x 0 ≤ ⟦ P j ⟧ᵈ x 0
+minT-lb zero    P x zero    _           = ≤-refl
+minT-lb zero    P x (suc j) (s≤s ())
+minT-lb (suc k) P x j       j<          =
+  ≤-respˡ-≈ (sym (⟦minᵈ⟧ (minTᵈ k P) (minTᵈ k Q) x)) (go (split (2 ^ k) (2 ^ k ℕ.+ 0) j j<))
+  where
+  Q : ℕ → Deep _ 0 1
+  Q i = P (2 ^ k ℕ.+ i)
+
+  go : (j ℕ.< 2 ^ k) ⊎ (Σ[ j′ ∈ ℕ ] (j′ ℕ.< 2 ^ k ℕ.+ 0 × j ≡ 2 ^ k ℕ.+ j′)) →
+       (⟦ minTᵈ k P ⟧ᵈ x 0 ⊓ ⟦ minTᵈ k Q ⟧ᵈ x 0) ≤ ⟦ P j ⟧ᵈ x 0
+  go (inj₁ j<p)            = ≤-trans (x⊓y≤x _ _) (minT-lb k P x j j<p)
+  go (inj₂ (j′ , j′< , e)) =
+    ≤-trans (x⊓y≤y _ _) (≤-trans (minT-lb k Q x j′ (right-back k j′<)) (leaf-cong P x (≡.sym e)))
+
+minT-glb : ∀ {m} k (P : ℕ → Deep m 0 1) x {c} →
+           (∀ j → j ℕ.< 2 ^ k → c ≤ ⟦ P j ⟧ᵈ x 0) → c ≤ ⟦ minTᵈ k P ⟧ᵈ x 0
+minT-glb zero    P x h = h 0 (s≤s z≤n)
+minT-glb (suc k) P x h =
+  ≤-respʳ-≈ (sym (⟦minᵈ⟧ (minTᵈ k P) (minTᵈ k (λ j → P (2 ^ k ℕ.+ j))) x))
+    (⊓-glb (minT-glb k P x (λ j j< → h j (left< k j<)))
+           (minT-glb k (λ j → P (2 ^ k ℕ.+ j)) x (λ j j< → h (2 ^ k ℕ.+ j) (right< k j<))))
