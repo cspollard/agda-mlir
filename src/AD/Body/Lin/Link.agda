@@ -48,7 +48,7 @@ private
 open import Semantics.Reference Raw using (⟦_⟧ᵀ; Car)
 open Signature.Real.Reference Raw ops using (⟦_⟧ᴳ; ⟦_⟧ₒ; ⟦_⟧)
 import AD.Forward.Body Rs ops s₀ law as FB
-open import AD.Body.Correct Rs ops s₀ law using (Tᴳ)
+open import AD.Body.Semantics Rs ops s₀ law using (Tᴳ)
 open import AD.Body.Lin.Adjoint Rs ops s₀ law using (space; K; module Sem)
 open Vec K Ty space using (Vec; zeroV)
 open import AD.Linalg.Lin.Semantics Rs ops s₀ law using (fromVec)

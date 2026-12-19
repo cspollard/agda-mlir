@@ -72,12 +72,12 @@ import Signature.Real
 import Signature.Linalg
 module LinR  = Signature.Linalg.Reference Raw ops
 import AD.Forward.Body Rs ops s₀ law as FB
-import AD.Body.Correct Rs ops s₀ law as BC
+import AD.Body.Semantics Rs ops s₀ law as BC
 import AD.Body.Lin.Link Rs ops s₀ law as BLink
 import AD.Body.Lin.Adjoint Rs ops s₀ law as BA
 open import AD.Linalg.Lin.Semantics Rs ops s₀ law using (fromVec; toVec; fvt; gatherT)
 open import AD.Linalg.Lin.Correct Rs ops s₀ law using (Rel; RelS; RelT; gather-rel)
-open import AD.Full.Correct Rs ops cops s₀ law using (Tᴳ; ⟦_⟧ᴳ; module M)
+open import AD.Full.Semantics Rs ops cops s₀ law using (Tᴳ; ⟦_⟧ᴳ; module M)
 open import AD.Full.Lin.Adjoint Rs ops cops s₀ law using (module Sem; φ; ⟦_⟧ᴸ; Defᴸ)
 open import Signature.Linalg.Pointwise Raw ops using (combine-resp; gen-resp)
 open BA using (space; K) renaming (⟦_⟧ᴸ to ⟦_⟧ᴸᴮ; Defᴸ to Defᴸᴮ)

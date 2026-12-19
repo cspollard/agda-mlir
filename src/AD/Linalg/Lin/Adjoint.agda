@@ -80,7 +80,7 @@ private
 open import Semantics.Reference Raw using (⟦_⟧ᵀ; Car)
 module LR = Signature.Linalg.Reference Raw ops
 import AD.Forward.Body Rs ops s₀ law as FB
-open import AD.Body.Correct Rs ops s₀ law using (dotS)
+open import AD.Body.Semantics Rs ops s₀ law using (dotS)
 open import AD.Body.Lin.Adjoint Rs ops s₀ law
   using (space; K; zeroᵇ; dotTE; dotᵗ) renaming (module Sem to BSem; adjoint to adjointᴮ; adjointˢ to adjointˢᴮ)
 open import AD.Body.Lin.Link Rs ops s₀ law using (Rel; T-link)
