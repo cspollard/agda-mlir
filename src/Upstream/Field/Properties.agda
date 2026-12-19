@@ -8,6 +8,7 @@
 --   0<+0≤      0 < x → 0 ≤ y → 0 < x + y   (agda-reals has 0<+0<, 0≤+0<, 0≤+0≤)
 --   *-cancelʳ  cancellation by an element apart from zero
 --   ≤⇒-≤0      x ≤ y → x − y ≤ 0           (the dual of ≤⇒0≤-)
+--   x[1-x]≤1   0 ≤ x ≤ 1 → x·(1 − x) ≤ 1
 ------------------------------------------------------------------------
 
 open import Algebra.Core using (Op₁; Op₂)
@@ -20,7 +21,8 @@ module Upstream.Field.Properties
   (F : IsOrderedHeytingField _≈_ _#_ _+_ _*_ -_ 0# 1# _<_) where
 
 open IsOrderedHeytingField F
-open import Data.Real.Abstract.Field.Properties F using (*-⁻¹-cancelʳ; +-mono-<-≤; +-mono-≤)
+open import Data.Real.Abstract.Field.Properties F
+  using (*-⁻¹-cancelʳ; +-mono-<-≤; +-mono-≤; +-mono-≤ˡ; *-mono-≤-nonneg)
 
 0<+0≤ : ∀ {x y} → 0# < x → 0# ≤ y → 0# < (x + y)
 0<+0≤ p q = <-respˡ-≈ (+-identityˡ 0#) (+-mono-<-≤ p q)
@@ -31,3 +33,12 @@ open import Data.Real.Abstract.Field.Properties F using (*-⁻¹-cancelʳ; +-mon
 
 ≤⇒-≤0 : ∀ {x y} → x ≤ y → (x - y) ≤ 0#
 ≤⇒-≤0 {x} {y} x≤y = ≤-respʳ-≈ (-‿inverseʳ y) (+-mono-≤ (- y) x≤y)
+
+x[1-x]≤1 : ∀ {x} → 0# ≤ x → x ≤ 1# → (x * (1# - x)) ≤ 1#
+x[1-x]≤1 {x} 0≤x x≤1 =
+  ≤-trans (*-mono-≤-nonneg 0≤1-x x≤1)
+  (≤-respˡ-≈ (sym (*-identityˡ (1# - x)))
+    (≤-respʳ-≈ (+-identityʳ 1#) (+-mono-≤ˡ 1# (≤-respˡ-≈ (+-identityˡ (- x)) (≤⇒-≤0 0≤x)))))
+  where
+  0≤1-x : 0# ≤ (1# - x)
+  0≤1-x = ≤-respˡ-≈ (-‿inverseʳ x) (+-mono-≤ (- x) x≤1)

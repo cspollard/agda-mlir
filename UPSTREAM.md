@@ -41,8 +41,14 @@ the code. Factorization.md §2 and UAT.md §6 point here.
 | `0<+0≤` | `Upstream.Field.Properties` | `Data.Real.Abstract.Field.Properties` | `Linear.Sum.Ordered`, `NN.Loss.Def` | completes agda-reals' `0<+0<`, `0≤+0<`, `0≤+0≤` |
 | `*-cancelʳ` | `Upstream.Field.Properties` | `Data.Real.Abstract.Field.Properties` | `AD.Body.Lin.Adjoint`, `AD.Body.Deriv.Prim`, `NN.Softmax.Stable` | x·k ≈ y·k, k # 0 ⇒ x ≈ y; from `*-⁻¹-cancelʳ` |
 | `≤⇒-≤0` | `Upstream.Field.Properties` | `Data.Real.Abstract.Field.Properties` | `UAT.PL.Interval` | x ≤ y ⇒ x − y ≤ 0; the dual of `≤⇒0≤-` (in `Field.Abs`) |
+| `x[1-x]≤1` | `Upstream.Field.Properties` | `Data.Real.Abstract.Field.Properties` | `UAT.Poly.Bernstein` (`Var≤`) | 0 ≤ x ≤ 1 ⇒ x·(1 − x) ≤ 1 |
 | `convex` | `Upstream.Field.Abs` | `Data.Real.Abstract.Field.Abs` | `UAT.PL.Interval` | ∣(1−ρ)p + ρq∣ ≤ ε for ρ ∈ [0, 1], ∣p∣, ∣q∣ ≤ ε |
+| `0≤⇒∣x∣≈x` | `Upstream.Field.Abs` | `Data.Real.Abstract.Field.Abs` | `UAT.Poly.Bernstein` | 0 ≤ x ⇒ ∣ x ∣ ≈ x |
+| `≈0⇒∣∣≤` | `Upstream.Field.Abs` | `Data.Real.Abstract.Field.Abs` | `UAT.Poly.Bernstein` (`bounded`) | x ≈ 0, 0 ≤ c ⇒ ∣ x ∣ ≤ c |
+| `[y-x]²≈∣x-y∣²` | `Upstream.Field.Abs` | `Data.Real.Abstract.Field.Abs` | `UAT.Poly.Bernstein` (`term-bound`) | (y − x)² ≈ ∣ x − y ∣² |
 | `∣x-t⊓u∣≤` | `Upstream.Field.Abs` | `Data.Real.Abstract.Field.Abs` | `UAT.PL.Lattice` (`bound`) | x ≤ u, ∣x − t∣ ≤ c ⇒ ∣x − t ⊓ u∣ ≤ c: clamping into the box keeps a grid point close |
+| `∣x⊓u-y⊓u∣≤` | `Upstream.Field.Abs` | `Data.Real.Abstract.Field.Abs` | `UAT.Poly.Bernstein` (`stretch-close`) | ∣x − y∣ ≤ c ⇒ ∣x ⊓ u − y ⊓ u∣ ≤ c: clamping is nonexpansive |
+| `∣x⊔u-y⊔u∣≤` | `Upstream.Field.Abs` | `Data.Real.Abstract.Field.Abs` | `UAT.PL.Histogram` (`clamp-lip`) | ∣x − y∣ ≤ c ⇒ ∣x ⊔ u − y ⊔ u∣ ≤ c |
 | `x⊔0-[-x]⊔0` | `Upstream.Field.Lattice` | `Data.Real.Abstract.Field.Lattice` | `UAT.Net.Deep` (`id-layer`, `max-layer`, `min-layer`) | x ⊔ 0 − (−x) ⊔ 0 ≈ x |
 | `x+[y-x]⊔0` | `Upstream.Field.Lattice` | `Data.Real.Abstract.Field.Lattice` | `UAT.Net.Deep` (`max-layer`) | x + (y − x) ⊔ 0 ≈ x ⊔ y |
 | `x-[x-y]⊔0` | `Upstream.Field.Lattice` | `Data.Real.Abstract.Field.Lattice` | `UAT.Net.Deep` (`min-layer`) | x − (x − y) ⊔ 0 ≈ x ⊓ y; by agda-reals' `-‿⊔` |

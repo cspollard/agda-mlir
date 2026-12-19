@@ -20,6 +20,9 @@
 --   Within d n l u f g      ∣ f x - g x ∣ ≤ 1/[1+ n ] on the box
 --   Universal d … Target    every target is approximated to every
 --                           1/[1+ n ] by some network
+--   listPt xs               the list xs as a point (0# past its end)
+--   Symmetric N f           f takes the same value at any two orderings
+--                           of a list of N elements (stdlib's _↭_)
 --
 -- Imports only the standard library and agda-reals, so that UAT can
 -- leave this repository (UAT.md, "Spinning off"); UAT.Link.* is the
@@ -37,7 +40,10 @@ module UAT.Base
   (F : IsOrderedHeytingField _≈_ _#_ _+_ _*_ -_ 0# 1# _<_)
   (L : IsPseudoOrderedLattice _≈_ _<_ _⊔_ _⊓_) where
 
-open import Data.Nat.Base using (ℕ) renaming (_<_ to _<ℕ_)
+open import Data.Nat.Base using (ℕ; zero; suc) renaming (_<_ to _<ℕ_)
+open import Data.List.Base using (List; []; _∷_; length)
+open import Data.List.Relation.Binary.Permutation.Propositional using (_↭_)
+open import Relation.Binary.PropositionalEquality.Core using (_≡_)
 open import Data.Product.Base using (Σ-syntax)
 open import Level using () renaming (_⊔_ to _⊔ˡ_)
 
@@ -84,3 +90,15 @@ Universal : ∀ {n′ t} (d : ℕ) (Net : Set n′) (⟦_⟧ : Net → Point →
             (l u : Point) (Target : (Point → A) → Set t) → Set _
 Universal d Net ⟦_⟧ l u Target =
   ∀ f → Target f → ∀ n → Σ[ N ∈ Net ] Within d n l u f ⟦ N ⟧
+
+------------------------------------------------------------------------
+-- Symmetric targets
+
+listPt : List A → Point
+listPt []       _       = 0#
+listPt (x ∷ xs) zero    = x
+listPt (x ∷ xs) (suc i) = listPt xs i
+
+-- f does not see the order of its first N coordinates.
+Symmetric : ℕ → (Point → A) → Set _
+Symmetric N f = ∀ xs ys → length xs ≡ N → xs ↭ ys → f (listPt xs) ≈ f (listPt ys)

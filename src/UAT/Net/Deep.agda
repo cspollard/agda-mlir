@@ -12,6 +12,8 @@
 --   diag N₁ N₂     block-diagonal: N₁ on the first k₁ inputs, N₂ on
 --                  the rest, outputs side by side (⟦diag⟧)
 --   N₁ ∥ N₂        both on the same input, outputs side by side (⟦∥⟧)
+--   stackᵈ K g     K + 1 scalar networks g 0, …, g K on the same input,
+--                  outputs side by side (⟦stackᵈ⟧)
 --   B ∘ᵃ A         composition of affine maps (aff-∘, by Σ-swap)
 --   snoc N B C     N, then a hidden layer B and an output layer C
 --   maxᵈ, minᵈ     the max and min of two scalar networks of depth D,
@@ -217,6 +219,17 @@ hid A₁ N₁ ∥ hid A₂ N₂ = hid (stack A₁ A₂) (diag N₁ N₂)
           (λ i _ → trans (relu-cong (≡⇒≈ (aff-stack A₁ A₂ x i)))
                          (relu-pick h₁ (aff A₁ x) (aff A₂ x) i)) j)
         (⟦diag⟧ N₁ N₂ (λ i → relu (aff A₁ x i)) (λ i → relu (aff A₂ x i)) j)
+
+-- K + 1 scalar networks side by side: output k is g k.
+stackᵈ : ∀ {m D} K → (ℕ → Deep m D 1) → Deep m D (suc K)
+stackᵈ zero    g = g 0
+stackᵈ (suc K) g = g 0 ∥ stackᵈ K (λ k → g (suc k))
+
+⟦stackᵈ⟧ : ∀ {m D} K (g : ℕ → Deep m D 1) x k → k ℕ.≤ K → ⟦ stackᵈ K g ⟧ᵈ x k ≈ ⟦ g k ⟧ᵈ x 0
+⟦stackᵈ⟧ zero    g x zero    _         = refl
+⟦stackᵈ⟧ (suc K) g x zero    _         = ⟦∥⟧ (g 0) (stackᵈ K (λ k → g (suc k))) x 0
+⟦stackᵈ⟧ (suc K) g x (suc k) (s≤s k≤K) =
+  trans (⟦∥⟧ (g 0) (stackᵈ K (λ k → g (suc k))) x (suc k)) (⟦stackᵈ⟧ K (λ k → g (suc k)) x k k≤K)
 
 ------------------------------------------------------------------------
 -- Composing affine maps, and a hidden layer after the output

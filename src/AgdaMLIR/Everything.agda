@@ -183,9 +183,13 @@ import UAT.Base
 import UAT.Net.Shallow
 import UAT.Family
 import UAT.Net.Deep
+import UAT.Net.Set
 import UAT.PL.Interval
 import UAT.PL.Lattice
+import UAT.PL.Histogram
 import UAT.ReLU.Interval
+import UAT.Poly.Bernstein
 import UAT.ReLU.Box
+import UAT.Set
 import UAT.Link.MLP
 import UAT.Link.Deep

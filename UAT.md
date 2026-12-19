@@ -65,6 +65,36 @@ those stacks with d + 1 hidden layers. Balanced trees of `maxᵈ` and
 `minᵈ` give depth ⌈log₂(d+1)⌉ + 1 as well (`relu-uat-box-log`,
 `relu-uat-deep-log`).
 
+**Phase 4 is done for elements in A** (elements in Aᵈ and the link
+to the compiler remain). `UAT.Poly.Bernstein` proves Bernstein's
+theorem on the unit box [0, 1]ᵈ with an explicit degree: `bernstein`
+gives, for every uniformly continuous f and n, a degree m + 1, computed
+from the modulus, a bound on f and d, at which the Bernstein polynomial
+is within 1/[1+ n ] of f. `bernstein-box` extends it to every box
+Πᵢ [lᵢ, uᵢ], with no division by uᵢ − lᵢ and no assumption lᵢ ≤ uᵢ.
+`UAT.PL.Histogram` (`histogram`) puts every uniformly continuous
+symmetric f of N elements of [l, u] in the deep-sets form ρ(Σᵢ φ xᵢ):
+φ is a vector of soft counts (clamped ramps), and ρ is f composed with
+a piecewise-linear decoder of order statistics. `UAT.Set` makes both
+networks: `relu-deep-sets : IsArchimedean → ∀ N l u → l ≤ u →
+DeepSets-UAT 1 N l u`, deep sets ρ(Σᵢ φ xᵢ) (`UAT.Net.Set`) with φ
+exact at depth 1 and ρ from `relu-uat-box-log`, universal for the
+uniformly continuous symmetric targets on [l, u]ᴺ. Every deep-sets
+network is symmetric by construction (`⟦⟧ˢᵉᵗ-symmetric`).
+
+**Next steps, in order** (details in §4):
+1. *Phase 4, step 5: elements in Aᵈ.* It unblocks phase 5, whose
+   messages are multisets of feature vectors. Decoding into sorted
+   tuples cannot work for d ≥ 2 (§4, step 5). The route is products
+   over the set, by the scalar theorem, and Ryser's formula
+   (`UAT.PL.Product`, `UAT.Poly.Ryser`, `UAT.SetD`).
+2. *Phase 7, steps 1–4* (general activations, up to `UAT.Act.Sigmoidal`).
+   They need nothing from phase 4 and can run alongside step 1.
+3. *Phase 5: graphs*, after step 1.
+4. *Phase 4, step 6: `UAT.Link.Set`*, once NN has a deep-sets model
+   (a sum over the element axis); PLAN.md's NN work, not UAT's.
+5. *Phase 6: transformers*, once NN has attention.
+
 **Phase 7 is planned (2026-12-19): general activations** (§4). The
 full theorem of Leshno, Lin, Pinkus and Schocken, constructively: a
 continuous σ gives universal one-hidden-layer networks on every box if
@@ -137,22 +167,25 @@ UAT
 │   ├── Deep             ReLU networks of any depth; side by side, an
 │   │                    appended layer, max, min, identity, balanced
 │   │                    max/min trees                                    (done)
-│   ├── Set              ρ (Σ φ xᵢ), sum over a multiset axis
+│   ├── Set              deep sets ρ (Σᵢ φ xᵢ): SetNet, ⟦_⟧ˢᵉᵗ, symmetric by
+│   │                    construction, DeepSets-UAT                       (done)
 │   ├── Graph            message passing with a readout
 │   └── Transformer      attention (softmax, hardmax), feed-forward blocks
 ├── PL                   piecewise-linear functions
 │   ├── Interval         interpolation by ramps on a grid of step 1/[1+ M ];
 │   │                    the error bound                                   (done)
-│   └── Lattice          Freudenthal hat functions on a grid in a box:
-│                        support, partition of unity, the error bound    (done)
+│   ├── Lattice          Freudenthal hat functions on a grid in a box:
+│   │                    support, partition of unity, the error bound    (done)
+│   └── Histogram        symmetric f ≈ ρ (Σᵢ φ xᵢ): soft counts φ, order
+│                        statistics decoded from them (no polynomials)  (done)
 ├── ReLU
 │   ├── Interval         relu-uat : ReLU-UAT 1 l u                        (done)
 │   └── Box              deep ReLU networks on Πᵢ<d [lᵢ, uᵢ], depth d + 1
 │                        and ⌈log₂(d+1)⌉ + 1                               (done)
 ├── Poly
-│   ├── Bernstein        Weierstrass via Bernstein polynomials, with the
-│   │                    modulus (1-D, then on boxes)
-│   └── Symmetric        power sums, Newton's identities, symmetrisation
+│   ├── Bernstein        Weierstrass via Bernstein polynomials on [0, 1]ᵈ,
+│   │                    with the degree from the modulus             (done)
+│   └── Symmetric        power sums, Newton's identities (later: latent N)
 ├── Act                  general activations                                (phase 7)
 │   ├── Base             Shallow-UAT σ, DeepUAT σ; the hypotheses ReLULike,
 │   │                    Sigmoidal, Smooth, NonPoly; finite differences Δₕᵏ
@@ -165,7 +198,8 @@ UAT
 │   ├── Smoothing        Riemann sums of σ against B-splines; continuous ⇒ smooth
 │   ├── Leshno           NonPoly σ ⇔ shallow σ-networks are universal
 │   └── Instances        logistic, tanh, softplus, SiLU, ELU, leaky ReLU
-├── Set                  deep sets universal for invariant targets          (phase 4)
+├── Set                  relu-deep-sets: deep sets universal for symmetric
+│                        targets, elements in A                           (done)
 ├── Graph
 │   ├── WL               colour refinement (1-WL)
 │   └── MPNN             dense in the targets constant on 1-WL classes      (phase 5)
@@ -203,8 +237,14 @@ Each target is a `Set`, in the module named. Phase 0 has the first.
 | Every such network is an `NN.MLP` (batch 1) whose lawful semantics is `⟦_⟧ˢ`; so `NN.MLP` is universal wherever `Shallow` is | `UAT.Link.MLP` (done) | 2 |
 | Every `Deep` network is an `NN.Layer` stack (batch 1) whose lawful semantics is `⟦_⟧ᵈ`; `relu-uat-deep`: such stacks with d + 1 hidden layers are universal on boxes; `relu-uat-deep-log`: with ⌈log₂(d+1)⌉ + 1 | `UAT.Link.Deep` (done) | 3 |
 | `relu-uat-box`: `DeepReLU-UAT d (suc d) l u`, ReLU networks with d + 1 hidden layers are universal on boxes in every Archimedean field; (N + 1)ᵈ hats, N = K·(1 + ω n) for Σᵢ ∣uᵢ − lᵢ∣ ≤ K. `relu-uat-box-tree`: depth k + 1 whenever d < 2ᵏ; `relu-uat-box-log`: depth ⌈log₂(d+1)⌉ + 1 | `UAT.ReLU.Box` (done) | 3 |
-| Bernstein polynomials converge uniformly, at a rate given by the modulus | `UAT.Poly.Bernstein` | 4 |
-| Deep sets ρ(Σ φ) (φ, ρ ReLU networks, latent dimension N) are universal for permutation-invariant targets on N-element multisets of A | `UAT.Set` | 4 |
+| `bernstein`: on [0, 1]ᵈ, the Bernstein polynomial of degree m + 1 is within 1/[1+ n ] of f, for m computed from ω (n ⊗ 1), a bound M on ∣f∣ and d (error ε + 2M·W²·d/(m + 1), W = 1 + ω) | `UAT.Poly.Bernstein` (done) | 4 |
+| `bernstein-box`: on every box Πᵢ [lᵢ, uᵢ], f is within 1/[1+ n ] of `Bernᴮ`, the unit-box Bernstein polynomial of f((l + K·y) ⊓ u) at y = (x − l)/K, K ≥ uᵢ − lᵢ; no lᵢ ≤ uᵢ assumed | `UAT.Poly.Bernstein` (done) | 4 |
+| `histogram`: a uniformly continuous symmetric f of N elements of [l, u] is within 1/[1+ n ] of f (decodeᴴ (Σᵢ φᴴ xᵢ)), with φᴴ k y = σ k ((y − l)·S) the soft count of y ≤ l + k/S and decodeᴴ the order statistics read off the counts; latent dimension K + 1 ≈ S·(u − l), S = (1 + ω)(N + 1) | `UAT.PL.Histogram` (done) | 4 |
+| `relu-deep-sets`: `DeepSets-UAT 1 N l u` for l ≤ u, deep sets ρ(Σᵢ φ xᵢ) are universal for uniformly continuous symmetric targets on [l, u]ᴺ; φ exact (one hidden layer, 2(K + 1) units), ρ by `relu-uat-box-log` on the box [0, N]ᴷ⁺¹ of soft counts (depth 1 + ⌈log₂(K + 2)⌉) | `UAT.Set` (done) | 4 |
+| Every deep-sets network is symmetric (`⟦⟧ˢᵉᵗ-symmetric`) | `UAT.Net.Set` (done) | 4 |
+| Deep sets for elements in Aᵈ: f ≈ Σᵥ f(v) Πᵢ Hᵥᵢ(xᵢ) (product hats), rewritten by Ryser's formula as signed sums of products Πᵢ c(xᵢ) of scalar features, each by `relu-deep-sets` | `UAT.PL.Product`, `UAT.Poly.Ryser`, `UAT.SetD` | 4 |
+| Deep-sets networks are `NN` models (φ on a batch of N elements, a sum over that axis, ρ), so the theorem holds for them | `UAT.Link.Set` | 4 |
+| Deep sets with latent dimension N (power sums, Newton's identities) | `UAT.Poly.Symmetric` | later |
 | `Shallow-UAT σ d l u` and `DeepUAT σ d D l u`: the ReLU statements with σ in place of relu (`ReLU-UAT d = Shallow-UAT relu d`) | `UAT.Act.Base` | 7 |
 | Transfer: if shallow σ-networks approximate relu on every interval, then `DeepReLU-UAT d D ⇒ DeepUAT σ d D` (same depth, widths times the approximant's) and `ReLU-UAT 1 ⇒ Shallow-UAT σ 1` | `UAT.Act.Transfer` | 7 |
 | ReLU-like σ (∣σ x − relu x∣ ≤ C for all x: softplus, SiLU, GELU, ELU, Mish): σ(λx)/λ is within C/λ of relu everywhere; leaky ReLU gives relu exactly | `UAT.Act.ReLULike` | 7 |
@@ -341,13 +381,166 @@ min of networks:
    (k = ⌈log₂(d+1)⌉, with n ≤ 2 ^ ⌈log₂ n⌉ proved by halving);
    `relu-uat-deep-log` for `NN.Layer` stacks.
 
-**Phase 4: polynomials and deep sets.** `UAT.Poly.Bernstein` (1-D,
-then boxes), `UAT.Poly.Symmetric`, `UAT.Net.Set`, `UAT.Set`.
-- Elements in A first: power sums with latent dimension N.
-- Elements in Aᵈ after that: multisymmetric power sums.
+**Phase 4: polynomials and deep sets.** `UAT.Poly.Bernstein`,
+`UAT.PL.Histogram`, `UAT.Net.Set`, `UAT.Set` (steps 1–4 done
+2026-12-19); elements in Aᵈ and `UAT.Link.Set` to come.
+- Elements in A first: soft histograms (plan change, step 3). Done.
+- Elements in Aᵈ next (step 5): products over the set and Ryser's
+  formula (plan change: no decoder exists for d ≥ 2).
+- The link to the compiler last (step 6), once NN has the model.
+
+The steps:
+1. *`UAT.Poly.Bernstein` (done).* Directly on the unit box [0, 1]ᵈ,
+   with no separate 1-D theorem first. *Plan changes:*
+   - The basis is defined by de Casteljau's recursion,
+     b (n+1) k = (1 − y)·b n k + y·b n (k − 1), so no binomial
+     coefficients appear. One lemma (`S-step`) gives every moment:
+     Σₖ bₙₖ = 1, Σₖ k·bₙₖ = n·y, Σₖ k²·bₙₖ = (n² − n)·y² + n·y, hence
+     the variance Σₖ (k·h − y)²·bₙₖ = h·y·(1 − y) for n·h = 1.
+   - The box basis is the product Πᵢ b n vᵢ xᵢ, summed by
+     `PL.Lattice`'s `Σᵛ`. Its variance is Σᵢ h·xᵢ(1 − xᵢ) ≤ d·h.
+   - The error is bounded without splitting the sum into near and far
+     vertices. Every vertex satisfies
+     ∣f x − f (v·h)∣ ≤ ε + 2M·W²·Σᵢ(vᵢh − xᵢ)², by a ¬¬ split on whether
+     x and v·h are δ-close (W·δ = 1). Summing against the basis gives
+     ε + 2M·W²·d·h.
+   - `bounded`: a uniformly continuous f on [0, 1]ᵈ is bounded, by a
+     chain from 0 to z in 1 + ω 0 steps.
+2. *General boxes (done).* For f on Πᵢ [lᵢ, uᵢ], take K ∈ ℕ with
+   uᵢ − lᵢ ≤ K and g(y) = f((l + K·y) ⊓ u) on [0, 1]ᵈ. Clamping is
+   nonexpansive, so g has the modulus ω n ⊗ (K − 1), and
+   Bern g ((x − l)/K) is a polynomial in x (`Bernᴮ`, `bernstein-box`).
+   Nothing divides by uᵢ − lᵢ, so degenerate boxes need no case.
+   *Plan change:* g lands in the box only if lᵢ ≤ uᵢ, which is not
+   assumed. Each x of the box gives it, so the unit-box theorem is split
+   (`bernstein′`): the degree is computed from ω alone, and the
+   estimate `Est` is an argument of the bound, supplied at x.
+3. *`UAT.PL.Histogram` (done).* *Plan change (2026-12-19):* the power-sum
+   route (latent dimension N) needs Newton's identities, coefficient
+   extraction by finite differences, multisets of grid vertices with a
+   symmetry argument, and rewriting high power sums through p₁, …, p_N:
+   several times the work. Instead, soft histograms:
+   - φ k y = σ k (z y), z y = (y − l)·S, where σ k w = clamp₀¹(k + 1 − w)
+     is the soft indicator of w ≤ k. Σᵢ φ k xᵢ is a soft count of the
+     xᵢ ≤ t k on the grid t k = l + k/S. Each φ k is exactly a ReLU
+     network (two ramps).
+   - decode C j = (l + (1/S)·Σₖ σ j (C k)) ⊓ u. For a sorted list s of
+     naturals, Σₖ σ j (Cnt k s) = s j (`ostat`): the k with at most j
+     entries ≤ k are those below s j.
+   - The proof quantises x to grid points m under ¬¬ (`cells`), sorts m
+     with stdlib's verified sort on ℕ lists (`Symmetric` is stated with
+     stdlib's `_↭_`), and compares histograms: each element moves one
+     soft count by at most 1, so the histograms of x and m differ by at
+     most N in ℓ¹ and the decoded points by N/S. Error: two moduli at
+     1/[1+ n ⊗ 1 ], with S = 1 + ω (n ⊗ 1) ⊗ N.
+   - The latent dimension is K + 1 ≈ S·(u − l), growing with precision.
+     Latent dimension N (power sums) moves to "Later"; it becomes cheap
+     once phase 7 has finite differences and Newton's identities.
+4. *`UAT.Net.Set`, `UAT.Set` (done).*
+   - `UAT.Net.Set`: `SetNet Dφ` holds the latent dimension K, φ :
+     `Deep 1 Dφ K` and ρ : `Deep K Dρ 1`, with
+     ⟦ net ⟧ˢᵉᵗ N x = ρ (Σᵢ<N φ (x i)). `⟦⟧ˢᵉᵗ-symmetric`: every such
+     network is `Symmetric N` (a sum over a list respects `_↭_`).
+     `DeepSets-UAT Dφ N l u` is `Universal` for the symmetric uniformly
+     continuous targets.
+   - φ is exact: clamp₀¹ w = relu w − relu (w − 1) (`rampᵈ`, from the
+     staged `x-[x-y]⊔0` and `[x⊔0-c]⊔0`), and the K + 1 ramps sit
+     side by side (`UAT.Net.Deep.stackᵈ`).
+   - ρ approximates g = f ∘ decode on the box [0, N]ᴷ⁺¹ of soft counts
+     (each count is a sum of N values in [0, 1]). When every count
+     moves by δ, each decoded point moves by at most h·(K + 1)·δ ≤
+     (K + 1)·δ (σ j and ⊓ u are nonexpansive), so g has the modulus
+     ω m ⊗ K. Errors: 1/[1+ n ⊗ 1 ] from `histogram` and from
+     `relu-uat-box-log`.
+   - *Plan change:* `l ≤ u` is a hypothesis. decode lands in [l, u]ᴺ
+     only then, and g needs a modulus on all of its box before any x
+     is given (`bernstein-box` avoided this because its estimate is
+     used only at x; `relu-uat-box` takes the modulus whole). For
+     N ≥ 1 the box is empty otherwise, so nothing is lost classically.
+5. *Elements in Aᵈ (planned).*
+   *Plan change (2026-12-19): no decoder exists for d ≥ 2.* The plan
+   was lexicographic histograms: soft orthant counts, then the j-th
+   point in lexicographic order read off their cumulative sums, as in
+   step 3. That fails:
+   - *Counterexample (d = 2, N = 2).* Let a lie on a column boundary,
+     so its mass splits between cells (m₁, 5) and (m₁ + 1, 5). Let b
+     lie in cell (m₁, 9), between those two cells in lexicographic
+     order. The decoder then returns two points whose second
+     coordinate is 7, while the true values are 5 and 9. The error can
+     reach u − l.
+   - *No route of this kind can work.* The proof of step 3 compares
+     decode (hist x) with an ordering of x. So the continuous map
+     decode ∘ hist would be within δ of some ordering of every x. On
+     the configurations whose points are more than 3δ apart, that
+     ordering is then locally constant. But for d ≥ 2, two such
+     points can be moved around each other and back to the start,
+     with their labels swapped. In topological terms, the ordered
+     configuration space is a connected N!-sheeted cover of the
+     unordered one, so it has no section. Step 3 works only because A
+     is ordered.
+   So ρ must use f's symmetry itself, as power sums do. The route,
+   with every constant explicit:
+   1. *`UAT.PL.Product`: product hats.* Let H_w, for w on a grid in
+      [l, u]ᵈ, be `UAT.PL.Lattice`'s hats, a partition of unity that is
+      exact as ReLU networks. Over N-tuples v of grid points, the
+      products Πᵢ H_vᵢ(xᵢ) are again nonnegative and sum to 1, and a
+      nonzero term has every xᵢ within h of vᵢ. So
+      T x = Σᵥ f(v)·Πᵢ H_vᵢ(xᵢ) is within ε of f, by the argument of
+      `PL.Lattice.bound`, and T is symmetric when f is. The sums over
+      N-tuples are nested `Σᵛ`, one element at a time.
+   2. *`UAT.Poly.Ryser`: Ryser's formula,*
+      Σ_{S ⊆ [N]} (−1)^(N − ∣S∣) Πᵢ (Σ_{j ∈ S} Yᵢⱼ) = Σ_{π bijective} Πᵢ Yᵢ,πᵢ.
+      Subsets are {0, 1}-vectors, and products of sums expand to sums
+      over functions g : [N] → [N]. Inclusion–exclusion keeps the
+      surjective g, which are the bijections (pigeonhole on `Fin`).
+      With Yᵢⱼ = H_vⱼ(xᵢ) and f symmetric (reindex the tuple by π):
+      T x = (1/N!)·Σᵥ f(v)·Σ_S (−1)^(N − ∣S∣)·Πᵢ c_{v,S}(xᵢ), with
+      c_{v,S}(y) = Σ_{j ∈ S} H_vⱼ(y) ∈ [0, N]. It is pure algebra, so
+      it is a candidate for agda-reals or the stdlib.
+   3. *`UAT.SetD`: the networks.* Πᵢ c(xᵢ) is a symmetric, uniformly
+      continuous function of N scalars in [0, N] (modulus from
+      ∣Πc − Πc′∣ ≤ N·N^(N−1)·max∣cᵢ − c′ᵢ∣), so `relu-deep-sets`
+      approximates it to any ε′. The features are c_{v,S} (exact)
+      followed by the scalar features (exact). ρ is the signed sum of
+      the scalar readouts, so its error is ε′ times the total
+      coefficient mass ≤ M·∣grid∣ᴺ·2ᴺ/N!, which is fixed before ε′ is
+      chosen. This needs a composition of `Deep` networks and a
+      block-diagonal sum of many readouts (`diag`, iterated).
+   - *Latent dimension.* It is exponential, about ∣grid∣ᴺ·2ᴺ scalar
+     blocks: this is an existence proof. Power sums (`UAT.Poly.Symmetric`,
+     "Later") would give a polynomial latent dimension, but they need
+     the generation theorem for multisymmetric functions.
+   - *Risks.* Sums over N-tuples of grid points, and reindexing them by
+     a permutation (`Σ-swap`, applied along a list permutation). The
+     index bookkeeping of (v, S) blocks in φ and ρ.
+6. *`UAT.Link.Set` (planned, after NN work).* NN needs a deep-sets
+   model: the φ stack on a batch of N elements, a sum over the batch
+   axis, then the ρ stack. The link is then phase 3's `deep-link` for
+   both stacks, plus the sum.
 
 **Phase 5: graphs.** `UAT.Graph.WL` and `UAT.Graph.MPNN`, by deep sets
-at each node and at the readout. Fix the node count n.
+at each node and at the readout. It needs phase 4, step 5: after one
+round, node states are vectors, so the messages are multisets in Aᵈ.
+The steps:
+1. *`UAT.Graph.Base`.* n nodes, a fixed adjacency (decidable, as a
+   `Fin n → Fin n → Bool`), node features in [l, u]. Invariance:
+   f (x ∘ π) ≈ f x for every automorphism π of the graph (`Symmetric`
+   is the case of the complete graph).
+2. *`UAT.Graph.WL`.* Colour refinement as a function on the quantised
+   features, R rounds. Targets: uniformly continuous f that depend on
+   the input only through its R-round colours (stated as: f x ≈ f y
+   when x and y quantise to equal colourings, at every precision).
+3. *`UAT.Net.Graph`, `UAT.Graph.MPNN`.* An R-round MPNN whose round r
+   is a deep set over each neighbourhood, and whose readout is a deep
+   set over the nodes. There is no decoder (step 5), so the proof runs
+   on targets instead: by induction on rounds, every symmetric
+   uniformly continuous function of the neighbours' round-r states is
+   approximated by one deep set (step 5). That includes the next
+   state, and at the end the readout target f, all with explicit error
+   propagation.
+   - *Risk:* "colours" of real features need care. Refinement must act
+     on the quantised features, and the class of targets must not
+     depend on the grid. Settle the statement before any proof.
 
 **Phase 6: transformers.** Once NN has attention ("Reach and impact"
 item 4 in PLAN.md), follow Yun et al.:
@@ -456,7 +649,9 @@ phase 4, 5–8 need Bernstein on boxes:
 **Later:** minimal-width results (Kidger–Lyons, Park et al.); rates
 (Barron, Yarotsky); vector outputs for every architecture; polynomial
 activations with growing depth (x² gives products, so Bernstein; the
-converse in step 8 is for fixed depth).
+converse in step 8 is for fixed depth); deep sets with latent dimension
+N (`UAT.Poly.Symmetric`: power sums p₁, …, p_N, Newton's identities,
+coefficients by phase 7's finite differences).
 
 ## 5. Risks and open questions
 

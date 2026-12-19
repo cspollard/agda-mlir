@@ -71,7 +71,7 @@ open import Data.Real.Abstract.Field.Abs F L
 open import Data.Real.Abstract.Derivative.Base F L using (_∈[_,_])
 open IsPseudoOrderedLattice L using (⊔-cong; ⊔-<-split; x≤x⊔y; y≤x⊔y; x⊓y≤x; x⊓y≤y)
 open import Data.Real.Abstract.Series.Base F L
-  using (Σ[<_]_; Σ-cong; Σ-*ˡ; Σ--; Σ-mono<; Σ-∣∣≤)
+  using (Σ[<_]_; Σ-cong; Σ-*ˡ; Σ--; Σ-+; Σ-mono<; Σ-∣∣≤)
 
 open import Upstream.Field.Properties F using (≤⇒-≤0)
 open import Upstream.Field.Abs F L using (∣x-t⊓u∣≤)
@@ -114,6 +114,22 @@ Vertex = ℕ → ℕ
 Σᵛ-- zero    K f g = refl
 Σᵛ-- (suc d) K f g =
   trans (Σ-cong K (λ k → Σᵛ-- d K (λ v → f (k ∷ᶠ v)) (λ v → g (k ∷ᶠ v)))) (Σ-- _ _ K)
+
+Σᵛ-+ : ∀ d K f g → Σᵛ d K (λ v → f v + g v) ≈ (Σᵛ d K f + Σᵛ d K g)
+Σᵛ-+ zero    K f g = refl
+Σᵛ-+ (suc d) K f g =
+  trans (Σ-cong K (λ k → Σᵛ-+ d K (λ v → f (k ∷ᶠ v)) (λ v → g (k ∷ᶠ v)))) (Σ-+ _ _ K)
+
+-- Monotone, comparing only the vertices summed over.
+Σᵛ-mono< : ∀ d K {f g} → (∀ v → (∀ i → i ℕ.< d → v i ℕ.< K) → f v ≤ g v) → Σᵛ d K f ≤ Σᵛ d K g
+Σᵛ-mono< zero    K le = le _ (λ i ())
+Σᵛ-mono< (suc d) K le =
+  Σ-mono< K (λ k k<K → Σᵛ-mono< d K (λ v hv → le (k ∷ᶠ v) (in-range k<K hv)))
+  where
+  in-range : ∀ {k v} → k ℕ.< K → (∀ i → i ℕ.< d → v i ℕ.< K) →
+             ∀ i → i ℕ.< suc d → (k ∷ᶠ v) i ℕ.< K
+  in-range k<K hv zero    _         = k<K
+  in-range k<K hv (suc i) (s≤s i<d) = hv i i<d
 
 Σᵛ-mono : ∀ d K {f g} → (∀ v → f v ≤ g v) → Σᵛ d K f ≤ Σᵛ d K g
 Σᵛ-mono zero    K le = le _
