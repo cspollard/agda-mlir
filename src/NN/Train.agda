@@ -16,43 +16,50 @@ open import Data.Maybe.Base using (Maybe; just; _>>=_)
 open import Data.Nat.Base using (ℕ)
 open import Data.Sum.Base using (inj₁; inj₂)
 
+open import Data.Bool.Base using () renaming (T to True)
+
 open import Syntax.Ty
 open import Linear.Index using (𝟏)
-open import Linear.Index.Affine using (idᵃ)
-open import Signature.Arith using (S; mul; const)
-open import Signature.Real using (Body; sub; div)
-open import Signature.Linalg using (Linalg; map; []; _∷_; Tsr)
+open import Signature.Arith using (S; isFloat)
+open import Signature.Real using (Body)
+open import Signature.Linalg using (Linalg; Tsr)
 open import Signature.Full using (Σ)
-import Syntax.Free Body as B
+import Syntax.Free Body as BF
+import Syntax.Free Linalg as FL
 open import Syntax.Free Σ hiding (Δ)
 open import AD.Select using (grad)
+import Surface.Linalg as Su
+module B = Su.B
 
 private
-  L : ∀ {X Y} → Linalg X Y → X ⇒ Y
-  L g = gen (inj₂ (inj₁ g))
+  lin : ∀ {X Y} → X FL.⇒ Y → X ⇒ Y
+  lin = Syntax.Free.Subst.rename Linalg Σ (λ g → inj₂ (inj₁ g))
+    where import Syntax.Free.Subst
 
-  embed : ∀ {X Y} → X B.⇒ Y → X ⇒ Y
+  embed : ∀ {X Y} → X BF.⇒ Y → X ⇒ Y
   embed = Syntax.Free.Subst.⟪_⟫ Body Σ (λ g → gen (inj₁ (inj₁ g)))
     where import Syntax.Free.Subst
 
-  -- p − (k·g)/d on the first two arguments.
-  upd : ∀ s .{fl} {X} → ℕ → ℕ → (X B.⇒ S s) → (X B.⇒ S s) → X B.⇒ S s
-  upd s {fl} k d p g =
-    B.gen (inj₂ (sub s {fl})) B.∘
-      B.⟨ p , B.gen (inj₂ (div s {fl})) B.∘
-                B.⟨ B.gen (inj₁ (mul s)) B.∘ B.⟨ B.gen (inj₁ (const s k)) B.∘ B.! , g ⟩
-                  , B.gen (inj₁ (const s d)) B.∘ B.! ⟩ ⟩
+  module _ (s : Scalar) .(fl : True (isFloat s)) (k d : ℕ) where
+    open Su.Float s fl using (_-_; _/_)
+    open Su using (lit; _*_)
 
-  updT : ∀ s .{fl} Z → ℕ → ℕ → Tsr Z s × Tsr Z s ⇒ Tsr Z s
-  updT s {fl} Z k d =
-    L (map s (idᵃ Z ∷ idᵃ Z ∷ []) (upd s {fl} k d B.π₁ (B.π₁ B.∘ B.π₂))) ∘ ⟨ π₁ , ⟨ π₂ , ! ⟩ ⟩
+    -- p − (k·g)/d
+    upd : ∀ {Γ} → B.Tm Γ (S s) → B.Tm Γ (S s) → B.Tm Γ (S s)
+    upd p g = p - lit k * g / lit d
+
+    updT : ∀ Z → Tsr Z s × Tsr Z s ⇒ Tsr Z s
+    updT Z = lin (Su.fun₂ λ p g → Su.map₂ Su.id′ Su.id′ (λ a b → upd a b) p g)
+
+    updS : S s × S s ⇒ S s
+    updS = embed (B.fun₂ λ p g → upd p g)
 
 sgd : ∀ A → ℕ → ℕ → A × A ⇒ A
 sgd 𝟙                k d = !
-sgd (‵ tensor Z f32) k d = updT f32 Z k d
-sgd (‵ tensor Z f64) k d = updT f64 Z k d
-sgd (‵ scalar f32)   k d = embed (upd f32 k d B.π₁ B.π₂)
-sgd (‵ scalar f64)   k d = embed (upd f64 k d B.π₁ B.π₂)
+sgd (‵ tensor Z f32) k d = updT f32 _ k d Z
+sgd (‵ tensor Z f64) k d = updT f64 _ k d Z
+sgd (‵ scalar f32)   k d = updS f32 _ k d
+sgd (‵ scalar f64)   k d = updS f64 _ k d
 sgd (‵ _)            k d = π₁
 sgd (A × C)          k d =
   ⟨ sgd A k d ∘ ⟨ π₁ ∘ π₁ , π₁ ∘ π₂ ⟩ , sgd C k d ∘ ⟨ π₂ ∘ π₁ , π₂ ∘ π₂ ⟩ ⟩

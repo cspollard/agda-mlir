@@ -8,6 +8,10 @@
 --     let′ e ≔ map₂ id g (λ a b → exp (a - b)) x m ⨾
 --     map₂ id g (λ a t → a / t) e (sum[ g ] e)
 --
+-- Networks use matmul, conv2d, maxPool2d and einsumˢ (sizes generic):
+--
+--   dense x p = map₂ id′ (fromⁱ π₂ⁱ) (λ a c → a + c) (matmul x (fst p)) (snd p)
+--
 -- Scalar bodies are terms too (Syntax.Term over Body), written as Agda
 -- lambdas with + * - / exp log sqrt sin cos max and literals.  Float-only operations
 -- take the evidence True (isFloat s) as an implicit (see Float).  Side
@@ -19,11 +23,11 @@ module Surface.Linalg where
 
 open import Data.Bool.Base using () renaming (T to True)
 open import Data.List.Base using (List; []; _∷_)
-open import Data.Nat.Base using (ℕ)
+open import Data.Nat.Base using (ℕ; suc)
 open import Data.Sum.Base using (inj₁; inj₂)
 
 open import Syntax.Ty
-open import Linear.Index using (Prod; _⇒ⁱ_)
+open import Linear.Index using (Prod; _⇒ⁱ_; ι; _⊗_)
 open import Linear.Index.Affine using (_⇒ᵃ_; idᵃ)
 open import Signature.Arith as Ar using (S; isFloat)
 open import Signature.Real as Re using (Body)
@@ -32,6 +36,10 @@ import Syntax.Free Body as BF
 open import Data.String.Base using (String)
 open import Signature.Linalg.Einsum using (outShapeOf)
 open import Signature.Linalg.Einsum as E using (Ok)
+open import Signature.Linalg.Einsum using (Okˢ)
+open import Linear.Einsum.Spec using (Sizes; inShapes; outShape)
+import Signature.Linalg.Named as N
+open import Signature.Linalg.Conv as C using (Ext; Out₄)
 
 open import Syntax.Term Linalg public
 import Syntax.Term
@@ -157,3 +165,33 @@ einsum₃ : (spec : String) → .{True (Ok s spec (S₁ ∷ S₂ ∷ S₃ ∷ []
           Tm Δ (Tsr (outShapeOf spec (S₁ ∷ S₂ ∷ S₃ ∷ [])) s)
 einsum₃ {s = s} {S₁ = S₁} {S₂ = S₂} {S₃ = S₃} spec {ok} x y z =
   op (E.einsum s spec (S₁ ∷ S₂ ∷ S₃ ∷ []) {ok}) (x , y , z , ⟨⟩)
+
+-- Einsum with the size of each letter given, for code generic in the
+-- sizes (where the shapes are not closed): the operands as one tuple,
+--   einsumˢ "bhwc,hwck->bk" env (x , w , ⟨⟩).
+einsumˢ : (spec : String) (env : Sizes) → .{ok : True (Okˢ s spec env)} →
+          Tm Δ (La.Ins (inShapes spec env) s) → Tm Δ (Tsr (outShape spec env) s)
+einsumˢ {s = s} spec env {ok} xs = op (E.einsumˢ s spec env {ok}) xs
+
+------------------------------------------------------------------------
+-- Network building blocks
+
+-- The named matmul (Signature.Linalg.Named): x (m × n), y (n × p).
+matmul : ∀ {m n p} → Tm Δ (Tsr (ι m ⊗ ι n) s) → Tm Δ (Tsr (ι n ⊗ ι p) s) → Tm Δ (Tsr (ι m ⊗ ι p) s)
+matmul {s = s} {m = m} {n} {p} x y = op (N.matmul s m n p) (x , y , ⟨⟩)
+
+-- Convolution with strides sh, sw: input n × H × W × c, kernel
+-- kh × kw × c × f (Signature.Linalg.Conv).
+conv2d : ∀ (sh sw : ℕ) {n oh ow kh kw c f} →
+         Tm Δ (Tsr (ι n ⊗ ι (Ext sh oh kh) ⊗ ι (Ext sw ow kw) ⊗ ι c) s) →
+         Tm Δ (Tsr (ι (suc kh) ⊗ ι (suc kw) ⊗ ι c ⊗ ι f) s) →
+         Tm Δ (Tsr (Out₄ n oh ow f) s)
+conv2d {s = s} sh sw {n} {oh} {ow} {kh} {kw} {c} {f} x k =
+  op (C.conv2d s sh sw {n} {oh} {ow} {kh} {kw} {c} {f}) (x , k , ⟨⟩)
+
+-- Max pooling over (suc kh) × (suc kw) windows, strides sh, sw.
+maxPool2d : .{fl : True (isFloat s)} (sh sw : ℕ) {n oh ow kh kw c : ℕ} →
+            Tm Δ (Tsr (ι n ⊗ ι (Ext sh oh kh) ⊗ ι (Ext sw ow kw) ⊗ ι c) s) →
+            Tm Δ (Tsr (Out₄ n oh ow c) s)
+maxPool2d {s = s} {fl = fl} sh sw {n} {oh} {ow} {kh} {kw} {c} x =
+  call (C.maxPool2d s fl sh sw {n} {oh} {ow} {kh} {kw} {c}) x

@@ -1,7 +1,7 @@
 {-# OPTIONS --without-K --safe #-}
 
 ------------------------------------------------------------------------
--- A small convolutional network, as a morphism of 𝓕 Linalg, for any
+-- A small convolutional network, in the surface syntax (Surface.Linalg), for any
 -- sizes:
 --
 --   x (b × H × W × c)  ─conv kh×kw, f filters, + bias─▶  b × OH × OW × f
@@ -23,31 +23,28 @@
 module NN.CNN where
 
 open import Data.Bool.Base using () renaming (T to True)
-open import Data.Char.Base using (Char)
 open import Data.List.Base using ([]; _∷_)
-open import Data.Nat.Base using (ℕ; suc; _+_)
+open import Data.Nat.Base using (ℕ; suc) renaming (_+_ to _+ℕ_)
 open import Data.Product.Base using (_,_)
-open import Data.Sum.Base using (inj₁)
 
-open import Syntax.Ty
-open import Linear.Index using (Prod; ι; _⊗_; here; left; right; π₂ⁱ)
-open import Linear.Index.Affine using (idᵃ; fromⁱ; ax; _⋆_)
-open import Signature.Arith using (S; isFloat)
-open import Signature.Real using (Body)
-open import Signature.Linalg
-open import Signature.Linalg.Einsum using (einsumˢ)
-open import Signature.Linalg.Conv using (conv2d; maxPool2d; Ext; Out₄)
-open import NN.MLP using (add₂; relu)
-import Syntax.Free Linalg as F
-open F using (_⇒_)
+open import Syntax.Ty using (Obj; Scalar; _×_)
+open import Linear.Index using (Prod; ι; _⊗_; here; right; π₂ⁱ)
+open import Linear.Index.Affine using (fromⁱ; ax; _⋆_)
+open import Signature.Arith using (isFloat)
+open import Signature.Linalg using (Tsr)
+open import Signature.Linalg.Conv using (Ext; Out₄)
+open import Syntax.Free Signature.Linalg.Linalg using (_⇒_)
+open import Surface.Linalg
+  using (Tm; ⟨⟩; _,_; fun₂; fst; snd; map₂; id′; _+_; conv2d; maxPool2d; einsumˢ)
+open import NN.MLP using (relu)
 
 module _ (s : Scalar) .(fl : True (isFloat s)) where
 
   -- Shapes, from the pooled extents (suc ph) × (suc pw).
   module Sizes (b c f kh kw ph pw m : ℕ) where
     oh ow : ℕ               -- conv output extents, minus one
-    oh = 2 ⋆ ph + 1         -- so that suc oh is the pool's input extent
-    ow = 2 ⋆ pw + 1
+    oh = 2 ⋆ ph +ℕ 1         -- so that suc oh is the pool's input extent
+    ow = 2 ⋆ pw +ℕ 1
 
     Input : Prod
     Input = ι b ⊗ ι (Ext 1 oh kh) ⊗ ι (Ext 1 ow kw) ⊗ ι c
@@ -71,27 +68,25 @@ module _ (s : Scalar) .(fl : True (isFloat s)) where
     open Sizes b c f kh kw ph pw m
 
     -- Add a per-channel bias (the last axis).
-    chanBias : ∀ {n h w} → Tsr (ι n ⊗ ι h ⊗ ι w ⊗ ι f) s × Tsr (ι f) s ⇒ Tsr (ι n ⊗ ι h ⊗ ι w ⊗ ι f) s
-    chanBias = F.gen (map s (idᵃ _ ∷ ax (right (right (right here))) ∷ []) (add₂ s))
-               F.∘ F.⟨ F.π₁ , F.⟨ F.π₂ , F.! ⟩ ⟩
+    chanBias : ∀ {Γ n h w} → Tm Γ (Tsr (ι n ⊗ ι h ⊗ ι w ⊗ ι f) s) → Tm Γ (Tsr (ι f) s) →
+               Tm Γ (Tsr (ι n ⊗ ι h ⊗ ι w ⊗ ι f) s)
+    chanBias y bias = map₂ id′ (ax (right (right (right here)))) (λ a c → a + c) y bias
 
-    conv : Tsr Input s × (Tsr Kernel s × Tsr (ι f) s) ⇒ Tsr Conved s
-    conv = chanBias F.∘ F.⟨ F.gen (conv2d s 1 1) F.∘ F.⟨ F.π₁ , F.⟨ F.π₁ F.∘ F.π₂ , F.! ⟩ ⟩
-                          , F.π₂ F.∘ F.π₂ ⟩
+    conv : ∀ {Γ} → Tm Γ (Tsr Input s) → Tm Γ (Tsr Kernel s × Tsr (ι f) s) → Tm Γ (Tsr Conved s)
+    conv x p = chanBias (conv2d 1 1 x (fst p)) (snd p)
 
-    pool : Tsr Conved s ⇒ Tsr Pooled s
-    pool = maxPool2d s fl 2 2 {kh = 1} {kw = 1}
+    pool : ∀ {Γ} → Tm Γ (Tsr Conved s) → Tm Γ (Tsr Pooled s)
+    pool y = maxPool2d {fl = fl} 2 2 {kh = 1} {kw = 1} y
 
     -- Contract over (h, w, c), then add the bias.
-    dense : Tsr Pooled s × (Tsr Dense s × Tsr (ι m) s) ⇒ Tsr (ι b ⊗ ι m) s
-    dense =
-      F.gen (map s (idᵃ _ ∷ fromⁱ π₂ⁱ ∷ []) (add₂ s))
-      F.∘ F.⟨ F.gen (einsumˢ s "bhwc,hwck->bk"
-                       (('b' , b) ∷ ('h' , suc ph) ∷ ('w' , suc pw) ∷ ('c' , f) ∷ ('k' , m) ∷ []))
-              F.∘ F.⟨ F.π₁ , F.⟨ F.π₁ F.∘ F.π₂ , F.! ⟩ ⟩
-            , F.⟨ F.π₂ F.∘ F.π₂ , F.! ⟩ ⟩
+    dense : ∀ {Γ} → Tm Γ (Tsr Pooled s) → Tm Γ (Tsr Dense s × Tsr (ι m) s) → Tm Γ (Tsr (ι b ⊗ ι m) s)
+    dense y p =
+      map₂ id′ (fromⁱ π₂ⁱ) (λ a c → a + c)
+        (einsumˢ "bhwc,hwck->bk"
+           (('b' , b) ∷ ('h' , suc ph) ∷ ('w' , suc pw) ∷ ('c' , f) ∷ ('k' , m) ∷ [])
+           (y , fst p , ⟨⟩))
+        (snd p)
 
     -- Logits of a batch.
     cnn : Tsr Input s × Params ⇒ Tsr (ι b ⊗ ι m) s
-    cnn = dense F.∘ F.⟨ pool F.∘ relu s fl F.∘ conv F.∘ F.⟨ F.π₁ , F.π₁ F.∘ F.π₂ ⟩
-                      , F.π₂ F.∘ F.π₂ ⟩
+    cnn = fun₂ λ x p → dense (pool (relu {fl = fl} (conv x (fst p)))) (snd p)

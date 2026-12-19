@@ -1086,6 +1086,20 @@ the rest.
    `new ≡ old` by `refl` (as `softmax≡softmaxPF`) is cheap; the laws
    (`dense-entry`, …) then carry over. Also: terms over the full
    signature `Σ`, so a loss need not be renamed in with `lin`.
+   *Done 2026-12-19*, except terms over `Σ`, which move to step 2
+   (the pure arguments of `Prog` need them anyway). `Surface.Linalg`
+   gained `matmul`, `conv2d`, `maxPool2d` and `einsumˢ` (sizes
+   given, for code generic in them). `NN.MLP` and `NN.CNN` define
+   their layers as functions on terms (`dense x p`, `relu x`,
+   `conv x p`, `pool y`), so `mlp₂ = fun₂ λ x p → dense (relu (dense
+   x (fst p))) (snd p)`; `sgd`'s update is the body
+   `p - lit k * g / lit d`. The old point-free definitions are gone
+   rather than kept for a `refl` equation: the emitted MLIR of all 14
+   programs that use them (`mlp`, `cnn`, `mnist`, `cnn-mnist`, `train`,
+   `mnist-train`, `train-cnn`, `mnist-train-cnn`, `grad`, `linalg`,
+   `forward-bench` primal/A/B/C) is byte-identical to before, and
+   `dense-entry` holds with the same proof. Full checklist passes,
+   numbers unchanged.
 2. *Named variables for `Prog`* (the main step; earlier item 2). A
    front end `Syntax.Prog.Term` with contexts `Cx` and the `Var`
    trick of `Syntax.Term`, so each command, loop state and file
@@ -1114,7 +1128,23 @@ the rest.
    operations ≅ `Data.Container.Indexed.FreeMonad`, our `>=>` agreeing
    with its bind there (item 2 of the order above).
 
-Not in scope: optimisers beyond SGD, and dropout (set aside).
+Not in scope: dropout (set aside).
+
+**Later: Adam and AdamW** (a potential improvement, after step 4).
+Optimisers beyond SGD, starting with Adam and AdamW (Adam with
+decoupled weight decay). Adam keeps per-parameter state, the first and
+second moment estimates m and v, plus the step count t for bias
+correction. So the optimiser is no longer `P × P ⇒ P` (`sgd`) but
+`(P × S) × P ⇒ P × S`, its state S threaded through the loop. The
+loop combinator of step 4 should take the optimiser as a parameter
+(state object, initial state, update) so that Adam slots in without
+changing it. The update is pointwise: m ← β₁m + (1−β₁)g,
+v ← β₂v + (1−β₂)g², p ← p − η·m̂/(√v̂ + ε), with AdamW also subtracting
+η·λ·p. It needs `sqrt` (have) and the powers β₁ᵗ, β₂ᵗ (a scalar
+carried in the state, multiplied each step). Floats: ε guards the
+division; a new §1.8 entry is needed only if the emitted form reorders
+these operations. No new generators or AD rules: the update is not
+differentiated.
 
 ### Pseudo-random numbers (RNG)
 
