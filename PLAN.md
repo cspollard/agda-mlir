@@ -1027,7 +1027,10 @@ Dropout is set aside.
 
 Earlier items, still open where marked:
 1. **M5 is done** (tensor I/O, inputs on disk, MLP and CNN with argmax,
-   checked on MNIST). Optional: batching for memory. M6 (AD) is done.
+   checked on MNIST). Optional: batching for memory. M6 (AD) met its exit
+   on 2026-12-12; the AD restructure since 2026-12-14 has its own finish
+   line in [ADPlan.md](ADPlan.md) §0, after which work returns to the
+   order above (authoring ergonomics next).
 2. Effects follow-ups: a surface syntax for `Prog` (contexts by name
    rather than `π₂ ∘ π₁`), and an effectful block semantics to prove
    the codegen handler correct.
@@ -1659,7 +1662,7 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 
 ## 5. Status
 
-**2026-12-19 (AD restructuring, on `dev/AD-restructure`; [ADPlan.md](ADPlan.md) 3b.4 to 3b.6, Stage 4):** `grad` is the emission of the transposed forward mode (`Rᵉ`, `AD.Full.Lin.Emit`) with no switch back to the hand-written `Rᵒ` (`AD.Select`); the specification (`dot`, `T`, `Def`, the generators' derivatives) is split from the `Correct` modules into `AD.Model`, `AD.Body.Semantics`, `AD.Full.Semantics`, which all the linear-fibre modules import; and `AD.Full.Lin.EmitCorrect` proves `Rᵉ f` is the transpose of `T f` (`rev-adjointᵉ`), the statement `AD.Reverse.Correct` proved for `Rᵒ`.  Left for retiring `AD.Reverse`/`AD.Body`/`AD.Full`: restating the derivative theorems (`*/Deriv`, `NN.Loss.Deriv`) for `Rᵉ`, the table in ADPlan.md 3b.5.  Stage 4 (a kernel generator and its transpose) is designed on paper in ADPlan.md and not started.  `make profile` 71.7 s in total, slowest module `AD.Full.Correct` 4.9 s; `make test-grad` (665 entries, 17 programs), `make mnist-train` (97.51%), `make mnist-train-cnn` (97.43%) as before.
+**2026-12-19 (AD restructuring, on `dev/AD-restructure`; [ADPlan.md](ADPlan.md) 3b.4 to 3b.6, Stage 4):** `grad` is the emission of the transposed forward mode (`Rᵉ`, `AD.Full.Lin.Emit`) with no switch back to the hand-written `Rᵒ` (`AD.Select`); the specification (`dot`, `T`, `Def`, the generators' derivatives) is split from the `Correct` modules into `AD.Model`, `AD.Body.Semantics`, `AD.Full.Semantics`, which all the linear-fibre modules import; and `AD.Full.Lin.EmitCorrect` proves `Rᵉ f` is the transpose of `T f` (`rev-adjointᵉ`), the statement `AD.Reverse.Correct` proved for `Rᵒ`; `AD.Full.Lin.Domain` proves it on the specification's domain `M.Def f x` (`rev-adjoint-Def`, via `Def-tan`).  ADPlan.md was restructured: its §0 now holds the state, the finish line of the AD restructure and the parked items.  Left for retiring `AD.Reverse`/`AD.Body`/`AD.Full`: restating the derivative theorems (`*/Deriv`, `NN.Loss.Deriv`) for `Rᵉ`, the table in ADPlan.md 3b.5.  Stage 4 (a kernel generator and its transpose) is designed on paper in ADPlan.md and not started.  `make profile` 71.7 s in total, slowest module `AD.Full.Correct` 4.9 s; `make test-grad` (665 entries, 17 programs), `make mnist-train` (97.51%), `make mnist-train-cnn` (97.43%) as before.
 
 **2026-12-15 (AD restructuring, on `dev/AD-restructure`; plan and results in [ADPlan.md](ADPlan.md)):** the linear fibre language `Syntax.Lin` with its dagger and a semantic model proving the transpose theorem for every linear term (Stage 1); `Σ_C L` as a cartesian category and the generic forward functor `D⃗` with `D⃗ f = (f , tan f)` (Stage 2); the theorem that the bundle functor `D` agrees with `D⃗`, by `≡` for scalar bodies (`AD.Body.Lin.Correct`, with the integer tangent now the literal 0 in `D`) and up to integer tangents, entry by entry, for every Linalg generator (`AD.Linalg.Lin.Correct`); the transposes of the Linalg generators are Stage 3. `make profile` 58.6 s in total, no module over 1.2 s among the new ones; emitted code unchanged (`make test-forward`, `make size-forward` identical).
 

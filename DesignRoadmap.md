@@ -80,7 +80,7 @@ be split out.
   base type) for refined domains, not a plain CRDC. Together with items 2's iteration, differentiate
   loops. This overlaps with the AD library extraction
   ([Factorization.md](Factorization.md) §3).
-- **Chosen plan: [ADPlan.md](ADPlan.md)** (2026-12-14; Stages 0–1 and most of 2 done by 2026-12-15, see its §7). Forward and
+- **Chosen plan: [ADPlan.md](ADPlan.md)** (2026-12-14; for the current state and the remaining steps see its §0). Forward and
   reverse mode as the functors into `Σ_C L` and `Σ_C L^op` (CHAD) over a
   typed linear fibre language, both from `Universal`; reverse derived by
   transposition. It supersedes the AD options below where they differ.
