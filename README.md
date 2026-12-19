@@ -14,9 +14,8 @@ through MLIR.
   `IsDerivative`), for scalar bodies and tensor programs alike, so the
   computed gradient is the true gradient, on the domain and away from
   ties of max. This includes the MNIST cross-entropy loss
-  (`NN.Loss.Deriv`). (Being ported: these theorems are stated for the
-  earlier reverse mode `Rᵒ`; the emitted `grad` is proved adjoint to the
-  tangent map, and the restatement for it is [ADPlan.md](ADPlan.md) §0.)
+  (`NN.Loss.Deriv`). The gradient theorems are about `grad` as emitted
+  (`Rᵉ`, the transposed forward mode; [ADPlan.md](ADPlan.md) §0).
 - **Proofs are over abstract scalars** (agda-reals' ordered Heyting
   fields), never Agda floats. Emitted code is correct only up to
   floating-point effects, and every known deviation is listed in
