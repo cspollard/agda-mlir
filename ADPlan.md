@@ -32,7 +32,7 @@ now stated for `Rᵉ`, the code `grad` emits (step 1).
 |---|---|---|
 | 0 | design, spikes, go/no-go | done (go) |
 | 1 | linear fibre language `Syntax.Lin`, dagger, model | done |
-| 2 | forward mode `D⃗`, `E ∘ D⃗ = D` | proved for Body and Linalg; closing decision open (finish line, step 3) |
+| 2 | forward mode `D⃗`, `E ∘ D⃗ = D` | done: proved for Body and Linalg, closed by decision (finish line, step 3, 2026-12-19) |
 | 2b | intrinsics (route C of §2a) | parked |
 | 3 | reverse mode `D⃖ = ᵀ ∘ D⃗` for Body and Linalg | done |
 | 3b | reverse for `Full`, emission, `grad` = `Rᵉ` | done (3b.5, the old code retired, 2026-12-19) |
@@ -62,11 +62,13 @@ After that, work returns to the project-level priority in PLAN.md §4.
    body-level corollaries and `fwd-over-rev` are gone; the consumers import
    the `Semantics` modules; `AD.Reverse.Deriv` is `AD.Model.Deriv`.  See
    §7, "Retiring the old reverse mode".
-3. *Close Stage 2 by decision*: the bundle functor `D`'s fused Linalg rules
-   are the kernel-family overrides of Stage 0c point 5, and `D-correct`
-   (with `T-rel`) is their proof.  Deriving default rules adds nothing
-   while every Linalg generator is a kernel family.  Run
-   `make bench-forward` once to record the baseline.
+3. *Close Stage 2 by decision: done 2026-12-19.*  The bundle functor
+   `D`'s fused Linalg rules are the kernel-family overrides of Stage 0c
+   point 5, and `D-correct` (with `T-rel`) is their proof.  Deriving
+   default rules adds nothing while every Linalg generator is a kernel
+   family, so there is no default rule to test against finite
+   differences.  `make bench-forward` baseline recorded (the shipped
+   rules, variant C, at 1.6–2.7× the primal).  See §7, "Closing Stage 2".
 4. *Merge `dev/AD-restructure` into `main`* (when the user asks), after
    the STYLE.md checklist passes.  The branch also carries the
    equational-theories phase 4a (`fb7a95b`).
@@ -473,7 +475,7 @@ modules under 60 s.
 
 ### Stage 2: forward mode as `D⃗`
 
-*Status: the theorem is proved for Body and Linalg (below, and §7 "Stage 2 progress"); the closing decision is §0, finish line step 3.*
+*Status: done 2026-12-19.  The theorem is proved for Body and Linalg (below, and §7 "Stage 2 progress"); the rest was closed by decision (§0, finish line step 3; §7, "Closing Stage 2").*
 
 Scope: scalar `Body` first, then the Linalg constructors entered as
 hand-written linear generators of `Λ` (`lmap`, `lreduce`, `lscatter`)
@@ -1559,6 +1561,37 @@ as history.
 
 `make profile`: 64.7 s (was 74.0 s), slowest module `AD.Full.Deriv`
 3.9 s, peak resident 1.9 GB.
+
+### Closing Stage 2 (2026-12-19; §0 step 3)
+
+Decision: `D`'s Linalg rules (`AD.Forward.Linalg`: `mapPair`,
+`mapReducePair`, the second pass for max reductions) are the fused
+overrides of Stage 0c, point 5, one per kernel family, and `D-correct`
+with `T-rel` (`AD.Linalg.Lin.Correct`) is their proof.  Every Linalg
+generator is a kernel family, so no default rule (`zip ∘ E (σ , Dσ) ∘
+unzip`) is emitted, and the Stage 2 items that assumed one (the default
+rule's finite-difference test, the derivation of the rules as defaults)
+are dropped.  They return with the first generator that has no fused
+rule.  Emitted forward code is unchanged by Stage 2 (`make test-forward`,
+`make size-forward` identical since 2026-12-15), so "no worse than
+before the stage" holds by construction; the numbers below are the
+baseline for later changes to `D`.
+
+`make bench-forward` (Apple M2 Pro, single thread, LLVM 23.1.7; ms per
+call, ratio to the primal; A, B, C as in `test/forward-bench.sh`; all
+variants agree on the first result):
+
+| workload | primal | A | B | C (shipped) |
+|---|---|---|---|---|
+| sum of sqrt(x²+1)·sin y + cos(xy) | 2.19 | 3.85 (1.76×) | 3.51 (1.61×) | 3.51 (1.61×) |
+| matmul n×n | 5.09 | 12.07 (2.37×) | 41.52 (8.15×) | 12.57 (2.47×) |
+| row max of x⊙y | 0.30 | 0.80 (2.72×) | 1.24 (4.20×) | 0.80 (2.72×) |
+| softmax along rows | 1.71 | 3.48 (2.03×) | 2.72 (1.59×) | 2.79 (1.63×) |
+| two-layer MLP logits | 7.12 | 17.42 (2.45×) | 60.67 (8.52×) | 17.32 (2.43×) |
+
+C is within 5% of the best of A and B on every workload.  B (one
+two-result map) is 3.3–3.5× slower than C on the contractions, as Stage 0c measured
+(MLIR does not fuse multi-result producers).
 
 ### `tanh` baseline: adding a primitive the current way (2026-12-14)
 
