@@ -101,7 +101,7 @@ program = compileᴾ do
 | `make gen` | Build the code generator `build/agda-mlir-gen` (GHC backend) |
 | `make hello poly raw` | Smoke tests: print `hello`, `10`, `10` |
 | `make test-random [N=… SEED=…]` | Random well-typed programs: verify and agree with the oracle |
-| `make test-linalg` | Tensor programs (`linalg.generic`) agree with the oracle; the schedule leaves window scatters alone |
+| `make test-linalg` | Tensor programs (`linalg.generic`) agree with the oracle, including the activation functions of `Surface.Derived` at ±5 and ±100; the schedule leaves window scatters alone |
 | `make test-grad` | Reverse-mode gradients agree with finite differences and, emitted, with the oracle (`grad` is the emission of the transposed forward mode, `AD.Full.Lin.Emit`; the earlier hand-written reverse mode `Rᵒ` was deleted 2026-12-19; it was about 6–7% faster on training: ADPlan.md Stage 3b) |
 | `make size-forward` | Op counts of forward-mode AD (`D f`) against the primal and the reverse mode, before and after fusion |
 | `make test-forward` | Forward-mode derivatives agree with finite differences and, emitted, with the oracle |

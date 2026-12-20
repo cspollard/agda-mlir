@@ -13,6 +13,7 @@
 --   ∣x⊔u-y⊔u∣≤  likewise from below
 --   ∣x-clamp∣≤  clamping t into [l, u] ∋ x keeps it as close to x
 --   ∣-∣-tri     the triangle inequality for distances
+--   #0⇒0<∣x∣    x # 0 ⇒ 0 < ∣ x ∣ (the converse of agda-reals' 0<∣x∣⇒#0)
 ------------------------------------------------------------------------
 
 open import Algebra.Core using (Op₁; Op₂)
@@ -28,13 +29,14 @@ module Upstream.Field.Abs
 
 open import Algebra.Bundles using (CommutativeRing)
 open import Data.Integer.Base using (+_)
-open import Data.Sum.Base using (_⊎_; inj₁; inj₂)
+open import Data.Sum.Base using (_⊎_; inj₁; inj₂; [_,_]′)
+open import Function.Bundles using (module Equivalence)
 
 open IsOrderedHeytingField F
 open import Data.Real.Abstract.Field.Abs F L
   using (∣_∣; ∣+∣≤; ∣*∣≤; ∣∣≤-nonneg; ≤⇒0≤-; ∣∣≤-resp-≈; ∣∣≤-intro; ∣∣≤-upper; ∣∣≤-lower; 0≤bound;
-         x≤∣x∣; ∣∣-cong; ∣x*y∣≈∣x∣*∣y∣; ∣x-y∣≈∣y-x∣)
-open import Data.Real.Abstract.Field.Properties F using (+-mono-≤; +-mono-≤ˡ; -‿anti-≤; square-nonneg)
+         x≤∣x∣; -x≤∣x∣; -0≈0; ∣∣-cong; ∣x*y∣≈∣x∣*∣y∣; ∣x-y∣≈∣y-x∣)
+open import Data.Real.Abstract.Field.Properties F using (+-mono-≤; +-mono-≤ˡ; -‿anti-≤; -‿anti-<; square-nonneg)
 open import Upstream.Field.Properties F using (≤⇒-≤0)
 open import Upstream.Lattice.Properties L using (x≤y⇒x⊓y≈x; y≤x⇒x⊓y≈y; x≤y⇒x⊔y≈y; y≤x⇒x⊔y≈x)
 open import Upstream.Order.Properties isPseudoOrder using (≤⊎>-¬¬; ¬¬-≤)
@@ -126,3 +128,12 @@ convex {ρ} {p} {q} {ε} 0≤ρ ρ≤1 p≤ q≤ =
 ∣-∣-tri : ∀ {x y z a b} → ∣ x - y ∣ ≤ a → ∣ y - z ∣ ≤ b → ∣ x - z ∣ ≤ (a + b)
 ∣-∣-tri {x} {y} {z} xy≤ yz≤ =
   ∣∣≤-resp-≈ (solve 3 (λ x y z → (x :- y) :+ (y :- z) := x :- z) refl x y z) (∣+∣≤ xy≤ yz≤)
+
+#0⇒0<∣x∣ : ∀ {x} → x # 0# → 0# < ∣ x ∣
+#0⇒0<∣x∣ {x} x#0 = [ neg , pos ]′ (Equivalence.to (#⇔<⊎> {x} {0#}) x#0)
+  where
+  pos : 0# < x → 0# < ∣ x ∣
+  pos 0<x = <-≤-trans {0#} {x} {∣ x ∣} 0<x (x≤∣x∣ x)
+
+  neg : x < 0# → 0# < ∣ x ∣
+  neg x<0 = <-≤-trans {0#} {(- x)} {∣ x ∣} (<-respˡ-≈ -0≈0 (-‿anti-< x<0)) (-x≤∣x∣ x)

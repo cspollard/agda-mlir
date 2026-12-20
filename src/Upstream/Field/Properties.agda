@@ -11,6 +11,7 @@
 --   x[1-x]≤1   0 ≤ x ≤ 1 → x·(1 − x) ≤ 1
 --   0<+⇒0<⊎0<  0 < x + y → 0 < x ∨ 0 < y   (cotransitivity)
 --   0<*0<      0 < x → 0 < y → 0 < x · y
+--   ⁻¹-anti-≤  0 < x → x ≤ y → y⁻¹ ≤ x⁻¹
 ------------------------------------------------------------------------
 
 open import Algebra.Core using (Op₁; Op₂)
@@ -26,7 +27,7 @@ open import Data.Sum.Base using (_⊎_; inj₁; inj₂; [_,_]′)
 
 open IsOrderedHeytingField F
 open import Data.Real.Abstract.Field.Properties F
-  using (*-⁻¹-cancelʳ; +-mono-<-≤; +-mono-≤; +-mono-≤ˡ; *-mono-≤-nonneg; +-reflects-<; *-mono-<-pos)
+  using (*-⁻¹-cancelʳ; ⁻¹-inverse; ⁻¹-inverseˡ; 0<⇒0<⁻¹; 0<⇒#0; _⁻¹[_]; +-mono-<-≤; +-mono-≤; +-mono-≤ˡ; *-mono-≤-nonneg; +-reflects-<; *-mono-<-pos)
 
 0<+0≤ : ∀ {x y} → 0# < x → 0# ≤ y → 0# < (x + y)
 0<+0≤ p q = <-respˡ-≈ (+-identityˡ 0#) (+-mono-<-≤ p q)
@@ -52,3 +53,27 @@ x[1-x]≤1 {x} 0≤x x≤1 =
 
 0<*0< : ∀ {x y} → 0# < x → 0# < y → 0# < (x * y)
 0<*0< {x} {y} 0<x 0<y = <-respˡ-≈ (zeroˡ y) (*-mono-<-pos 0<y 0<x)
+
+-- the inverse is antitone on the positives
+⁻¹-anti-≤ : ∀ {x y} (p : x # 0#) (q : y # 0#) → 0# < x → x ≤ y → (y ⁻¹[ q ]) ≤ (x ⁻¹[ p ])
+⁻¹-anti-≤ {x} {y} p q 0<x x≤y =
+  ≤-trans (≤-respˡ-≈ (sym iy≈) (*-mono-≤-nonneg (<⇒≤ (0<⇒0<⁻¹ 0<x p)) bx≤1))
+          (≤-respʳ-≈ (*-identityˡ ix) ≤-refl)
+  where
+  ix iy : A
+  ix = x ⁻¹[ p ]
+  iy = y ⁻¹[ q ]
+
+  0<y : 0# < y
+  0<y = <-≤-trans 0<x x≤y
+
+  0≤iy : 0# ≤ iy
+  0≤iy = <⇒≤ (0<⇒0<⁻¹ 0<y q)
+
+  iy≈ : iy ≈ ((iy * x) * ix)
+  iy≈ = trans (sym (*-identityʳ iy))
+       (trans (*-cong refl (sym (⁻¹-inverse p)))
+              (sym (*-assoc iy x ix)))
+
+  bx≤1 : (iy * x) ≤ 1#
+  bx≤1 = ≤-respˡ-≈ (*-comm x iy) (≤-respʳ-≈ (⁻¹-inverse q) (*-mono-≤-nonneg 0≤iy x≤y))

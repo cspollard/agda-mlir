@@ -45,6 +45,7 @@ the code. Factorization.md §2 and UAT.md §6 point here.
 | `x[1-x]≤1` | `Upstream.Field.Properties` | `Data.Real.Abstract.Field.Properties` | `UAT.Poly.Bernstein` (`Var≤`) | 0 ≤ x ≤ 1 ⇒ x·(1 − x) ≤ 1 |
 | `0<+⇒0<⊎0<` | `Upstream.Field.Properties` | `Data.Real.Abstract.Field.Properties` | `Upstream.Series.Base` (`0<Σ⇒0<`) | 0 < x + y ⇒ 0 < x ∨ 0 < y; from cotransitivity and `+-reflects-<` |
 | `0<*0<` | `Upstream.Field.Properties` | `Data.Real.Abstract.Field.Properties` | `UAT.Act.Leshno` | 0 < x ⇒ 0 < y ⇒ 0 < x · y; from `*-mono-<-pos` |
+| `⁻¹-anti-≤` | `Upstream.Field.Properties` | `Data.Real.Abstract.Field.Properties` | `UAT.Act.Logistic` | 0 < x ≤ y ⇒ y⁻¹ ≤ x⁻¹ (agda-reals has only the point-free `inv-antimono-<` in `Categories.Object.OrderedField`) |
 | `convex` | `Upstream.Field.Abs` | `Data.Real.Abstract.Field.Abs` | `UAT.PL.Interval` | ∣(1−ρ)p + ρq∣ ≤ ε for ρ ∈ [0, 1], ∣p∣, ∣q∣ ≤ ε |
 | `0≤⇒∣x∣≈x` | `Upstream.Field.Abs` | `Data.Real.Abstract.Field.Abs` | `UAT.Poly.Bernstein` | 0 ≤ x ⇒ ∣ x ∣ ≈ x |
 | `≈0⇒∣∣≤` | `Upstream.Field.Abs` | `Data.Real.Abstract.Field.Abs` | `UAT.Poly.Bernstein` (`bounded`) | x ≈ 0, 0 ≤ c ⇒ ∣ x ∣ ≤ c |
@@ -54,6 +55,13 @@ the code. Factorization.md §2 and UAT.md §6 point here.
 | `∣x⊔u-y⊔u∣≤` | `Upstream.Field.Abs` | `Data.Real.Abstract.Field.Abs` | `UAT.PL.Histogram` (`clamp-lip`) | ∣x − y∣ ≤ c ⇒ ∣x ⊔ u − y ⊔ u∣ ≤ c |
 | `∣x-clamp∣≤` | `Upstream.Field.Abs` | `Data.Real.Abstract.Field.Abs` | `UAT.Graph.MPNN` (`round`) | l ≤ x ≤ u, ∣x − t∣ ≤ c ⇒ ∣x − (t ⊔ l) ⊓ u∣ ≤ c: clamping a node state into its box keeps it close |
 | `∣-∣-tri` | `Upstream.Field.Abs` | `Data.Real.Abstract.Field.Abs` | `UAT.Graph.MPNN` | ∣x − y∣ ≤ a, ∣y − z∣ ≤ b ⇒ ∣x − z∣ ≤ a + b |
+| `#0⇒0<∣x∣` | `Upstream.Field.Abs` | `Data.Real.Abstract.Field.Abs` | `UAT.Act.Smooth` | x # 0 ⇒ 0 < ∣ x ∣; the converse of `0<∣x∣⇒#0` |
+| `mvi-ε` | `Upstream.Derivative.MeanValue` | `Data.Real.Abstract.Derivative.Theorems` | `mvi` | IsDerivative l u g g′, ∣ g′ ∣ ≤ M on [ l , u ], x ≤ y there ⇒ ∣ g y − g x ∣ ≤ (M + 1/[1+ n ]) · (y − x), for every n; by induction on a grid, as in `Derivative.Increasing` |
+| `mvi` | `Upstream.Derivative.MeanValue` | `Data.Real.Abstract.Derivative.Theorems` | `UAT.Act.DiffEst` (through `mvi-abs`) | the mean-value inequality ∣ g y − g x ∣ ≤ M · (y − x): the ε is dropped by the Archimedean property; agda-reals has only the local `derivative⇒lip` |
+| `mvi-abs` | `Upstream.Derivative.MeanValue` | `Data.Real.Abstract.Derivative.Theorems` | `UAT.Act.DiffEst` | ∣ g y − g x ∣ ≤ M · ∣ y − x ∣ for any x, y ∈ [ l , u ] (¬¬ split on the order) |
+| `antiderivative` | `Upstream.Derivative.Primitive` | `Data.Real.Abstract.Derivative.Theorems` | `UAT.Act.Smoothing` | Archimedean, Cauchy-complete: l < u and `IsUniformlyContinuous l u f` give G, respecting ≈, with `IsDerivative l u G f`; the limit of piecewise-linear primitives of step approximations (ramps `(z ⊔ 0) ⊓ h`), Cauchy by the local estimate and `Local.global` (a local Lipschitz bound is global; the grid induction of `mvi-ε`, refactored out of it) |
+| `≤-lim` | `Upstream.Derivative.Primitive` | `Data.Real.Abstract.Archimedean` | `antiderivative` | x ≤ y + (1/[1+ j ] + 1/[1+ j ]) for every j ≥ J ⇒ x ≤ y |
+| `riemann-est` | `Upstream.Derivative.Riemann` | `Data.Real.Abstract.Derivative.Theorems` | `UAT.Act.Smoothing` | `IsDerivative p q Q Q′`, n points x + c τ in [ p , q ] with ∣ τ ∣ ≤ 1/[1+ ω m ] ⇒ ∣ (Q (x + n τ) − Q x) − τ Σ_{c<n} Q′ (x + c τ) ∣ ≤ n · (1/[1+ m ] · ∣ τ ∣): a Riemann sum of the derivative approximates the increment (telescoping the cell estimates) |
 | `Within-all⇒≈` | `Upstream.Complete` | `Data.Real.Abstract.Complete` | `UAT.Graph.WL` (`mp-wl`) | in an Archimedean field, x within every 1/(n+1) of y ⇒ x ≈ y |
 | `x⊔0-[-x]⊔0` | `Upstream.Field.Lattice` | `Data.Real.Abstract.Field.Lattice` | `UAT.Net.Deep` (`id-layer`, `max-layer`, `min-layer`) | x ⊔ 0 − (−x) ⊔ 0 ≈ x |
 | `[-x]⊔0` | `Upstream.Field.Lattice` | `Data.Real.Abstract.Field.Lattice` | `UAT.Act.ReLULike` | (− x) ⊔ 0 ≈ x ⊔ 0 − x; from `x⊔0-[-x]⊔0` |

@@ -323,6 +323,48 @@ adds one should add an entry.
   truncated at |z| ≤ √(48 ln 2) ≈ 5.77 (f64: 8.57); `2π` is the float
   nearest to it.
 
+*Activation functions (`Surface.Derived`, UAT phase 7 step 10).* Each is
+proved equal to its abstract counterpart in a lawful model
+(`UAT.Link.Activations`); the emitted f32/f64 code differs from those laws
+as follows. exp, ln, sin, cos are libm (above); `max` and `min` are exact
+(`min x y` is `0 − max (0 − x) (0 − y)`, with exact negation).
+- *logistic* `1 / (1 + exp (0 − x))`. exp (− x) overflows to +∞ for
+  x < −88.7 (f32), giving 0, and rounds 1 + exp (− x) to 1 for x > 16.6
+  (f32; 36.7 at f64), giving exactly 1. The true values there are below
+  3.7e-39 resp. within 2⁻²⁴ of 1: the absolute error is below 2⁻²⁴ (f32),
+  but the tail's relative error is 100% (the value is subnormal or 0). The
+  theorems say nothing about overflow (above).
+- *tanh* `1 − 2 / (exp (2 x) + 1)` (the older combinator, now also linked):
+  exact at ±∞, but for |x| below about 1e-3 the subtraction loses relative
+  accuracy (absolute error up to 2⁻²⁴, so a relative error of 6e-5 at
+  x = 1e-3 and growing as x → 0, where tanh x ≈ x).
+- *softplus* `max (x, 0) + ln (1 + exp (0 − max (x, 0 − x)))`, not
+  `ln (1 + exp x)` (∞ for x ≳ 88.7 at f32). The argument of exp is ≤ 0, so
+  no overflow, but `1 + exp (− |x|)` rounds to 1 once |x| ≳ 16.6 (f32;
+  36.7 at f64), so for x ≪ 0 the result is 0 where softplus x ≈ exp x > 0;
+  in general ln of a number within 2⁻²⁴ of 1 has absolute error up to 2⁻²⁴
+  (no `log1p`). Absolute error ≤ about 6e-8 (f32), relative error large
+  where softplus x is below 1e-3.
+- *ELU* `max (x, 0) + (p / q) (exp (min (x, 0)) − 1)`: exp's argument is ≤ 0,
+  so no overflow; `exp y − 1` cancels for |y| ≪ 1 (no `expm1`): absolute
+  error up to 2⁻²⁴ (times the slope).
+- *SiLU* `x · logistic x` inherits the logistic function's tails: for
+  x < −88.7, `x · 0 = −0` where the true value x · exp x is below 1e-36.
+- *leaky ReLU and ELU slopes* `(p / q)` is computed as a float quotient of
+  two literals (rounded); the theorems are about the model's `÷` of the two
+  numerals (`UAT.Link.Activations.slope`) and ask for `0 ≤ slope`,
+  `slope < 1` of that value. The hard sigmoid (a clamp) and ReLU are exact.
+- The model of these proofs is `LawfulReal` (exp/ln laws, `÷` dividing away
+  from 0, `−` as `+ −`) with `LawfulDeriv` and `LawfulTies` (max at ties is the
+  lattice join, as for ReLU); `LawfulTies` is needed only for the activations
+  that use `max`.
+- Tests: `make test-linalg` compares each at f32 and f64 with the oracle
+  (relative 1e-5 at f32, 1e-12 at f64, plus 1e-30 absolute) on −5 … 5 and, except
+  softplus, on −100 … 100, where the tails above occur (the oracle computes
+  in double, so the overflowed or underflowed values agree up to the
+  absolute slack). Softplus is not compared at ±100: its deviation is
+  absolute, about 6e-8, which a relative tolerance would reject.
+
 *Compilation (rewrites below the verified layer).*
 - No `fastmath` flags are emitted, so MLIR's own folding respects IEEE
   (it does not fold `x + 0`).
@@ -1065,8 +1107,18 @@ to MLIR's dead-code removal).
    universal on intervals are universal on boxes (`ridge-uat`,
    `UAT.Act.Ridge`), so `ReLU-UAT d` holds for every d (`relu-uat-all`);
    Leshno's converse (universal on [0, 1] ⇒ `NonPoly σ`) is proved
-   (`UAT.Act.Leshno`). Next: phase 7, steps 6, 7 and the forward direction
-   of 8 (smooth σ, smoothing by B-splines, Leshno's theorem).
+   (`UAT.Act.Leshno`). Step 6 done: smooth σ with a chain of derivatives
+   and σ⁽ᵏ⁾(b) # 0 is universal on every box (`smooth-uat`,
+   `UAT.Act.Smooth`), via a mean-value inequality staged for agda-reals.
+   Steps 7 and 8 done: Leshno's theorem (`leshno`, `UAT.Act.Leshno`):
+   a σ uniformly continuous on every interval gives universal shallow
+   networks iff it is not a polynomial, over a Cauchy complete
+   Archimedean field, via differences of antiderivatives
+   (`UAT.Act.Smoothing`). Step 9 done: logistic, tanh, hard sigmoid, SiLU, GELU,
+   ELU, softplus, leaky ReLU, exp, sin, cos are universal (`UAT.Act.*`).
+   Step 10 done: the links are generalised to any program activation
+   (`UAT.Link.ActMLP`, `ActDeep`) and proved for the compiler's logistic, tanh,
+   SiLU, clamp, leaky ReLU, ELU, softplus, exp, sin, cos (`UAT.Link.Activations`).
    For the compiler, a deep-sets model in NN (φ on a batch, a sum
    over it, ρ) would let `UAT.Link.Set` carry the theorem over.
    Planned (2026-12-19): phase 7, general activations, up to the
@@ -1383,8 +1435,16 @@ activations as instances of its hypothesis. Step 5 (`UAT.Act.Ridge`,
 with `Diff`, `Sum`, `RidgeSum`, `Shallow`) gives shallow universality
 in every dimension from dimension one, by writing Bernstein polynomials
 as sums of ridge powers. The converse half of Leshno's theorem is done
-(`UAT.Act.Leshno`); its forward half (continuous non-polynomial σ is
-universal, made constructive) is planned: steps 6 and 7.
+(`UAT.Act.Leshno`). Step 6 (`UAT.Act.Smooth`, `UAT.Act.DiffEst`) gives
+universality for smooth σ with a chain of derivatives f⁽ᵏ⁾(b) # 0. Steps 7
+and 8 (`UAT.Act.Smoothing`, `Tower`, `SmoothApprox`, `Substitute`) smooth a
+uniformly continuous non-polynomial σ by differences of antiderivatives
+(`Upstream.Derivative.Primitive`, which needs Cauchy completeness), giving the
+forward half of Leshno's theorem and the equivalence (`leshno`).
+Step 9 (`UAT.Act.Rescale`, `Logistic`, `Piecewise`, `Gated`, `SiLU`, `ELU`,
+`Softplus`, `ExpSmooth`, `SinSmooth`) proves universality for the logistic
+function, tanh, the hard sigmoid, SiLU, GELU (for any distribution-like Φ), ELU,
+softplus, leaky ReLU, exp, sin and cos.
 
 ### Pseudo-random numbers (RNG)
 
@@ -2001,6 +2061,13 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 - CSE inside region bodies.
 
 ## 5. Status
+
+**2026-12-20 (universal approximation, phase 7, step 10: general activations in the compiler; [UAT.md](UAT.md)):** `UAT.Link.ActMLP.Act f σ sem` and `UAT.Link.ActDeep.Act f σ sem` generalise phases 2 and 3 from relu to a program activation `f : Body₁ s` (applied by the new `NN.Activation.actᵗ`, `map₁ id′ f`, of which `NN.MLP.relu` is the case `max a 0`: same term, so the NN code, the emitted programs and the MNIST numbers are unchanged) whose reference semantics is an abstract σ (`sem : v ≈ x → ⟦ f ⟧ (v , tt) ≈ σ x`), in a model with `LawfulReal` and `LawfulDeriv`: `mlp-link`, `mlp-universal : Shallow-UAT σ d l u → …`, `deep-link` (against `⟦ N ⟧ᵈ⟨ σ ⟩`), `deep-universal : DeepUAT σ d D l u → …`. `UAT.Link.MLP` and `Deep` are the relu instances with unchanged names and types. `UAT.Link.Activations` (also `LawfulTies`) proves `sem` for the programs of `Surface.Derived` (`logistic`, `tanh`, `silu`, `hardSigmoid`, `leakyReLU p q`, `elu p q`, `softplus`, with `neg`, `min` = − max (− x) (− y), `abs`) against `UAT.Act.*`, and gives `<name>-uat-mlp` (shallow, every dimension) and `<name>-uat-deep` (⌈log₂ (d + 1)⌉ + 1 hidden layers) for these and for exp, sin, cos. Softplus's program is `max (x, 0) + ln (1 + exp (− ∣x∣))` (no overflow), proved equal to `ln (1 + exp x)` by exp-injectivity; `UAT.Act.Softplus` is generalised from agda-reals' constructed log to any `IsLog`, so it no longer needs Cauchy completeness. New §1.8 entry: activation functions (tails of logistic and softplus, tanh and ELU cancellation near 0). Tests: 13 activation cases at f32 and f64 in `make test-linalg` (±5, and ±100 where exp overflows), against the oracle; checked to fail on a changed value. Not done: GELU and Mish programs (no erf), deep links at depth d + 1 for the new activations. `make profile` 149.8 s from scratch (peak 2.50 GB), slowest new modules `UAT.Link.Activations` 1.6 s, `UAT.Act.Softplus` 0.95 s (slowest overall `UAT.SetD`, 8.6 s). Checklist: `make check`, `upstream`, `test-linalg`, `test-grad`, `test-io`, `test-random N=50 SEED=31`, `test-rng`, `mnist` (96.84%, 96.88%, 100% agreement), `mnist-train` (97.51%), `mnist-train-cnn` (97.43%) pass. Phase 7 is complete.
+
+**2026-12-20 (universal approximation, phase 7, step 9: concrete activations; [UAT.md](UAT.md)):** `Shallow-UAT σ d l u` for every d, l, u (module parameters F, L and the structure named) for: `UAT.Act.Logistic.logistic-uat`/`tanh-uat : IsArchimedean → ∀ d l u → …` (`IsNaturalExp`; logistic x = (1 + exp (− x))⁻¹ is `Sigmoidal`, B = 1, Y n = n, tails from 1 + y ≤ exp y, the upper tail by the symmetry logistic x + logistic (− x) = 1; tanh x = 2 logistic (2 x) − 1 by the new `UAT.Act.Rescale.rescale-uat`, which turns a σ-network into a τ-network for τ x = a σ(c x) + e); `UAT.Act.Piecewise.hardSigmoid-uat` (the clamp (x ⊔ 0) ⊓ 1) and `leakyReLU-uat` (arch → 0 ≤ α → α < 1 → …; lattice only); `UAT.Act.Gated` (`Gated C g ⇒ ReLULike C (x · g x)`, `SymGate`, `gelu-uat` for any Φ with `SymGate C Φ`: agda-reals has no erf), `UAT.Act.SiLU.silu-uat`, `UAT.Act.ELU.elu-uat` (0 ≤ α), `UAT.Act.Softplus.softplus-uat` (needs `IsCauchyComplete` for agda-reals' `Logs`; bound 1 read off exp, not log); `UAT.Act.ExpSmooth.exp-uat` and `UAT.Act.SinSmooth.sin-uat`/`cos-uat` (`IsTrig`; derivatives cycle sin, cos, − sin, − cos, all apart from 0 at q = ½ by `sin-small`/`cos-small`) by `smooth-uat`. Not done: Mish and the Gaussian (UAT.md §4, step 9). Staged: `⁻¹-anti-≤` (`Upstream.Field.Properties`), 63 staged lemmas. `make profile` 142.5 s from scratch (peak 2.48 GB), slowest new modules `UAT.Act.Logistic` 0.85 s, `UAT.Act.SinSmooth` 0.79 s (slowest overall `UAT.SetD`, 8.2 s). No new float deviations (the theorems are about abstract reals). Next: step 10 (the link to the compiler's activations).
+**2026-12-20 (universal approximation, phase 7, steps 7 and 8: smoothing and Leshno's theorem; [UAT.md](UAT.md)):** `UAT.Act.Leshno.leshno : IsArchimedean → IsCauchyComplete → (σ : Op₁ A) → Cong σ → (∀ l u → IsUniformlyContinuous l u σ) → NonPoly σ ⇔ (∀ d l u → Shallow-UAT σ d l u)` (and `leshno-⇒`, `leshno-1` for dimension one on [0, 1]); `leshno-⇒` is `UAT.Act.Smoothing.smoothing-uat`, from `smoothing-approx-pow : … → NonPoly σ → ApproxPow σ` and `Ridge.pow-uat`. The plan's B-spline convolution with a Riemann integral is replaced by differences of iterated antiderivatives: for Δ[ k ] h σ x₀ # 0, the tower f 0, …, f k = σ of antiderivatives (`UAT.Act.Tower`) and g = h⁻ᵏ Δ[ k ] h (f 0) has a chain of derivatives with g⁽ᵏ⁾(x₀) # 0 (`Δ[]-derivative`), so step 6's network for tᵏ applies to g (`Smooth.mono-approx-shape`, the shape-exposing form of `mono-approx`); g is a limit of σ-networks, by induction on k with Riemann sums of the derivative (`UAT.Act.SmoothApprox.approx-tower`); substituting the σ-networks into the g-network costs (Σ ∣cⱼ∣) times their error (`UAT.Act.Substitute.subst-err`), chosen after the g-network. `Smoothing.h-apart` shows h # 0 from Δ[ k ] h σ x₀ # 0 by cotransitivity and uniform continuity. New hypothesis: **Cauchy completeness**, used only by `Upstream.Derivative.Primitive.antiderivative` (the limit of piecewise-linear primitives with ramps relu z − relu (z − h); `primitive` is an Agda keyword); σ uniformly continuous on every interval is a hypothesis. `Upstream.Derivative.MeanValue` gains `Local.global` (grid induction refactored out). Staged: `antiderivative`, `≤-lim`, `riemann-est`, 62 staged lemmas. `make profile` 145 s from scratch (peak 2.5 GB), slowest new modules `Upstream.Derivative.Primitive` 3.9 s, `UAT.Act.SmoothApprox` 2.9 s, `UAT.Act.Smoothing` 2.2 s (slowest overall `UAT.SetD`, 8.6 s). Not done: a polynomial σ gives no universal fixed-depth networks. Next: step 9 (instances: logistic, tanh, softplus, …) and step 10.
+
+**2026-12-20 (universal approximation, phase 7, step 6: smooth activations; [UAT.md](UAT.md)):** `UAT.Act.Smooth.smooth-uat : IsArchimedean → (σ : Op₁ A) → Cong σ → SmoothNonPoly σ → ∀ d l u → Shallow-UAT σ d l u`, where `SmoothNonPoly σ` gives, for every k, a point b, a radius 1/[1+ r ] and a chain σ = f 0, …, f k of `IsDerivative`s on [b − 1/[1+ r ], b + 1/[1+ r ]] with f k b # 0; `smooth-nonpoly-∞` is the case of derivatives of all orders on every interval. Steps: `UAT.Act.Ridge` is refactored so that monomials are all it needs (`ApproxPow σ`, `pow-uat`; `ridge-uat` is the corollary, `approx-pow` goes from universality on intervals); `Upstream.Derivative.MeanValue` proves the mean-value inequality (`mvi-ε`, `mvi`, `mvi-abs`) by the grid induction of agda-reals' `Derivative.Increasing`; `UAT.Act.DiffEst` shows Δ[ j ] η has derivative Δ[ j ] η h′ on smaller intervals (`Δ[]-derivative`) and that Δ[ k ] η f₀ is within ε ρᵏ of ηᵏ f k, uniformly on a ball of radius ρ ≥ ∣η∣ (`est`; η of either sign); `UAT.Act.Smooth.mono-approx` makes the k-th difference in the weight, scaled by q = (1 + J)ᵏ·(f k b)⁻¹, a (k+1)-unit network within 1/[1+ n ] of tᵏ on [−R, R]. Deviations from the plan: no uniform continuity of f k is needed (the first-order term is the derivative estimate of f k₋₁), and the estimate is stated for a ball, so negative steps need no case split. Staged: `mvi-ε`, `mvi`, `mvi-abs` (`Upstream.Derivative.MeanValue`, target `Derivative.Theorems`), `#0⇒0<∣x∣` (`Upstream.Field.Abs`), 59 staged lemmas. `make profile` 133 s from scratch (peak 2.6 GB), slowest new modules `UAT.Act.DiffEst` 2.3 s, `UAT.Act.Smooth` 2.1 s, `Upstream.Derivative.MeanValue` 1.8 s (slowest overall `UAT.SetD`, 8.8 s). No concrete σ is an instance yet (step 9). Next: step 7 (smoothing) and the forward direction of step 8.
 
 **2026-12-20 (universal approximation, phase 7, steps 5 and 8⇐: ridge functions, and Leshno's converse; [UAT.md](UAT.md)):** `UAT.Act.Ridge.ridge-uat : IsArchimedean → (σ : Op₁ A) → Cong σ → (∀ l u → Shallow-UAT σ 1 l u) → ∀ d l u → Shallow-UAT σ d l u`, and in `UAT.Act.Shallow` `relu-uat-all : IsArchimedean → ∀ d l u → ReLU-UAT d l u` (phase 0's statement in full), `shallow-uat : ApproxReLU σ → ∀ d l u → Shallow-UAT σ d l u` and the ReLU-like, leaky and sigmoidal instances. The route avoids monomials: `UAT.Act.RidgeSum.RS d f` ("f is a finite sum of ridge powers c·(w·x + β)ᵏ", an inductive predicate) is closed under sums, scalars and products, the product of two ridge powers being a sum of ridge powers by polarization, n!·sᵖ·tᵠ = Σ_b Σ_c Sg p b·Sg q c·(b·s + c·t)ⁿ (`UAT.Act.Diff.polar`, from Δ[ p ] s (Δ[ q ] t xⁿ) 0 = n!·sᵖ·tᵠ); Bernstein polynomials on boxes (`Bernᴮ`) are then ridge sums by induction on the de Casteljau recursion (`RS-Bernᴮ`). `UAT.Act.Ridge` approximates each ridge power c·(w·x + β)ᵏ by the one-dimensional theorem on [−R, R] (uniformly continuous with the modulus n ⊗ Λ, `pow-lip`) composed with the form (`UAT.Act.Sum.precomp`), and sums the networks (`⊕`). `UAT.Act.Diff` has the polynomial theory behind it, with no coefficient lists: polynomials of degree < r in Horner form (`Lt`), Δ lowers the degree, Δ[ k ] kills degree < k and takes xᵏ to k!·hᵏ, the expansion Δ[ k ] h f x = Σⱼ Sg k j·f(x + j h), and Σⱼ ∣Sg k j∣ ≤ 2ᵏ (`Δ[]-bound`): the step 8 inputs of UAT.md §5. With these `UAT.Act.Leshno.leshno-⇐ : IsArchimedean → Shallow-UAT σ 1 0ᵖ 1ᵖ → NonPoly σ` (σ respecting ≈): a network within 1/[1+ n ] of xᵏ on [0, 1] has k-th difference (step 1/k) at least ½ k!/kᵏ, which is a positive sum over its units of cⱼ times a k-th difference of σ, so some such difference is apart from 0. Deviation from the plan: step 8's converse was done before steps 6 and 7, which it does not need. Step 6 as planned does not work as sketched: the first-order bound gives a k-th difference error only O(ε·h) (the remainder's differences are not small); the proof needs the mean-value inequality (∣g(y + h) − g(y)∣ ≤ M∣h∣ if ∣g′∣ ≤ M), which agda-reals lacks. Staged: `0<+⇒0<⊎0<`, `0<*0<` (`Upstream.Field.Properties`), `0<Σ⇒0<` (`Upstream.Series.Base`), 55 staged lemmas. `make profile` 119.7 s from scratch (peak 2.5 GB), slowest new modules `UAT.Act.Diff` 2.9 s, `UAT.Act.Leshno` 1.5 s (slowest overall still `UAT.SetD`, 8.2 s). Next: step 6 (with a mean-value inequality), then step 7 (Riemann integral staged in Upstream) and the forward direction of step 8.
 

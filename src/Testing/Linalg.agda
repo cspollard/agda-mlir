@@ -11,7 +11,15 @@
 --   unfused pipelines reduce ∘ map, and the same after the proven
 --     `fuse` pass (Signature.Linalg.Fuse);
 -- and at f32/f64 only: softmax along rows and columns (NN.Softmax),
--- also after `fuse`, a max reduction, and a map using sub/div/exp.
+-- also after `fuse`, a max reduction, a map using sub/div/exp, and the
+-- activation functions of Surface.Derived (tanh, logistic, hardSigmoid,
+-- leakyReLU, silu, elu, softplus) on 11 inputs a − 5 (−5 … 5) and, for
+-- all but softplus, on 20 a − 100 (−100 … 100, where exp overflows or
+-- underflows at f32 and the stable forms matter).  Softplus is not
+-- compared at the wide range: its stable form max (x, 0) + log (1 +
+-- exp (−∣x∣)) differs from the exact value by up to 2⁻²⁴ in absolute
+-- terms (log of a number rounded to 1; PLAN.md §1.8), which a relative
+-- tolerance cannot accept where the value is below 1e-3.
 -- Each is emitted as a func; main builds the inputs as dense
 -- constants, calls it, and prints every output element in row-major
 -- order.  `expected` prints the oracle's values (Semantics.Float).
@@ -49,6 +57,8 @@ open import Signature.Real using (Body)
 import Syntax.Free Body as A
 open import NN.Softmax using (softmax; softmaxPF; softmaxNaive)
 import Surface.Linalg as Su
+import Surface.Derived as Sd
+import Syntax.Term Body as B
 open import Signature.Linalg.Einsum using (einsum)
 import Signature.Linalg.Named as N
 import Signature.Linalg.Conv as C
@@ -238,6 +248,32 @@ cnn s fl =
   ∘ gen (C.conv2d s 1 1 {1} {3} {3} {1} {1} {2} {2})
   where open Su.Float s fl
 
+-- A pointwise activation on 11 inputs, after an affine change of the
+-- inputs 0 … 10 (value 3k mod 11 is a permutation of them).
+activation : ∀ s .(fl : True (Ar.isFloat s)) → ℕ → ℕ →
+             (∀ {Γ} → B.Tm Γ (Ar.S s) → B.Tm Γ (Ar.S s)) → Case
+activation s fl scale shift f =
+  mkCase s (ι 11 ∷ []) (ι 11)
+    (Su.fun₁ (λ x → Su.map₁ Su.id′ (λ a → f ((Su.lit scale Su.* a) - Su.lit shift)) x) ∘ L.π₁)
+  where open Su.Float s fl
+
+activations : ∀ s .(fl : True (Ar.isFloat s)) → List Case
+activations s fl =
+    activation s fl 1 5 (Sd.tanh s fl)
+  ∷ activation s fl 1 5 (Sd.logistic s fl)
+  ∷ activation s fl 1 5 (Sd.hardSigmoid s fl)
+  ∷ activation s fl 1 5 (Sd.leakyReLU s fl 1 100)
+  ∷ activation s fl 1 5 (Sd.silu s fl)
+  ∷ activation s fl 1 5 (Sd.elu s fl 1 1)
+  ∷ activation s fl 1 5 (Sd.softplus s fl)
+  ∷ activation s fl 20 100 (Sd.tanh s fl)
+  ∷ activation s fl 20 100 (Sd.logistic s fl)
+  ∷ activation s fl 20 100 (Sd.hardSigmoid s fl)
+  ∷ activation s fl 20 100 (Sd.leakyReLU s fl 1 100)
+  ∷ activation s fl 20 100 (Sd.silu s fl)
+  ∷ activation s fl 20 100 (Sd.elu s fl 1 1)
+  ∷ []
+
 -- Float-only programs.  softmax is written in the surface syntax
 -- (m and e shared: 4 generics), softmaxPF point-free (6 generics).
 forFloat : (s : Scalar) → .(fl : True (Ar.isFloat s)) → List Case
@@ -259,7 +295,7 @@ forFloat s fl =
   ∷ mkCase s (ι 2 ⊗ ι 3 ∷ ι 2 ⊗ ι 3 ∷ []) (ι 2 ⊗ ι 3)                              -- (x - y) / exp y
       (Su.fun₂ (λ x y → Su.map₂ Su.id′ Su.id′ (λ a b → (a - b) / exp b) x y)
         ∘ L.⟨ L.π₁ , L.π₁ ∘ L.π₂ ⟩)
-  ∷ []
+  ∷ activations s fl
   where open Su.Float s fl
 
 cases : List Case

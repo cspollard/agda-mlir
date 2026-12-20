@@ -1,14 +1,21 @@
 {-# OPTIONS --without-K --safe #-}
 
 ------------------------------------------------------------------------
--- Leshno, Lin, Pinkus and Schocken (UAT.md, phase 7, step 8): the
--- converse direction only.  A σ whose shallow networks are universal
+-- Leshno, Lin, Pinkus and Schocken (UAT.md, phase 7, step 8), both
+-- directions.  The converse: a σ whose shallow networks are universal
 -- on [0, 1] is not a polynomial:
 --
 --   leshno-⇐   IsArchimedean → Shallow-UAT σ 1 0ᵖ 1ᵖ → NonPoly σ
 --              (for σ respecting ≈)
 --
--- Constructive.  Fix k.  The target xᵏ is within 1/[1+ n ] of a network
+-- and, for σ uniformly continuous on every interval, with the field
+-- Cauchy complete (the antiderivatives of UAT.Act.Smoothing):
+--
+--   leshno-⇒   NonPoly σ → ∀ d l u → Shallow-UAT σ d l u
+--   leshno     NonPoly σ ⇔ (∀ d l u → Shallow-UAT σ d l u)
+--   leshno-1   NonPoly σ ⇔ Shallow-UAT σ 1 0ᵖ 1ᵖ
+--
+-- The converse is constructive.  Fix k.  The target xᵏ is within 1/[1+ n ] of a network
 -- N on [0, 1], n chosen so that 2ᵏ/[1+ n ] ≤ ½ k!·hᵏ, h = 1/k.  The k-th
 -- difference with step h at 0 of xᵏ is k!·hᵏ (UAT.Act.Diff), and that of
 -- N − xᵏ is at most 2ᵏ/[1+ n ] (Δ[]-bound), so that of N is positive.
@@ -41,7 +48,7 @@ open import Data.Nat.Base as ℕ using (ℕ; zero; suc; s≤s)
 import Data.Nat.Properties as ℕP
 open import Data.Product.Base using (Σ-syntax; _,_; _×_; proj₁; proj₂)
 open import Data.Sum.Base using (_⊎_; inj₁; inj₂; [_,_]′)
-open import Function.Bundles using (module Equivalence)
+open import Function.Bundles using (module Equivalence; _⇔_; mk⇔)
 
 open IsOrderedHeytingField F
 open import Data.Real.Abstract.Field.Properties F
@@ -52,7 +59,8 @@ open import Upstream.Field.Properties F using (0<*0<)
 open import Upstream.Series.Base F L using (0<Σ⇒0<)
 open import Data.Real.Abstract.Derivative.Base F L using (_∈[_,_]; mk∈)
 open import Data.Real.Abstract.Archimedean F using (IsArchimedean; fromℕ; 0≤fromℕ; fromℕ-mono-≤; 0<fromℕ-suc)
-open import Data.Real.Abstract.Complete F using (1/[1+_]; 1/[1+]-inverse; 0<1/[1+])
+open import Data.Real.Abstract.Complete F using (1/[1+_]; 1/[1+]-inverse; 0<1/[1+]; IsCauchyComplete)
+open import Data.Real.Abstract.Continuity F L using (IsUniformlyContinuous)
 open import Data.Real.Abstract.Field.Modulus F
   using (_⊗_; bound-ℕ; small-ℕ; 0≤1/[1+]; 1/[1+]-half)
 open import Upstream.Field.Modulus F using (*1/[1+]-⊗≤)
@@ -66,6 +74,7 @@ open import UAT.Act.Base F L
 open import UAT.Act.Diff F L
   using (pow; pow-cong; pw; pw-cong; fac; facA; Δ[]-pow-top; Δ[]-bound; Δ[]-Σ; pow-lip; pow-nonneg; 2A)
 open import UAT.Act.RidgeSum F L using (inv-fac)
+open import UAT.Act.Smoothing F L using (smoothing-uat)
 open import UAT.Poly.Bernstein F L using (0ᵖ; 1ᵖ)
 
 private
@@ -237,3 +246,24 @@ module _ (σ : Op₁ A) (cσ : Cong σ) where
       go (x₀ , h , p) =
         [ (λ q → x₀ + h , 0# , q) , (λ q → x₀ , 0# , #-sym q) ]′
           (#-cotrans (Equivalence.from #⇔-#0 p) 0#)
+
+------------------------------------------------------------------------
+-- The forward direction, and the equivalence (step 7 gives it)
+
+module _ (arch : IsArchimedean) (CC : IsCauchyComplete) (σ : Op₁ A) (cσ : Cong σ)
+         (ucσ : ∀ l u → IsUniformlyContinuous l u σ) where
+
+  -- A continuous σ that is not a polynomial gives universal shallow
+  -- networks on every box, in every dimension.
+  leshno-⇒ : NonPoly σ → ∀ d l u → Shallow-UAT σ d l u
+  leshno-⇒ = smoothing-uat arch CC σ cσ ucσ
+
+  -- Leshno, Lin, Pinkus and Schocken: for σ uniformly continuous on every
+  -- interval, σ is not a polynomial (NonPoly) if and only if shallow
+  -- σ-networks are universal, in one dimension on [0, 1] or in every
+  -- dimension on every box.
+  leshno : NonPoly σ ⇔ (∀ d l u → Shallow-UAT σ d l u)
+  leshno = mk⇔ leshno-⇒ (λ U → leshno-⇐ σ cσ arch (U 1 0ᵖ 1ᵖ))
+
+  leshno-1 : NonPoly σ ⇔ Shallow-UAT σ 1 0ᵖ 1ᵖ
+  leshno-1 = mk⇔ (λ NP → leshno-⇒ NP 1 0ᵖ 1ᵖ) (leshno-⇐ σ cσ arch)
