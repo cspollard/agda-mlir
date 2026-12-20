@@ -56,6 +56,14 @@ open import Signature.Arith as Ar using (Arith; literal)
 open import Signature.Real using (Body)
 import Syntax.Free Body as A
 open import NN.Softmax using (softmax; softmaxPF; softmaxNaive)
+open import NN.Layer using (model)
+import NN.Stack as St
+import NN.Set as NSet
+import NN.Graph as NG
+import NN.LayerNorm as NL
+import NN.Attention as NA
+import NN.Transformer as NT
+import Data.Vec.Base as Vec
 import Surface.Linalg as Su
 import Surface.Derived as Sd
 import Syntax.Term Body as B
@@ -274,6 +282,118 @@ activations s fl =
   ∷ activation s fl 20 100 (Sd.elu s fl 1 1)
   ∷ []
 
+-- Pieces of the deep-sets, graph and attention models (NN.Stack,
+-- NN.Set, ...): a dense layer over a batch of shape ι 2 ⊗ ι 3, and a
+-- deep-sets network (4 elements of dimension 2, φ: 2 → 3 → 3, ρ: 3 → 2 → 1)
+-- with a shifted ReLU max (a − 20, 0), whose parameters are the inputs
+-- after the elements.
+module Models (s : Scalar) .(fl : True (Ar.isFloat s)) where
+  open Su.Float s fl
+
+  p₀ : ∀ {A B C D E F G H I : Prod} → Ins (A ∷ B ∷ C ∷ D ∷ E ∷ F ∷ G ∷ H ∷ I ∷ []) s L.⇒ Tsr A s
+  p₀ = L.π₁
+  p₁ : ∀ {A B C D E F G H I : Prod} → Ins (A ∷ B ∷ C ∷ D ∷ E ∷ F ∷ G ∷ H ∷ I ∷ []) s L.⇒ Tsr B s
+  p₁ = L.π₁ ∘ L.π₂
+  p₂ : ∀ {A B C D E F G H I : Prod} → Ins (A ∷ B ∷ C ∷ D ∷ E ∷ F ∷ G ∷ H ∷ I ∷ []) s L.⇒ Tsr C s
+  p₂ = L.π₁ ∘ L.π₂ ∘ L.π₂
+  p₃ : ∀ {A B C D E F G H I : Prod} → Ins (A ∷ B ∷ C ∷ D ∷ E ∷ F ∷ G ∷ H ∷ I ∷ []) s L.⇒ Tsr D s
+  p₃ = L.π₁ ∘ L.π₂ ∘ L.π₂ ∘ L.π₂
+  p₄ : ∀ {A B C D E F G H I : Prod} → Ins (A ∷ B ∷ C ∷ D ∷ E ∷ F ∷ G ∷ H ∷ I ∷ []) s L.⇒ Tsr E s
+  p₄ = L.π₁ ∘ L.π₂ ∘ L.π₂ ∘ L.π₂ ∘ L.π₂
+  p₅ : ∀ {A B C D E F G H I : Prod} → Ins (A ∷ B ∷ C ∷ D ∷ E ∷ F ∷ G ∷ H ∷ I ∷ []) s L.⇒ Tsr F s
+  p₅ = L.π₁ ∘ L.π₂ ∘ L.π₂ ∘ L.π₂ ∘ L.π₂ ∘ L.π₂
+  p₆ : ∀ {A B C D E F G H I : Prod} → Ins (A ∷ B ∷ C ∷ D ∷ E ∷ F ∷ G ∷ H ∷ I ∷ []) s L.⇒ Tsr G s
+  p₆ = L.π₁ ∘ L.π₂ ∘ L.π₂ ∘ L.π₂ ∘ L.π₂ ∘ L.π₂ ∘ L.π₂
+  p₇ : ∀ {A B C D E F G H I : Prod} → Ins (A ∷ B ∷ C ∷ D ∷ E ∷ F ∷ G ∷ H ∷ I ∷ []) s L.⇒ Tsr H s
+  p₇ = L.π₁ ∘ L.π₂ ∘ L.π₂ ∘ L.π₂ ∘ L.π₂ ∘ L.π₂ ∘ L.π₂ ∘ L.π₂
+  p₈ : ∀ {A B C D E F G H I : Prod} → Ins (A ∷ B ∷ C ∷ D ∷ E ∷ F ∷ G ∷ H ∷ I ∷ []) s L.⇒ Tsr I s
+  p₈ = L.π₁ ∘ L.π₂ ∘ L.π₂ ∘ L.π₂ ∘ L.π₂ ∘ L.π₂ ∘ L.π₂ ∘ L.π₂ ∘ L.π₂
+
+  shiftedReLU : Su.Body₁ s
+  shiftedReLU = λ a → max (a - Su.lit 20) (Su.lit 0)
+
+  -- denseᶻ on the batch shape ι 2 ⊗ ι 3: x (2×3×4), W (4×2), b (2).
+  denseZ : Ins ((ι 2 ⊗ ι 3) ⊗ ι 4 ∷ ι 4 ⊗ ι 2 ∷ ι 2 ∷ []) s L.⇒ Tsr ((ι 2 ⊗ ι 3) ⊗ ι 2) s
+  denseZ = Su.fun₃ (λ x w b → St.denseᶻ {Z = ι 2 ⊗ ι 3} (λ _ _ → _) x (w Su., b))
+           ∘ L.⟨ L.π₁ , L.⟨ L.π₁ ∘ L.π₂ , L.π₁ ∘ L.π₂ ∘ L.π₂ ⟩ ⟩
+
+  setNet : Ins (ι 4 ⊗ ι 2 ∷ ι 2 ⊗ ι 3 ∷ ι 3 ∷ ι 3 ⊗ ι 3 ∷ ι 3 ∷ ι 3 ⊗ ι 2 ∷ ι 2 ∷ ι 2 ⊗ ι 1 ∷ ι 1 ∷ []) s
+           L.⇒ Tsr (ι 1 ⊗ ι 1) s
+  setNet = model (NSet.setNet s fl shiftedReLU 4 2 (3 Vec.∷ Vec.[]) 3 (2 Vec.∷ Vec.[]) 1 _ (λ _ _ → _) (λ _ _ → _))
+           ∘ L.⟨ p₀ , L.⟨ L.⟨ L.⟨ p₁ , p₂ ⟩ , L.⟨ p₃ , p₄ ⟩ ⟩ , L.⟨ L.⟨ p₅ , p₆ ⟩ , L.⟨ p₇ , p₈ ⟩ ⟩ ⟩ ⟩
+
+-- A message-passing network on 3 nodes (NN.Graph): one round (edge
+-- features 2, node states 2; φ: split layer 2 + 2 → 3, then 3 → 3; sum
+-- over neighbours; ρ: 3 → 2)
+-- (the readout is NN.Set's deepSet, tested by setNet).  The inputs are E,
+-- h and the parameters, in the order of the layer's parameter object.
+module GraphModels (s : Scalar) .(fl : True (Ar.isFloat s)) where
+  open Su.Float s fl
+
+  nth : Prod → List Prod → ℕ → Prod
+  nth S Ss       zero    = S
+  nth S []       (suc k) = S
+  nth S (T ∷ Ts) (suc k) = nth T Ts k
+
+  pr : ∀ S Ss k → Ins (S ∷ Ss) s L.⇒ Tsr (nth S Ss k) s
+  pr S Ss       zero    = L.π₁
+  pr S []       (suc k) = L.π₁
+  pr S (T ∷ Ts) (suc k) = pr T Ts k ∘ L.π₂
+
+  shiftedReLU : Su.Body₁ s
+  shiftedReLU = λ a → max (a - Su.lit 20) (Su.lit 0)
+
+  S₀ : Prod
+  S₀ = (ι 3 ⊗ ι 3) ⊗ ι 2
+  Ss₀ : List Prod
+  Ss₀ = ι 3 ⊗ ι 2                                                      -- h
+      ∷ ι 2 ⊗ ι 3 ∷ ι 2 ⊗ ι 3 ∷ ι 3 ∷ ι 3 ⊗ ι 3 ∷ ι 3                  -- split, dense 3 3
+      ∷ ι 3 ⊗ ι 2 ∷ ι 2 ∷ []                                           -- ρ: 3 → 2
+
+  x : ∀ k → Ins (S₀ ∷ Ss₀) s L.⇒ Tsr (nth S₀ Ss₀ k) s
+  x k = pr S₀ Ss₀ k
+
+  net = NG.roundˡ s fl shiftedReLU 3 2 2 (3 Vec.∷ Vec.[]) 3 Vec.[] 2
+
+  graphNet : Ins (S₀ ∷ Ss₀) s L.⇒ Tsr (ι 3 ⊗ ι 2) s
+  graphNet = model net ∘ L.⟨ L.⟨ x 0 , x 1 ⟩ ,
+    L.⟨ L.⟨ L.⟨ L.⟨ x 2 , x 3 ⟩ , x 4 ⟩ , L.⟨ x 5 , x 6 ⟩ ⟩ , L.⟨ x 7 , x 8 ⟩ ⟩ ⟩
+
+-- Layer norm, attention and a transformer block (NN.LayerNorm,
+-- NN.Attention, NN.Transformer), on 3 tokens of width 4 (layer norm) or
+-- 2 (attention: 2 tokens, 1 head of width 1).
+module AttnModels (s : Scalar) .(fl : True (Ar.isFloat s)) where
+  open GraphModels s fl using (pr)
+
+  lnShapes : List Prod
+  lnShapes = ι 3 ⊗ ι 4 ∷ ι 4 ∷ ι 4 ∷ []
+
+  layerNorm : Ins lnShapes s L.⇒ Tsr (ι 3 ⊗ ι 4) s
+  layerNorm = model (NL.layerNorm s fl 3 4) ∘ L.⟨ pr _ _ 0 , L.⟨ pr _ _ 1 , pr _ _ 2 ⟩ ⟩
+
+  attnShapes : List Prod
+  attnShapes = ι 2 ⊗ ι 2 ∷ ι 2 ⊗ ι 1 ⊗ ι 1 ∷ ι 2 ⊗ ι 1 ⊗ ι 1 ∷ ι 2 ⊗ ι 1 ⊗ ι 1 ∷ ι 1 ⊗ ι 1 ⊗ ι 2 ∷ []
+
+  attention : Ins attnShapes s L.⇒ Tsr (ι 2 ⊗ ι 2) s
+  attention = model (NA.attention s fl 2 2 1 1) ∘
+    L.⟨ pr _ _ 0 , L.⟨ L.⟨ pr _ _ 1 , pr _ _ 2 ⟩ , L.⟨ pr _ _ 3 , pr _ _ 4 ⟩ ⟩ ⟩
+
+  -- The additive mask (NN.Attention.maskedAttnᵗ): x, an n × n mask, the weights.
+  maskedShapes : List Prod
+  maskedShapes = ι 2 ⊗ ι 2 ∷ ι 2 ⊗ ι 2 ∷ ι 2 ⊗ ι 1 ⊗ ι 1 ∷ ι 2 ⊗ ι 1 ⊗ ι 1 ∷ ι 2 ⊗ ι 1 ⊗ ι 1 ∷ ι 1 ⊗ ι 1 ⊗ ι 2 ∷ []
+
+  masked : Ins maskedShapes s L.⇒ Tsr (ι 2 ⊗ ι 2) s
+  masked = Su.fun₃ (λ x m p → NA.maskedAttnᵗ s fl {2} {2} {1} {1} x m p) ∘
+    L.⟨ pr _ _ 0 , L.⟨ pr _ _ 1 , L.⟨ L.⟨ pr _ _ 2 , pr _ _ 3 ⟩ , L.⟨ pr _ _ 4 , pr _ _ 5 ⟩ ⟩ ⟩ ⟩
+
+  blockShapes : List Prod
+  blockShapes = attnShapes List.++ (ι 2 ⊗ ι 3 ∷ ι 3 ∷ ι 3 ⊗ ι 2 ∷ ι 2 ∷ [])
+
+  block : Ins blockShapes s L.⇒ Tsr (ι 2 ⊗ ι 2) s
+  block = model (NT.block s fl 2 2 1 1 3) ∘
+    L.⟨ pr _ _ 0 , L.⟨ L.⟨ L.⟨ pr _ _ 1 , pr _ _ 2 ⟩ , L.⟨ pr _ _ 3 , pr _ _ 4 ⟩ ⟩
+                     , L.⟨ L.⟨ pr _ _ 5 , pr _ _ 6 ⟩ , L.⟨ pr _ _ 7 , pr _ _ 8 ⟩ ⟩ ⟩ ⟩
+
 -- Float-only programs.  softmax is written in the surface syntax
 -- (m and e shared: 4 generics), softmaxPF point-free (6 generics).
 forFloat : (s : Scalar) → .(fl : True (Ar.isFloat s)) → List Case
@@ -296,6 +416,14 @@ forFloat s fl =
       (Su.fun₂ (λ x y → Su.map₂ Su.id′ Su.id′ (λ a b → (a - b) / exp b) x y)
         ∘ L.⟨ L.π₁ , L.π₁ ∘ L.π₂ ⟩)
   ∷ activations s fl
+  List.++ mkCase s (((ι 2 ⊗ ι 3) ⊗ ι 4) ∷ ι 4 ⊗ ι 2 ∷ ι 2 ∷ []) ((ι 2 ⊗ ι 3) ⊗ ι 2) (Models.denseZ s fl)
+  ∷ mkCase s (ι 4 ⊗ ι 2 ∷ ι 2 ⊗ ι 3 ∷ ι 3 ∷ ι 3 ⊗ ι 3 ∷ ι 3 ∷ ι 3 ⊗ ι 2 ∷ ι 2 ∷ ι 2 ⊗ ι 1 ∷ ι 1 ∷ []) (ι 1 ⊗ ι 1) (Models.setNet s fl)
+  ∷ mkCase s (GraphModels.S₀ s fl ∷ GraphModels.Ss₀ s fl) (ι 3 ⊗ ι 2) (GraphModels.graphNet s fl)
+  ∷ mkCase s (AttnModels.lnShapes s fl) (ι 3 ⊗ ι 4) (AttnModels.layerNorm s fl)
+  ∷ mkCase s (AttnModels.attnShapes s fl) (ι 2 ⊗ ι 2) (AttnModels.attention s fl)
+  ∷ mkCase s (AttnModels.maskedShapes s fl) (ι 2 ⊗ ι 2) (AttnModels.masked s fl)
+  ∷ mkCase s (AttnModels.blockShapes s fl) (ι 2 ⊗ ι 2) (AttnModels.block s fl)
+  ∷ []
   where open Su.Float s fl
 
 cases : List Case

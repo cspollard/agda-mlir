@@ -101,6 +101,18 @@ open Su using (fun₁; let′; map₂; sum[_]; max[_]; id′)
 module _ (s : Scalar) .(fl : True (isFloat s)) where
   open Su.Float s fl using (exp; _-_; _/_)
 
+  -- In any context, for use inside layers (NN.Attention): x, m and e are
+  -- bound with `bind` (a layer's context is abstract, so `let′`'s
+  -- variables do not compute); x is bound first, so no weakening by
+  -- hand is needed and the entry law (NN.Softmax.Stable) is direct.
+  softmaxᵗ : ∀ {Γ Z T} (g : Z ⇒ⁱ T) → .(True (distinct (results g))) →
+             Su.Tm Γ (Tsr Z s) → Su.Tm Γ (Tsr Z s)
+  softmaxᵗ g d x =
+    Su.bind x                                                                       -- x
+    (Su.bind (max[ g ] {both fl d} (Su.var Su.here))                                -- m
+    (Su.bind (map₂ id′ (fromⁱ g) (λ a b → exp (a - b)) (Su.var (Su.there Su.here)) (Su.var Su.here)) -- e
+      (map₂ id′ (fromⁱ g) (λ a t → a / t) (Su.var Su.here) (sum[ g ] {d} (Su.var Su.here)))))
+
   softmax : ∀ {Z T} (g : Z ⇒ⁱ T) → .(True (distinct (results g))) → Tsr Z s ⇒ Tsr Z s
   softmax g d = fun₁ λ x →
     let′ m ≔ max[ g ] {both fl d} x ⨾

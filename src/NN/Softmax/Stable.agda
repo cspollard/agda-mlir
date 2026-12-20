@@ -33,18 +33,19 @@ open import Linear.Index as I using (Prod; P; ⌜_⌝; _⇒ⁱ_; idⁱ; ⟦⟧-i
 open import Linear.Index.Affine using (⟦_⟧ᵃ; idᵃ; fromⁱ; ⟦⟧-fromⁱ)
 open import Signature.Arith using (isFloat)
 open import Signature.Real using (RealOps)
-open import Signature.Linalg using (module Reference; distinct; maxᶜ)
+open import Signature.Linalg using (module Reference; distinct; maxᶜ; Tsr)
 open import Semantics.Lawful using (LawfulReal)
 open import Data.Real.Abstract.Field.Bundles using (OrderedHeytingField)
 import Algebra.Apartness.Bundles
 open import Data.Real.Abstract.Exp.Bundles using (OrderedHeytingFieldWithExp)
-open import NN.Softmax using (softmaxPF; softmaxNaive)
+open import NN.Softmax using (softmaxPF; softmaxNaive; softmaxᵗ)
+open import Surface.Linalg using (Tm; Cx; compile; ⟪_⟫)
 import Linear.Einsum.Base
 
 module _ {c ℓ ℓ₂} (Rs : Scalar → Semiring c ℓ)
          (ops : RealOps (λ s → Semiring.rawSemiring (Rs s))) where
 
-  open Reference (λ s → Semiring.rawSemiring (Rs s)) ops using (⟦_⟧; combine)
+  open Reference (λ s → Semiring.rawSemiring (Rs s)) ops using (⟦_⟧; ⟦_⟧ₒ; combine)
   private module O = RealOps ops
 
   module _ (s : Scalar) (L : LawfulReal Rs ops s ℓ₂) where
@@ -140,3 +141,66 @@ module _ {c ℓ ℓ₂} (Rs : Scalar → Semiring c ℓ)
            (⟦ idᵃ Z ⟧ᵃ z) (⟦ fromⁱ g ⟧ᵃ z)
            (≡.trans (≡.cong I.⟦ g ⟧ (≡.trans (⟦⟧-fromⁱ (idⁱ Z) z) (⟦⟧-id Z z)))
                     (≡.sym (⟦⟧-fromⁱ g z)))
+
+    -- ÷ respects ≈ in both arguments, for a divisor apart from 0.
+    divCong : ∀ {a a′ y y′} → y # 0# → a ≈ a′ → y ≈ y′ → div a y ≈ div a′ y′
+    divCong {a} {a′} {y} {y′} y#0 aa yy =
+      *-cancelʳ y#0 (begin
+        div a y * y     ≈⟨ ÷-def a y#0 ⟩
+        a               ≈⟨ aa ⟩
+        a′              ≈⟨ ÷-def a′ y′#0 ⟨
+        div a′ y′ * y′  ≈⟨ *-congˡ yy ⟨
+        div a′ y′ * y   ∎)
+      where
+      open import Relation.Binary.Reasoning.Setoid setoid
+      y′#0 = #-congʳ yy y#0
+
+    -- The entry law of softmax, for a term in any context.  With the
+    -- tensor read as the program reads it (through the identity map,
+    -- y z = x (⟦ idᵃ ⟧ z)), an entry is  exp (y w) / Σ over the fibre of
+    -- exp (y z′), w the position read: whatever the stabilising maximum
+    -- (it is the shift of `core`).
+    softmaxᵗ-entry : ∀ .(fl : True (isFloat s)) {Γ Z T} (g : Z ⇒ⁱ T) .(d : True (distinct (results g)))
+                     (x : Tm Γ (Tsr Z s)) (ρ : ⟦ ⟪ Γ ⟫ ⟧ₒ) z →
+                     ⟦ compile (softmaxᵗ s fl g d x) ⟧ ρ z
+                     ≈ div (E (⟦ compile x ⟧ ρ (⟦ idᵃ Z ⟧ᵃ (⟦ idᵃ Z ⟧ᵃ z))))
+                           (scatter g (λ z′ → E (⟦ compile x ⟧ ρ (⟦ idᵃ Z ⟧ᵃ z′))) (⟦ fromⁱ g ⟧ᵃ z))
+    softmaxᵗ-entry fl {Γ} {Z} g d x ρ z =
+      core g (λ z′ → ⟦ compile x ⟧ ρ (⟦ idᵃ Z ⟧ᵃ z′)) (combine s maxᶜ g (⟦ compile x ⟧ ρ))
+           ⟦ fromⁱ g ⟧ᵃ (⟦⟧-fromⁱ g)
+           (⟦ idᵃ Z ⟧ᵃ z) (⟦ fromⁱ g ⟧ᵃ z)
+           (≡.trans (≡.cong I.⟦ g ⟧ (≡.trans (⟦⟧-fromⁱ (idⁱ Z) z) (⟦⟧-id Z z)))
+                    (≡.sym (⟦⟧-fromⁱ g z)))
+
+    -- The denominator, Σ over the fibre of u of exp y, is apart from 0
+    -- as soon as the fibre has a point w.
+    fibre-sum#0 : ∀ {Z T} (g : Z ⇒ⁱ T) (y : P Z → Carrier) (w : P Z) (u : P T) →
+                  I.⟦ g ⟧ w ≡ u → scatter g (λ z → E (y z)) u # 0#
+    fibre-sum#0 {Z} {T} g y w u wu = 0<⇒#0 (∑-pos ⌜ Z ⌝ _ nonneg w (pos-at w (≡.sym wu)))
+      where
+      pos-at : ∀ z → u ≡ I.⟦ g ⟧ z → 0# < δ ⌜ T ⌝ u (I.⟦ g ⟧ z) * E (y z)
+      pos-at z e = <-respʳ-≈ (sym (trans (*-congʳ (δ-≡ ⌜ T ⌝ e)) (*-identityˡ _))) (exp-pos (y z))
+
+      nonneg : ∀ z → 0# ≤ δ ⌜ T ⌝ u (I.⟦ g ⟧ z) * E (y z)
+      nonneg z = by (δ-view ⌜ T ⌝ u (I.⟦ g ⟧ z))
+        where
+        by : δ ⌜ T ⌝ u (I.⟦ g ⟧ z) ≈ 0# ⊎ u ≡ I.⟦ g ⟧ z → _
+        by (inj₁ e) = ≤-respʳ-≈ (sym (trans (*-congʳ e) (zeroˡ _))) ≤-refl
+        by (inj₂ e) = <⇒≤ (pos-at z e)
+
+    -- The same, read plainly: exp (x z) / Σ over the fibre of exp (x z′).
+    softmaxᵗ-plain : ∀ .(fl : True (isFloat s)) {Γ Z T} (g : Z ⇒ⁱ T) .(d : True (distinct (results g)))
+                     (x : Tm Γ (Tsr Z s)) (ρ : ⟦ ⟪ Γ ⟫ ⟧ₒ) z →
+                     ⟦ compile (softmaxᵗ s fl g d x) ⟧ ρ z
+                     ≈ div (E (⟦ compile x ⟧ ρ z))
+                           (scatter g (λ z′ → E (⟦ compile x ⟧ ρ z′)) (I.⟦ g ⟧ z))
+    softmaxᵗ-plain fl {Γ} {Z} g d x ρ z =
+      trans (softmaxᵗ-entry fl g d x ρ z)
+            (divCong (fibre-sum#0 g (λ z′ → ⟦ compile x ⟧ ρ (⟦ idᵃ Z ⟧ᵃ z′)) (⟦ idᵃ Z ⟧ᵃ z) (⟦ fromⁱ g ⟧ᵃ z)
+                        (≡.trans (≡.cong I.⟦ g ⟧ (idv z)) (≡.sym (⟦⟧-fromⁱ g z))))
+                     (reflexive (≡.cong (λ q → E (⟦ compile x ⟧ ρ q)) (≡.trans (≡.cong (⟦ idᵃ Z ⟧ᵃ) (idv z)) (idv z))))
+                     (trans (reflexive (≡.cong (scatter g (λ z′ → E (⟦ compile x ⟧ ρ (⟦ idᵃ Z ⟧ᵃ z′)))) (⟦⟧-fromⁱ g z)))
+                            (∑-cong ⌜ Z ⌝ (λ q → *-congˡ (reflexive (≡.cong (λ r → E (⟦ compile x ⟧ ρ r)) (idv q)))))))
+      where
+      idv : ∀ q → ⟦ idᵃ Z ⟧ᵃ q ≡ q
+      idv q = ≡.trans (⟦⟧-fromⁱ (idⁱ Z) q) (⟦⟧-id Z q)

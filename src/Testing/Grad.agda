@@ -43,6 +43,10 @@ open import NN.CNN using (cnn; module Sizes)
 open import Signature.Linalg.Conv using (conv2d; maxPool2d; sumPool2d; Ext)
 open import NN.Softmax using (softmax)
 open import NN.Loss using (crossEntropy)
+open import NN.Layer using (model)
+import NN.LayerNorm as NL
+import NN.Attention as NA
+import NN.Transformer as NT
 open import Signature.Full using (Σ)
 open import Testing.Oracle using (⟦_⟧ᴳ)
 open import Semantics.Float using (oracle)
@@ -171,6 +175,9 @@ cases =
   ∷ case "CNN logits, squared" _ (total ∘ sq ∘ cnnLogits)
   ∷ case "softmax cross-entropy of the CNN" (Tsr Net.Input f64 × (Batch 2 3 f64 × Net.Params))
       (Lᴸ (crossEntropy f64 tt 2 3) ∘ ⟨ cnnLogits ∘ ⟨ π₁ , π₂ ∘ π₂ ⟩ , π₁ ∘ π₂ ⟩)
+  ∷ case "layer norm, squared" _ (total ∘ sq ∘ Lᴸ (model (NL.layerNorm f64 tt 2 3)))
+  ∷ case "self-attention (2 tokens, 1 head), squared" _ (total ∘ sq ∘ Lᴸ (model (NA.attention f64 tt 2 2 1 1)))
+  ∷ case "transformer block, squared" _ (total ∘ sq ∘ Lᴸ (model (NT.block f64 tt 2 2 1 1 3)))
   ∷ []
 
 ------------------------------------------------------------------------

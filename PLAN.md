@@ -365,6 +365,17 @@ as follows. exp, ln, sin, cos are libm (above); `max` and `min` are exact
   absolute slack). Softplus is not compared at ±100: its deviation is
   absolute, about 6e-8, which a relative tolerance would reject.
 
+*Layer normalisation (NN.LayerNorm, 2026-12-20).*
+- ε is the literal `1 / 100000`, computed in the scalar type: at f32 it is
+  the rounded quotient, not the real 1e-5. The proofs say nothing about
+  layer norm (no law is stated for it), so this is a deviation from the
+  intended real-number program only in the constant. `√` and `÷` are
+  the operations above: `√(v + ε) > 0` since `v ≥ 0` and ε > 0 in the
+  reals, so neither partial case occurs in exact arithmetic.
+- The variance is the mean of squared deviations (no Bessel correction),
+  and the mean and the variance are each a sum divided by d, evaluated in
+  the order the reduction is emitted.
+
 *Compilation (rewrites below the verified layer).*
 - No `fastmath` flags are emitted, so MLIR's own folding respects IEEE
   (it does not fold `x + 0`).
@@ -1119,8 +1130,10 @@ to MLIR's dead-code removal).
    Step 10 done: the links are generalised to any program activation
    (`UAT.Link.ActMLP`, `ActDeep`) and proved for the compiler's logistic, tanh,
    SiLU, clamp, leaky ReLU, ELU, softplus, exp, sin, cos (`UAT.Link.Activations`).
-   For the compiler, a deep-sets model in NN (φ on a batch, a sum
-   over it, ρ) would let `UAT.Link.Set` carry the theorem over.
+   Done (2026-12-20, "Set, graph and attention models" below):
+   deep-sets, message-passing and attention models in NN, with
+   `UAT.Link.Set` and `UAT.Link.Graph` carrying phases 4 and 5 over, and
+   the transformer ready for phase 6.
    Planned (2026-12-19): phase 7, general activations, up to the
    constructive Leshno–Lin–Pinkus–Schocken theorem (non-polynomial σ
    ⇔ universal one-hidden-layer networks).
@@ -1404,6 +1417,227 @@ to explain. The result is publishable as it stands.
 
 Items 1 and 2 are mostly writing and packaging and can start at any
 time; 3 waits for ergonomics step 5; 4 for Adam.
+
+### Set, graph and attention models (planned 2026-12-20; done 2026-12-20, see "As built")
+
+**Goal.** NN gains the three architectures UAT.md proves theorems about
+beyond MLPs: deep sets, message passing on graphs, and transformers. The
+deep-sets and graph models come with their links to the theorems already
+proved (`UAT.Link.Set`, `UAT.Link.Graph`: UAT.md phase 4, step 6, and
+phase 5, step 5). The transformer comes without one: its theorem is
+UAT.md phase 6, which this work unblocks. It is also "Reach and impact"
+item 4 (Adam aside). Each model is a `Layer` (`NN.Layer`), written in the
+surface syntax, emitted, and checked against the oracle in `test-linalg`.
+The gradients of the attention block are also checked, in `test-grad`.
+
+**What exists.**
+- Dense layers `denseᵗ` on `Batch b n` (a named matmul), activations
+  `actᵗ f` (`NN.Activation`), `softmax g` along the fibres of any index
+  map (`NN.Softmax`), reductions `sum[ g ]` and `max[ g ]`, `einsumˢ`
+  with symbolic sizes (`Surface.Tensor`; `NN.CNN` uses a four-letter
+  spec), and `let′` for sharing.
+- Index maps do no arithmetic, so a batch of n·n rows cannot be reshaped
+  to n × n. Models with a batch of rank 2 (the messages of a graph)
+  need dense layers over a batch *shape*.
+- The stacks of dense layers in the links (`UAT.Link.ActDeep.Act.stackᴬ`)
+  are batch 1. The deep-sets φ runs on a batch of N elements, so the
+  link lemma must hold row by row.
+- MNIST (`NN.MLP.mlp₂`, `NN.CNN`) must emit exactly as before, so its
+  terms are not touched.
+
+**Steps.**
+1. *Dense layers and stacks over any batch shape* (`NN.Stack`). Define
+   `denseᶻ : Tm Γ (Tsr (Z ⊗ ι m) s) → Tm Γ (Dense m n s) → Tm Γ (Tsr (Z ⊗ ι n) s)`
+   for every batch shape Z. A map of x(z, j)·W(j, k) then `sum[ g ]` over
+   j works for any Z, and the fusion pass makes it one generic; einsum
+   needs a spec per rank. Prove an entry law like `NN.MLP.dense-entry`:
+   bias k + Σⱼ x(z, j)·W(j, k).
+   Then `stackᶻ Z f m ws n`: dense layers with the program activation f
+   between them, on batches of shape Z.
+   Then generalise the link lemma in `UAT.Link.ActDeep` to rows: for
+   every z, if row z of the input has the values of the point y, row z
+   of the output has those of `⟦ N ⟧ᵈ⟨ σ ⟩ y`. One way is to parametrise
+   the lemma by a dense layer and its entry law, so that the batch-1
+   stack (`denseᵗ`) and the new one share a single proof.
+   The existing names and types in `UAT.Link.{ActDeep, Deep, ActMLP, MLP}`
+   stay, including `stackᴸ-unfold` by refl.
+2. *Deep sets* (`NN.Set`). Write `deepSet φ ρ : Layer (Batch N d s) (Batch 1 m s)`
+   in three parts:
+   - φ, a layer on the batch of N elements;
+   - a sum over the element axis, `sum[ g ]` to `Tsr (ι K)` and then
+     broadcast to `Batch 1 K`;
+   - ρ.
+   Prove its semantics entry by entry: ρ applied to Σᵢ φ(row i).
+   Prove it is invariant under every permutation of the rows, in the
+   reference semantics over any semiring. This is the sum over a
+   bijection of `Fin N`; look for that in `Linear.Sum` first.
+   Add f32 and f64 cases to `test-linalg`.
+3. *`UAT.Link.Set`* (UAT.md phase 4, step 6). For a program activation
+   f with semantics σ (as in `UAT.Link.ActDeep.Act`), every `SetNet` and
+   every `SetNetᵈ` is an `NN.Set` model whose reference semantics at an
+   N-tuple equals `⟦ net ⟧ˢᵉᵗ` and `⟦ net ⟧ˢᵉᵗᵈ`. Then
+   `relu-deep-sets-nn` and `relu-deep-setsᵈ-nn` follow, the theorems of
+   `UAT.Set` and `UAT.SetD` for the compiled model, by the
+   `deep-universal` pattern.
+4. *Message passing* (`NN.Graph`). The inputs are edge features
+   E : `Tsr ((ι n ⊗ ι n) ⊗ ι c) s` and node states h : `Tsr (ι n ⊗ ι d) s`.
+   A round is three stages:
+   - φ on the messages (v, w) ↦ cat (E v w) (h w). Its first dense layer
+     is split as W_E·E(v, w) + W_h·h(w) + b, with h broadcast along v, so
+     no concatenation is needed.
+   - A sum over w.
+   - ρ on the batch of n nodes, with k outputs.
+
+   R rounds are followed by a deep-set readout over the nodes. Prove
+   the semantics entry by entry, and add `test-linalg` cases.
+   Invariance under relabelling in the reference semantics is optional;
+   for networks from UAT it follows from the link and `⟦⟧ᵍ-invariant`.
+5. *`UAT.Link.Graph`* (UAT.md phase 5, step 5). A round of `UAT.Net.Graph.MPNN`
+   has a deep set per output coordinate j < k, with its own K and Dρ.
+   Combine them into one wide network in UAT terms:
+   - φ is φ₀ ∥ … ∥ φₖ₋₁ (`_∥_`; all have depth Dφ).
+   - ρ is the `diag` of the ρⱼ, each padded to the largest depth (`padᵈ`).
+
+   Prove it with its semantics, in `UAT.Net.Graph`, so it obeys the
+   spin-off rule. Then every MPNN is an `NN.Graph` model with the same
+   reference semantics, and `relu-mpnn-nn` holds for the compiled model.
+6. *Attention and transformers* (`NN.Attention`, `NN.LayerNorm`,
+   `NN.Transformer`). This is Yun et al.'s architecture (UAT.md §7.4).
+   - Multi-head self-attention on X : `Batch n d`, with einsums over
+     heads, for example "nd,dhk->nhk", "ihk,jhk->hij" and "hij,jhk->ihk",
+     then W_O.
+   - A softmax over j, through the index map (h, i, j) ↦ (h, i), with a
+     scale by 1/√k.
+   - An optional additive mask term of shape n × n. A causal mask is
+     built with iota and a comparison if the signature allows it, and
+     is otherwise an input.
+   - Residual blocks X + attn(X) and X + FF(X), with FF = dense ⊳ relu ▹ dense
+     on the rows. Bind X with `let′`, so it is computed once.
+   - A learned positional encoding P (X + P).
+   - Layer norm with γ, β and ε. It is separate from the blocks, as in
+     Yun et al., who omit it.
+
+   Prove entry laws for attention (each output a Σ of softmax weights
+   times values), which phase 6 will need.
+   Optionally, prove that a block without P is permutation equivariant
+   in the reference semantics.
+   Add `test-linalg` cases for attention, layer norm and a block, and
+   `test-grad` cases for the gradient of a block.
+   Record any new float deviation in §1.8 in the same change. Layer
+   norm's ε, and sqrt and division in it, are the likely candidates.
+7. *Docs.* UAT.md §0, §2 and §4 (phase 4, step 6; phase 5, step 5;
+   phase 6's prerequisites met), this section, §5, and README's test
+   rows.
+
+**Shared pieces (decided 2026-12-20).**
+- Deep sets are the primitive and graphs are built from them, as on the
+  UAT side, where `relu-mpnn` is proved from `relu-deep-setsᵈ`. Deep
+  sets and transformers are not encoded as graph networks.
+- One aggregation over an axis serves all three models: the plain sum,
+  and a softmax-weighted sum. Its permutation lemma is proved once.
+- `NN.Set`'s sum over the elements is this aggregation, and so is
+  `NN.Graph`'s sum over w. `NN.Graph`'s readout is `NN.Set.deepSet`
+  itself.
+- Attention is not an instance of message passing: its messages depend
+  on the receiving node's state (the query), and a generic layer would
+  build n × n × width messages. It keeps its einsum form for emission,
+  with a lemma that its reference semantics is the softmax-weighted
+  aggregation. Its equivariance without a positional encoding then
+  follows from the shared lemma.
+
+**Constraints.**
+- STYLE.md's rules are binding, as are the heap and time limits.
+- `make mnist`, `mnist-train` and `mnist-train-cnn` must give the same
+  numbers as before.
+- `UAT.*` outside `UAT.Link.*` imports no NN module.
+
+**As built (2026-12-20).** Steps 1 to 7 are done, with two exceptions in
+step 6 (below). Decisions and corrections:
+- *Shared aggregation.* `NN.Aggregate.aggregate` sums over the first axis of
+  `Tsr (ι N ⊗ Q)`; `∑ᶠ-perm` (from `sum-permute`) and `aggregate-perm` are
+  the one permutation lemma, and `weighted-perm` is its weighted form.
+  `NN.Set.poolˢ` is `aggregate` with Q = ι K, and `deepSet-perm` is an
+  instance. `NN.Graph` lays the messages out (w, v, k), so Σ_w is
+  `aggregate` with Q = ι n ⊗ ι K; the readout is `NN.Set.deepSet` itself
+  (`onSnd`). The first version of step 2 (before the shared plan) was
+  refactored to this shape.
+- *Step 1.* `NN.Stack` (`denseᶻ`, `stackᶻ`, `denseᶻ-entry`, `sumᶻ-entry`,
+  `RowEq` for row-wise equivariance). Reduction validity `Valid Z` depends
+  on the rank of Z, so for a non-closed Z it is a hypothesis; for ι N and
+  ι n ⊗ ι n it is closed (`vN`, `vZ`). `UAT.Link.ActRows` is the row-wise
+  link lemma, generic in the dense family; `UAT.Link.ActDeep` is its
+  instance at Z = ι 1, row 0, with every old name and type kept
+  (`stackᴸ-unfold` by refl; the `Rows` application is shared with
+  `UAT.Link.Set` and `UAT.Link.Graph`).
+- *Step 3.* `UAT.Link.Set`: `setnet-link`, `relu-deep-setsᵈ-nn`,
+  `relu-deep-sets-nn`.
+- *Step 4.* `NN.Graph`: `splitˡ` (W_E, W_h, b), `φˡ`, `roundˡ`, `_⋙_`,
+  `onSnd`; `Laws.split-entry`, `Laws.sumMsg-entry`. E is read transposed
+  and h broadcast along v by index maps. Invariance under relabelling is
+  proved for the compiled networks from UAT (follow-up, below):
+  `UAT.Net.Graph.stepʷ-relabel`, `⟦⟧ʷᵍ-invariant`, and
+  `UAT.Link.Graph.round-relabel`, `graph-relabel`. It is not stated for
+  an arbitrary parameter value of the layer `roundˡ`.
+- *Step 5.* `UAT.Net.Graph` gained the wide round (`WideNet`, `widen`,
+  `toWideNet`, `⟦toWideNet⟧`, `MPNNʷ`, `toWide`, `⟦toWide⟧`): φ is the
+  `_∥_` of the φⱼ, ρ the `diag` of the ρⱼ padded to the largest depth
+  (`padTo≤`). The recursion is split into top-level lemmas (`wide-step`,
+  `widen-suc`) because a `where` block left unsolved metas. `UAT.Link.Graph`:
+  `graph-link`, `⟦⟧ᴳ-link`, `relu-mpnn-nn`.
+- *Step 6.* `NN.LayerNorm`, `NN.Attention`, `NN.Transformer` (`residual`,
+  `posEnc`, `ffn`, `block`, `blocks`, `transformer`). Attention keeps the
+  einsum form; `NN.Attention.Laws` proves the entry law of each stage
+  (`proj-entry`, `score-entry`, `mix-entry`, `out-entry`, by `einsum-sum`);
+  `mix-entry` is the weighted sum Σⱼ A(h,i,j)·V(j,h,c) of `weighted-perm`.
+  Follow-up, all proved (every module `--safe`, no holes):
+  `NN.Softmax.Stable.softmaxᵗ-entry`/`softmaxᵗ-plain`, the entry law of the
+  softmax of a term (`exp x / Σ over the fibre of exp x`, the shift
+  cancelling by `core`; the fibre sum is apart from 0, `fibre-sum#0`;
+  `divCong`: ÷ respects ≈ for a divisor apart from 0); `stable` already
+  gave the same for `softmax g` itself. The max is never needed, so its
+  permutation invariance is not proved. `NN.Attention.Weights.scatter-attn`:
+  the fibre sums of the attention softmax are plain sums over j.
+  `NN.Attention.Entry` (module `At`): the stage entry laws of a whole
+  layer (`Q-entry … Y-entry`, `A-sum`) and the composite `attn-entry`:
+  Y(i,e) ≈ Σ_{h,c} (Σⱼ A(h,i,j)·V(j,h,c))·W_O(h,c,e), with A the softmax
+  weights of the scaled scores. `NN.Attention.Equivariance`: `score-perm`,
+  `weight-perm`, `mix-perm` (by `weighted-perm`), `attn-core`; and
+  `attn-equivariant`, for the program `attnᵗ`: rows of the input permuted by
+  π give output rows permuted by π, for heads of width k = suc k′ (√k # 0 is
+  derived: `NN.Positive.rk#0`, from `posℕ` and `0<√`). `NN.Attention.Masked`
+  (`maskedAttnᵗ`, now with named stages `qᵐ … oᵐ`; same term): `U-entry`
+  (scaled scores plus mask), `A-sum`, `Z-entry`, `Y-entry` and the composite
+  `masked-entry`, for any mask. `NN.LayerNorm.Entry`: `μ-entry`, `c-entry`, `v-entry`,
+  `y-entry` (as emitted: μ, c, v are the compiled tensors, since ÷ has no
+  congruence law), and `ln-perm` (row equivariance, for width d = suc d′;
+  assumes only `LawfulDeriv`, for √-cong: the divisor d and √(v+ε) are
+  shown apart from 0, v being a mean of squares and ε > 0, by the order
+  facts of `NN.Positive`).
+  `NN.Stack.Laws.RowEq₂` (two environments) with `stackᶻ-rowEq₂`;
+  `NN.Transformer.Equivariance`: `residual-rowEq₂`, `attention-rowEq₂`,
+  `block-rowEq₂`, `blocks-rowEq₂`: a block without positional encoding (and
+  without layer norm, as built) is permutation equivariant in any lawful
+  model, for k = suc k′, given `LawfulDeriv` and `LawfulTies` (the ReLU
+  respects ≈ because max is the lattice join, `⊔≈∨`, as in
+  `UAT.Link.MLP.relu-sem`). Layer norm's row equivariance
+  is proved separately (`ln-perm`), not composed into a block (blocks have
+  no layer norm).
+  Inside a layer the context is abstract, so `let′`'s variables do not
+  compute; shared subterms are `bind`s, with the inputs bound as a pair
+  first and read with `fst`/`snd` (no weakening). `NN.Softmax.softmaxᵗ` is
+  the term form of the softmax (it binds x first; `softmax` itself is
+  unchanged, since `NN.Loss.Def` proves definedness by its shape).
+  `NN.Layer.onesᴿ` is new.
+  The additive mask is `maskedAttnᵗ`; `test-linalg` has a case for it (2 tokens, 1 head, the mask an input).
+- *Tests.* `test-linalg` (f32 and f64): `denseZ`, `setNet`, a message-passing
+  round (3 nodes), layer norm (3 × 4), attention (2 tokens, 1 head), and a
+  block (feed-forward width 3). The reference oracle does not share
+  let-bound terms, so its cost multiplies with nesting: the first
+  attention case (3 tokens, 2 heads) and the round followed by the
+  deep-sets readout were still running after ten minutes, so the cases
+  are small. `test-grad`: layer norm, attention and a block (718 gradient
+  entries in all 20 programs).
+- *Deviations.* Layer norm's ε (§1.8).
 
 ### Universal approximation (UAT.md)
 
@@ -2061,6 +2295,8 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 - CSE inside region bodies.
 
 ## 5. Status
+
+**2026-12-20 (deep sets, graphs and transformers in NN; [UAT.md](UAT.md) phase 4 step 6, phase 5 step 5, phase 6 prerequisites):** New modules: `NN.Stack` (`denseᶻ`, `stackᶻ` over any batch shape; `denseᶻ-entry`, `RowEq`), `NN.Aggregate` (`aggregate`; `∑ᶠ-perm`, `aggregate-perm`, `weighted-perm`), `NN.Set` (`deepSet`, `setNet`; `deepSet-perm`), `NN.Graph` (`roundˡ`, `_⋙_`, `onSnd`; `split-entry`, `sumMsg-entry`), `NN.LayerNorm`, `NN.Attention` (`proj-entry`, `score-entry`, `mix-entry`, `out-entry`), `NN.Transformer` (`block`, `transformer`), and on the UAT side `UAT.Link.ActRows` (`module Rows`: the link lemma row by row; `UAT.Link.ActDeep` is now its instance), `UAT.Link.Set` (`setnet-link : ⟦ model (netˡ N net) ⟧ (fromTuple N d X , paramsˢ N net) (zero , zero) ≈ ⟦ net ⟧ˢᵉᵗᵈ N X`; `relu-deep-setsᵈ-nn : ∀ d N l u → DeepSetsᵈ-NN d (suc ⌈log₂ (suc d)⌉ + 1) N l u`; `relu-deep-sets-nn : ∀ N l u → l ≤ u → DeepSets-NN 1 N l u`), `UAT.Net.Graph` (wide rounds: `WideNet`, `MPNNʷ`, `toWide`, `⟦toWide⟧ : ∀ g n E h → ⟦ toWide g ⟧ʷᵍ n E h ≈ ⟦ g ⟧ᵍ n E h`) and `UAT.Link.Graph` (`graph-link`, `⟦⟧ᴳ-link : ⟦ n ⟧ᴳ g E h ≈ ⟦ g ⟧ʷᵍ n E h`; `relu-mpnn-nn : ∀ c n lE uE d l u → MPNN-NN c n lE uE d l u`, UAT.Graph.MPNN's theorem for the compiled models, with the round count preserved). Plan change: deep sets, graph rounds and attention share one aggregation operator, whose permutation lemma is proved once; the graph readout is `NN.Set.deepSet`; attention is not a message network (it keeps its einsums). Follow-up the same day: the softmax entry law, the composite attention entry law, layer norm's entry law, equivariance of attention and of blocks without positional encoding (`NN.Transformer.Equivariance`), and relabelling invariance of compiled graph rounds and models (`UAT.Link.Graph.graph-relabel`) are proved (PLAN.md §4); open: only max-reduction invariance, which the proofs do not need. The follow-up of the same day discharged the earlier hypotheses (√k # 0, √(v+ε) # 0, d # 0, the ReLU congruence) and added the masked-attention entry law. Tests: `test-linalg` +5 cases at f32 and f64 (2176 output elements of 442 generics in all), `test-grad` +3 (layer norm, attention, block; 718 gradient entries of 20 programs); the reference oracle does not share lets, so the cases are small. New float deviation: layer norm's ε (§1.8). `make profile`: 156 s for the project, slowest `UAT.SetD` 8.4 s, then `UAT.Link.Set` 6.8 s, `UAT.Poly.Bernstein` 4.2 s (every module under 60 s); peak memory about 2.8 GB. MNIST unchanged (MLP 96.84%, CNN 96.88%, 100% agreement; training 97.51% and 97.43%).
 
 **2026-12-20 (universal approximation, phase 7, step 10: general activations in the compiler; [UAT.md](UAT.md)):** `UAT.Link.ActMLP.Act f σ sem` and `UAT.Link.ActDeep.Act f σ sem` generalise phases 2 and 3 from relu to a program activation `f : Body₁ s` (applied by the new `NN.Activation.actᵗ`, `map₁ id′ f`, of which `NN.MLP.relu` is the case `max a 0`: same term, so the NN code, the emitted programs and the MNIST numbers are unchanged) whose reference semantics is an abstract σ (`sem : v ≈ x → ⟦ f ⟧ (v , tt) ≈ σ x`), in a model with `LawfulReal` and `LawfulDeriv`: `mlp-link`, `mlp-universal : Shallow-UAT σ d l u → …`, `deep-link` (against `⟦ N ⟧ᵈ⟨ σ ⟩`), `deep-universal : DeepUAT σ d D l u → …`. `UAT.Link.MLP` and `Deep` are the relu instances with unchanged names and types. `UAT.Link.Activations` (also `LawfulTies`) proves `sem` for the programs of `Surface.Derived` (`logistic`, `tanh`, `silu`, `hardSigmoid`, `leakyReLU p q`, `elu p q`, `softplus`, with `neg`, `min` = − max (− x) (− y), `abs`) against `UAT.Act.*`, and gives `<name>-uat-mlp` (shallow, every dimension) and `<name>-uat-deep` (⌈log₂ (d + 1)⌉ + 1 hidden layers) for these and for exp, sin, cos. Softplus's program is `max (x, 0) + ln (1 + exp (− ∣x∣))` (no overflow), proved equal to `ln (1 + exp x)` by exp-injectivity; `UAT.Act.Softplus` is generalised from agda-reals' constructed log to any `IsLog`, so it no longer needs Cauchy completeness. New §1.8 entry: activation functions (tails of logistic and softplus, tanh and ELU cancellation near 0). Tests: 13 activation cases at f32 and f64 in `make test-linalg` (±5, and ±100 where exp overflows), against the oracle; checked to fail on a changed value. Not done: GELU and Mish programs (no erf), deep links at depth d + 1 for the new activations. `make profile` 149.8 s from scratch (peak 2.50 GB), slowest new modules `UAT.Link.Activations` 1.6 s, `UAT.Act.Softplus` 0.95 s (slowest overall `UAT.SetD`, 8.6 s). Checklist: `make check`, `upstream`, `test-linalg`, `test-grad`, `test-io`, `test-random N=50 SEED=31`, `test-rng`, `mnist` (96.84%, 96.88%, 100% agreement), `mnist-train` (97.51%), `mnist-train-cnn` (97.43%) pass. Phase 7 is complete.
 

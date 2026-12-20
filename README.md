@@ -101,8 +101,8 @@ program = compileᴾ do
 | `make gen` | Build the code generator `build/agda-mlir-gen` (GHC backend) |
 | `make hello poly raw` | Smoke tests: print `hello`, `10`, `10` |
 | `make test-random [N=… SEED=…]` | Random well-typed programs: verify and agree with the oracle |
-| `make test-linalg` | Tensor programs (`linalg.generic`) agree with the oracle, including the activation functions of `Surface.Derived` at ±5 and ±100; the schedule leaves window scatters alone |
-| `make test-grad` | Reverse-mode gradients agree with finite differences and, emitted, with the oracle (`grad` is the emission of the transposed forward mode, `AD.Full.Lin.Emit`; the earlier hand-written reverse mode `Rᵒ` was deleted 2026-12-19; it was about 6–7% faster on training: ADPlan.md Stage 3b) |
+| `make test-linalg` | Tensor programs (`linalg.generic`) agree with the oracle, including the activation functions of `Surface.Derived` at ±5 and ±100, and the set, graph, layer-norm, attention and transformer-block models; the schedule leaves window scatters alone |
+| `make test-grad` | Reverse-mode gradients (including layer norm, attention and a transformer block) agree with finite differences and, emitted, with the oracle (`grad` is the emission of the transposed forward mode, `AD.Full.Lin.Emit`; the earlier hand-written reverse mode `Rᵒ` was deleted 2026-12-19; it was about 6–7% faster on training: ADPlan.md Stage 3b) |
 | `make size-forward` | Op counts of forward-mode AD (`D f`) against the primal and the reverse mode, before and after fusion |
 | `make test-forward` | Forward-mode derivatives agree with finite differences and, emitted, with the oracle |
 | `make bench-forward` | Run time of `D f` against the primal on larger programs (matmul, MLP, softmax), for three compilations of the rules |
@@ -127,7 +127,7 @@ Before every commit the full checklist in
 | `src/Codegen/` | SSA blocks, the `emit` functor, its correctness, and MLIR printing |
 | `src/Linear/` | Shapes, sums, Lin R, index and affine maps, einsum and its adjoints |
 | `src/AD/` | The default reverse mode `grad` is the emission of the transposed forward mode (`Lin/`, `Full/Lin/Emit`, `Select`; ADPlan.md), specified against `Model` and the `*/Semantics` modules and proved adjoint to the tangent map in `Full/Lin/EmitCorrect`. The proofs that the tangents are true derivatives and that `grad` computes the true gradient (`*/Deriv`, `Model/Deriv`; generic linear lemmas in `Linear.Deriv`); the forward-mode bundle functor (`Forward`). The earlier hand-written reverse mode was deleted on 2026-12-19 (ADPlan.md 3b.5) |
-| `src/NN/` | Layers (`Layer`), MLP, CNN, softmax, argmax, losses, optimisers (`Train`), the training loop (`Loop`), inference (`Classify`), random numbers |
+| `src/NN/` | Layers (`Layer`), MLP, CNN, deep sets (`Set`, `Aggregate`, `Stack`), message passing (`Graph`), attention and transformer blocks (`Attention`, `LayerNorm`, `Transformer`), softmax, argmax, losses, optimisers (`Train`), the training loop (`Loop`), inference (`Classify`), random numbers |
 | `src/Surface/` | Surface syntax for tensor programs (`Linalg`, and `Full` over the whole signature) |
 | `src/UAT/` | Universal approximation theorems ([UAT.md](UAT.md)): the setting (`Base`), network models (`Net/`), the theorems (`PL/`, `ReLU/`), and the link to `NN` (`Link/`); imports only the standard library, agda-reals and `Upstream`, except `Link/` |
 | `src/Upstream/` | Lemmas staged for agda-reals ([UPSTREAM.md](UPSTREAM.md)), in modules mirroring their targets; imports only the standard library and agda-reals |

@@ -21,6 +21,9 @@
 --                      ≈ ⟦ N ⟧ᵈ⟨ σ ⟩ p j
 --     deep-universal DeepUAT σ d D l u → universality for the stacks
 --
+-- The proofs are those of UAT.Link.ActRows (dense layers over any batch
+-- shape, row by row), here at the shape ι 1, row 0.
+--
 -- Model requirements: LawfulReal and LawfulDeriv only.
 ------------------------------------------------------------------------
 
@@ -44,6 +47,11 @@ open import Signature.Linalg using (module Reference)
 import Signature.Linalg.Named as N
 open import NN.Layer using (Layer; Par; fwd; _▹_; _⊳_; model)
 open import NN.MLP using (Batch; Dense; dense; denseᵗ)
+import NN.Random as Rnd
+import Syntax.Free Rnd.LI as FR
+open import NN.Layer using (zerosᴿ)
+open import Linear.Index using (ι; _⊗_)
+open import Linear.Sum.Base (Semiring.rawSemiring (Rs s)) using (∑ᶠ)
 open import NN.Activation using (actᵗ)
 open import Surface.Linalg using (Tm; Cx; ⟪_⟫; compile; var; here; there; fst; snd; Body₁; body₁)
 open import Data.Real.Abstract.Field.Structures using (IsOrderedHeytingField)
@@ -58,7 +66,7 @@ F = isOrderedHeytingField
 L = isLattice
 
 open IsOrderedHeytingField F
-  using (refl; sym; trans; +-cong; +-congˡ; *-cong; *-comm; -‿cong; ≤-respˡ-≈)
+  using (refl; sym; trans; +-cong; +-congˡ; +-congʳ; *-cong; *-comm; -‿cong; ≤-respˡ-≈)
 open import Data.Real.Abstract.Field.Abs F L using (∣∣-cong)
 open import Linear.Sum (Rs s) using (∑ᶠ-cong)
 
@@ -70,33 +78,31 @@ open import UAT.Link.ActMLP Rs ops s law dlaw using (fromPoint; ∑-Σ)
 ------------------------------------------------------------------------
 -- The hidden widths and the parameters of a Deep network
 
-widths : ∀ {m D n} → Deep m D n → Vec ℕ D
-widths (out A)           = []
-widths (hid {k = w} A N) = w ∷ widths N
-
-denseParams : ∀ {m n} → Affine m n → ⟦ Dense m n s ⟧ₒ
-denseParams A = (λ { (i , j) → W (toℕ j) (toℕ i) }) , (λ j → b (toℕ j))
-  where open Affine A
-
--- Parameter values that agree with a network's.
-DenseMatch : ∀ {m n} → Affine m n → ⟦ Dense m n s ⟧ₒ → Set ℓ
-DenseMatch {m} {n} A θ =
-  (∀ (i : Fin m) (j : Fin n) → proj₁ θ (i , j) ≈ Affine.W A (toℕ j) (toℕ i)) ∧
-  (∀ (j : Fin n) → proj₂ θ j ≈ Affine.b A (toℕ j))
+open import UAT.Link.ActRows Rs ops s law dlaw using (widths; denseParams; DenseMatch; module Rows) public
 
 -- The values of a batch-1 input term, as a point.
 _≗ᵖ_ : ∀ {m} → ⟦ Batch 1 m s ⟧ₒ → Point → Set _
 _≗ᵖ_ {m} X y = ∀ (i : Fin m) → X (zero , i) ≈ y (toℕ i)
 
+-- NN.MLP's dense layer is the case Z = ι 1 (the entry law is matmul-entry).
+private
+  dense-entry₁ : ∀ {Γ : Cx} {m n} (x : Tm Γ (Batch 1 m s)) (p : Tm Γ (Dense m n s))
+                 (ρ : ⟦ ⟪ Γ ⟫ ⟧ₒ) z k →
+                 ⟦ compile (denseᵗ x p) ⟧ ρ (z , k)
+                   ≈ (∑ᶠ m (λ j → ⟦ compile x ⟧ ρ (z , j) * proj₁ (⟦ compile p ⟧ ρ) (j , k))
+                      + proj₂ (⟦ compile p ⟧ ρ) k)
+  dense-entry₁ {m = m} {n} x p ρ z k =
+    +-congʳ (matmul-entry s 1 m n (⟦ compile x ⟧ ρ) (proj₁ (⟦ compile p ⟧ ρ)) z k)
+
+module R₁ = Rows (ι 1) (λ x p → denseᵗ x p)
+                 (λ m n → FR.⟨ Rnd.he (ι m ⊗ ι n) s {isFloatˢ} m , zerosᴿ s (ι n) ⟩)
+                 dense-entry₁
+
 dense-link : ∀ {Γ : Cx} {m n} (A : Affine m n) (x : Tm Γ (Batch 1 m s)) (p : Tm Γ (Dense m n s))
              (ρ : ⟦ ⟪ Γ ⟫ ⟧ₒ) (y : Point) →
              ⟦ compile x ⟧ ρ ≗ᵖ y → DenseMatch A (⟦ compile p ⟧ ρ) →
              ⟦ compile (denseᵗ x p) ⟧ ρ ≗ᵖ aff A y
-dense-link {m = m} {n} A x p ρ y hx (hW , hb) j =
-  +-cong (trans (matmul-entry s 1 m n (⟦ compile x ⟧ ρ) (proj₁ (⟦ compile p ⟧ ρ)) zero j)
-         (trans (∑ᶠ-cong m (λ i → trans (*-cong (hx i) (hW i j)) (*-comm (y (toℕ i)) _)))
-                (∑-Σ m (λ i → Affine.W A (toℕ j) i * y i))))
-         (hb j)
+dense-link A x p ρ y = R₁.dense-link A x p ρ zero y
 
 ------------------------------------------------------------------------
 -- The link, for a program activation f and an abstract σ
@@ -104,34 +110,31 @@ dense-link {m = m} {n} A x p ρ y hx (hW , hb) j =
 module Act (f : Body₁ s) (σ : Carrier → Carrier)
            (sem : ∀ {v x} → v ≈ x → Ar.⟦ body₁ f ⟧ (v , lift _) ≈ σ x) where
 
+  private module RA = R₁.Act f σ sem
+
+  -- The stack is RA.stack, whose recursion is
+  --   stackᴬ m []       n = dense 1 m n
+  --   stackᴬ m (w ∷ ws) n = dense 1 m w ⊳ actᵗ f ▹ stackᴬ w ws n
   stackᴬ : ∀ m {D} → Vec ℕ D → ∀ n → Layer (Batch 1 m s) (Batch 1 n s)
-  stackᴬ m []       n = dense s isFloatˢ 1 m n
-  stackᴬ m (w ∷ ws) n = dense s isFloatˢ 1 m w ⊳ actᵗ f ▹ stackᴬ w ws n
+  stackᴬ = RA.stack
 
   ParD : ∀ {m D n} → Deep m D n → Set _
   ParD {m} {n = n} N = ⟦ Par (stackᴬ m (widths N) n) ⟧ₒ
 
   paramsᵈ : ∀ {m D n} (N : Deep m D n) → ParD N
-  paramsᵈ (out A)   = denseParams A
-  paramsᵈ (hid A N) = denseParams A , paramsᵈ N
+  paramsᵈ = RA.paramsᵈ
 
   Match : ∀ {m D n} (N : Deep m D n) → ParD N → Set ℓ
-  Match (out A)   θ = DenseMatch A θ
-  Match (hid A N) θ = DenseMatch A (proj₁ θ) ∧ Match N (proj₂ θ)
+  Match = RA.Match
 
   Match-refl : ∀ {m D n} (N : Deep m D n) → Match N (paramsᵈ N)
-  Match-refl (out A)   = (λ _ _ → refl) , (λ _ → refl)
-  Match-refl (hid A N) = ((λ _ _ → refl) , (λ _ → refl)) , Match-refl N
+  Match-refl = RA.Match-refl
 
   fwd-link : ∀ {m D n} (N : Deep m D n) {Γ : Cx} (x : Tm Γ (Batch 1 m s))
              (p : Tm Γ (Par (stackᴬ m (widths N) n))) (ρ : ⟦ ⟪ Γ ⟫ ⟧ₒ) (y : Point) →
              ⟦ compile x ⟧ ρ ≗ᵖ y → Match N (⟦ compile p ⟧ ρ) →
              ⟦ compile (fwd (stackᴬ m (widths N) n) x p) ⟧ ρ ≗ᵖ ⟦ N ⟧ᵈ⟨ σ ⟩ y
-  fwd-link (out A)   x p ρ y hx hp = dense-link A x p ρ y hx hp
-  fwd-link (hid A N) x p ρ y hx (hA , hN) =
-    fwd-link N (actᵗ f (denseᵗ x (fst p))) (snd p) ρ (λ i → σ (aff A y i))
-      (λ i → sem (dense-link A x (fst p) ρ y hx hA i))
-      hN
+  fwd-link N x p ρ y = RA.fwd-link N x p ρ zero y
 
   deep-link : ∀ {m D n} (N : Deep m D n) (y : Point) →
               ⟦ model (stackᴬ m (widths N) n) ⟧ (fromPoint m y , paramsᵈ N) ≗ᵖ ⟦ N ⟧ᵈ⟨ σ ⟩ y

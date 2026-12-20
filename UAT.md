@@ -65,8 +65,7 @@ those stacks with d + 1 hidden layers. Balanced trees of `maxᵈ` and
 `minᵈ` give depth ⌈log₂(d+1)⌉ + 1 as well (`relu-uat-box-log`,
 `relu-uat-deep-log`).
 
-**Phase 4 is done** (only the link to the compiler remains, after
-NN work). `UAT.Poly.Bernstein` proves Bernstein's
+**Phase 4 is done** (including the link to the compiler, `UAT.Link.Set`, 2026-12-20). `UAT.Poly.Bernstein` proves Bernstein's
 theorem on the unit box [0, 1]ᵈ with an explicit degree: `bernstein`
 gives, for every uniformly continuous f and n, a degree m + 1, computed
 from the modulus, a bound on f and d, at which the Bernstein polynomial
@@ -193,10 +192,12 @@ have no program (no erf in the compiler).
    (step 9); deep links at the other depths (d + 1 hidden layers) for the
    concrete activations, and GELU's program once the compiler has an erf
    (step 10).
-2. *Phase 4, step 6: `UAT.Link.Set`*, once NN has a deep-sets model
-   (a sum over the element axis), and likewise `UAT.Link.Graph` once
-   NN has an adjacency matmul; PLAN.md's NN work, not UAT's.
-3. *Phase 6: transformers*, once NN has attention.
+2. *Done 2026-12-20, with NN's set, graph and attention models* (PLAN.md §4,
+   "Set, graph and attention models"): phase 4, step 6 (`UAT.Link.Set`)
+   and phase 5, step 5 (`UAT.Link.Graph`, with a wide round network in
+   `UAT.Net.Graph`), and NN's transformer (`NN.Attention`,
+   `NN.Transformer`, with entry laws) for phase 6.
+3. *Phase 6: transformers*; NN has attention now (step 6 of that plan).
 4. *Later: the WL converse* (§5): every continuous target constant on
    refinement classes is a limit of message-passing targets.
 
@@ -338,7 +339,10 @@ UAT
     ├── Deep             UAT.Net.Deep as NN.Layer stacks: relu, the instance of ActDeep (done)
     ├── Activations      logistic, tanh, SiLU, clamp, leaky ReLU, ELU, softplus, exp,
     │                    sin, cos as programs, ≈ UAT.Act.* (done)
-    └── …                one module per architecture, as NN gains them
+    ├── ActRows          the link lemma row by row, for any batch shape (done)
+    ├── Set              SetNet, SetNetᵈ as NN.Set models (done)
+    ├── Graph            MPNN as NN.Graph models, by wide rounds (done)
+    └── Transformer      phase 6
 ```
 
 The dependency rule is the spin-off boundary:
@@ -372,7 +376,8 @@ Each target is a `Set`, in the module named. Phase 0 has the first.
 | `relu-deep-sets`: `DeepSets-UAT 1 N l u` for l ≤ u, deep sets ρ(Σᵢ φ xᵢ) are universal for uniformly continuous symmetric targets on [l, u]ᴺ; φ exact (one hidden layer, 2(K + 1) units), ρ by `relu-uat-box-log` on the box [0, N]ᴷ⁺¹ of soft counts (depth 1 + ⌈log₂(K + 2)⌉) | `UAT.Set` (done) | 4 |
 | Every deep-sets network is symmetric (`⟦⟧ˢᵉᵗ-symmetric`) | `UAT.Net.Set` (done) | 4 |
 | Deep sets for elements in Aᵈ: f ≈ Σᵥ f(v) Πᵢ Hᵥᵢ(xᵢ) (product hats), rewritten by Ryser's formula as signed sums of products Πᵢ c(xᵢ) of scalar features, each by `relu-deep-sets` | `UAT.PL.Product`, `UAT.Poly.Ryser`, `UAT.SetD` | 4 |
-| Deep-sets networks are `NN` models (φ on a batch of N elements, a sum over that axis, ρ), so the theorem holds for them | `UAT.Link.Set` | 4 |
+| Deep-sets networks are `NN` models (φ on a batch of N elements, a sum over that axis, ρ), so the theorem holds for them | `UAT.Link.Set` (done) | 4 |
+| MPNNs are `NN.Graph` models (φ on the n × n messages, a sum over w, ρ on the nodes; a deep-set readout), so `relu-mpnn` holds for them | `UAT.Link.Graph` (done) | 5 |
 | Deep sets with latent dimension N (power sums, Newton's identities) | `UAT.Poly.Symmetric` | later |
 | `Shallow-UAT σ d l u` and `DeepUAT σ d D l u`: the ReLU statements with σ in place of relu (`ReLU-UAT d = Shallow-UAT relu d`) | `UAT.Act.Base` (done) | 7 |
 | Transfer: if shallow σ-networks approximate relu on every interval (`ApproxReLU σ`) and σ respects ≈, then `deep-transfer`: `DeepReLU-UAT d D ⇒ DeepUAT σ d D` (same depth, widths times the approximant's), `shallow-transfer`: `ReLU-UAT d ⇒ Shallow-UAT σ d`, and `deep-uat-log`; conversely `approxReLU`: `Shallow-UAT σ 1` on every interval gives `ApproxReLU σ` | `UAT.Act.Layer`, `UAT.Act.Transfer` (done) | 7 |
@@ -515,11 +520,11 @@ min of networks:
 **Phase 4: polynomials and deep sets.** `UAT.Poly.Bernstein`,
 `UAT.PL.Histogram`, `UAT.Net.Set`, `UAT.Set` (steps 1–4 done
 2026-12-19); `UAT.Series`, `UAT.PL.Product`, `UAT.Poly.Ryser`,
-`UAT.SetD` (step 5 done 2026-12-20); `UAT.Link.Set` to come.
+`UAT.SetD` (step 5 done 2026-12-20); `UAT.Link.Set` (step 6, done 2026-12-20).
 - Elements in A first: soft histograms (plan change, step 3). Done.
 - Elements in Aᵈ next (step 5): products over the set and Ryser's
   formula (plan change: no decoder exists for d ≥ 2). Done.
-- The link to the compiler last (step 6), once NN has the model.
+- The link to the compiler last (step 6), once NN has the model. Done.
 
 The steps:
 1. *`UAT.Poly.Bernstein` (done).* Directly on the unit box [0, 1]ᵈ,
@@ -681,10 +686,22 @@ The steps:
      algebra, `Π-fiber`, `Π-∣∣≤`, `Π-lip`, and `δ-refl`, `δ-≢`,
      `Σ-single≤` (`Upstream.Series.Base`). Ryser's formula is pure
      algebra over a commutative ring, a proposal rather than staged.
-6. *`UAT.Link.Set` (planned, after NN work).* NN needs a deep-sets
-   model: the φ stack on a batch of N elements, a sum over the batch
-   axis, then the ρ stack. The link is then phase 3's `deep-link` for
-   both stacks, plus the sum.
+6. *`UAT.Link.Set` (done 2026-12-20, with `NN.Set`; PLAN.md §4,
+   "Set, graph and attention models", steps 1–3).* NN's deep-sets
+   model is the φ stack on a batch of N elements, a sum over the batch
+   axis, then the ρ stack. φ runs on N rows, so the link needs phase 3's
+   `fwd-link` row by row, over stacks of dense layers on any batch shape
+   (`NN.Stack`). Then every `SetNet` and `SetNetᵈ` is an `NN.Set` model
+   with the same semantics, and `relu-deep-sets` and `relu-deep-setsᵈ`
+   hold for it.
+   As built: `UAT.Link.ActRows` (`module Rows`, the link lemma row by
+   row, generic in the dense family; `UAT.Link.ActDeep` is its
+   instance at one row, all old names kept) and `UAT.Link.Set`:
+   `setnet-link : ⟦ model (netˡ N net) ⟧ (fromTuple N d X , paramsˢ N net) (zero , zero) ≈ ⟦ net ⟧ˢᵉᵗᵈ N X`,
+   `relu-deep-setsᵈ-nn : ∀ d N l u → DeepSetsᵈ-NN d (suc ⌈log₂ (suc d)⌉ + 1) N l u` and
+   `relu-deep-sets-nn : ∀ N l u → l ≤ u → DeepSets-NN 1 N l u`, the
+   models being `SetModel N d Dφ` (latent width, ρ's hidden widths and
+   all parameters) with `⟦_⟧ᴹ`.
 
 **Phase 5: graphs.** *Done 2026-12-20.* By deep sets at each node and
 at the readout; it needed phase 4, step 5, since after one round node
@@ -729,8 +746,30 @@ As built:
 Staged: `∣x-clamp∣≤`, `∣-∣-tri`, `Within-all⇒≈` (47 in all). Slowest
 new module `UAT.Graph.MPNN`, 2.2 s.
 
-**Phase 6: transformers.** Once NN has attention ("Reach and impact"
-item 4 in PLAN.md), follow Yun et al.:
+5. *`UAT.Link.Graph` (done 2026-12-20, with `NN.Graph`; PLAN.md §4,
+   "Set, graph and attention models", steps 4–5).* NN's round takes
+   edge features E over n × n and states over n. φ runs on the batch
+   of n × n messages; its first layer is split as W_E·E + W_h·h, so it
+   needs no concatenation. A sum over w follows, then ρ with k outputs
+   on the n nodes. A round of `MPNN` has a deep set per output
+   coordinate, each with its own K and Dρ. A new wide network in
+   `UAT.Net.Graph` makes them one: φ₀ ∥ … ∥ φₖ₋₁, and the ρⱼ padded to
+   one depth (`padᵈ`) and put side by side (`diag`). Then every `MPNN`
+   is an `NN.Graph` model with the same semantics, and `relu-mpnn`
+   holds for it.
+   As built: `UAT.Net.Graph` has `WideNet m k Dφ`, `widen`/`toWideNet`
+   (with `⟦toWideNet⟧`: coordinate j < k is the j-th deep set),
+   `MPNNʷ`, `toWide` and `⟦toWide⟧ : ⟦ toWide g ⟧ʷᵍ n E h ≈ ⟦ g ⟧ᵍ n E h`.
+   `UAT.Link.Graph`: `graph-link` (round by round, `split-link` for the
+   split first layer, the sum over w by `NN.Aggregate`),
+   `⟦⟧ᴳ-link : ⟦ n ⟧ᴳ g E h ≈ ⟦ g ⟧ʷᵍ n E h`, and
+   `relu-mpnn-nn : ∀ c n lE uE d l u → MPNN-NN c n lE uE d l u` with
+   the round count preserved.
+
+**Phase 6: transformers.** NN has attention now (2026-12-20: `NN.Attention`,
+`NN.LayerNorm`, `NN.Transformer`; entry laws `proj-entry`, `score-entry`,
+`mix-entry`, `out-entry`, the last stage a softmax-weighted sum over j;
+the entry law of the softmax weights, `NN.Attention.Entry.attn-entry`, and block equivariance, `NN.Transformer.Equivariance.block-rowEq₂`, are proved too). Follow Yun et al.:
 - quantise the input;
 - build the contextual mapping with hardmax, then softmax as its
   limit, with ties excluded by the quantisation;

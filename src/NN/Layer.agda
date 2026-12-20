@@ -70,3 +70,6 @@ linᴿ = rename inj₁
 -- Zeros (for biases), whatever the key.
 zerosᴿ : ∀ s Z → R.Key FR.⇒ Tsr Z s
 zerosᴿ s Z = linᴿ (F.gen (map s [] (BF.gen (inj₁ (const s 0))))) FR.∘ FR.!
+
+onesᴿ : ∀ s Z → R.Key FR.⇒ Tsr Z s
+onesᴿ s Z = linᴿ (F.gen (map s [] (BF.gen (inj₁ (const s 1))))) FR.∘ FR.!
