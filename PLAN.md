@@ -1047,12 +1047,13 @@ to MLIR's dead-code removal).
    lattice route) done: `relu-uat-box` (`UAT.ReLU.Box`, d + 1 hidden
    layers; `relu-uat-box-log`, ⌈log₂(d+1)⌉ + 1) and its transfer to
    `NN.Layer` stacks (`UAT.Link.Deep`, `relu-uat-deep`,
-   `relu-uat-deep-log`). Phase 4 (polynomials, deep sets) done for
-   elements in A: `bernstein` on [0, 1]ᵈ and `bernstein-box` on every
+   `relu-uat-deep-log`). Phase 4 (polynomials, deep sets) done:
+   `bernstein` on [0, 1]ᵈ and `bernstein-box` on every
    box (`UAT.Poly.Bernstein`); deep ReLU sets ρ(Σᵢ φ xᵢ) are universal
    for symmetric targets (`relu-deep-sets`, `UAT.Set`, by soft
-   histograms, `UAT.PL.Histogram`). Next: elements in Aᵈ (phase 4,
-   step 5), which unblocks phase 5 (graphs); phase 7 alongside.
+   histograms, `UAT.PL.Histogram`), and for elements in Aᵈ
+   (`relu-deep-setsᵈ`, `UAT.SetD`, by product hats and Ryser's
+   formula). Next: phase 5 (graphs); phase 7 alongside.
    For the compiler, a deep-sets model in NN (φ on a batch, a sum
    over it, ρ) would let `UAT.Link.Set` carry the theorem over.
    Planned (2026-12-19): phase 7, general activations, up to the
@@ -1979,6 +1980,8 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 - CSE inside region bodies.
 
 ## 5. Status
+
+**2026-12-20 (universal approximation, phase 4, step 5: elements in Aᵈ; [UAT.md](UAT.md)):** `UAT.SetD`: `relu-deep-setsᵈ : IsArchimedean → ∀ d N l u → DeepSetsᵈ-UAT d (suc ⌈log₂ (suc d)⌉ + 1) N l u`: every uniformly continuous f on N-tuples of points of a box in Aᵈ, symmetric under permutations of [N] (`UAT.Base.Symmetricᵀ`, `IsPerm`), is approximated to 1/[1+ n ] by a deep-sets network ρ(Σᵢ φ xᵢ) (`UAT.Net.Set.SetNetᵈ`, symmetric by construction, `⟦⟧ˢᵉᵗᵈ-symmetric`); no hypothesis l ≤ u. The route needs no decoder (none exists for d ≥ 2): `UAT.PL.Product` interpolates f by product hats W g V x = Πᵢ hat (V (g i)) (xᵢ), within ε for every permutation g (`bound-W`, using f's symmetry only at the vertices near x); `UAT.Poly.Ryser` proves Ryser's formula Σ_s sgn s·Πᵢ Σⱼ s j·Yᵢⱼ ≈ Σ_g ε g·Πᵢ Yᵢ,g(i) over all maps g, with ε g = 1 on surjections and 0 otherwise, and that a surjection of [N] is a permutation (stdlib's pigeonhole on `Fin`); so R = c⁻¹·Σ_V f(pt ∘ V)·Σ_s sgn s·Πᵢ c_{V,s}(xᵢ), with c = Σ_g ε g ≥ 1, is a mean of interpolants. One deep set for Πᵢ zᵢ on [0, N]ᴺ (`relu-deep-sets`, with `prod-uc` from the staged `Π-lip`) serves every (V, s) block, whose features c_{V,s} ▷ φ′ are exact sums of hats; the blocks add up by `UAT.Net.Set`'s `Block` combinators (`⊕ᵇ`, `⊙ᵇ`, `Σᵇ`, `Σᶠᵇ`). `UAT.Series` holds the sums over families of indices (`IsSum`, `Σᶠ`, `Σ-Π`, `Σᶠ-swap`, `Σᶠ-single≤`, `Σ-perm`); `UAT.Net.Deep` gains composition `_▷_` (`pre`, `⟦▷⟧`); `UAT.PL.Lattice.Hats` gains `pt∈`, and `UAT.ReLU.Box` exports the grid choice `reach` and `≤2^⌈log₂⌉`, both now shared with `box-theorem`. Staged: finite products `Π[<_]_` and their algebra, `Π-fiber`, `Π-∣∣≤`, `Π-lip`, `δ-refl`, `δ-≢`, `Σ-single≤` (44 staged lemmas). `make profile` 102 s from scratch (64.7 s on 2026-12-19, before phase 4), slowest module `UAT.SetD` 8.4 s, peak 2.5 GB. Next: phase 5 (graphs), statement first.
 
 **2026-12-19 (universal approximation, phase 4, step 4: deep sets; [UAT.md](UAT.md)):** `UAT.Net.Set`: deep-sets networks `SetNet Dφ` (latent dimension K, φ : `Deep 1 Dφ K`, ρ : `Deep K Dρ 1`) with ⟦ net ⟧ˢᵉᵗ N x = ρ (Σᵢ<N φ (x i)), each symmetric by construction (`⟦⟧ˢᵉᵗ-symmetric`), and the statement `DeepSets-UAT Dφ N l u`. `UAT.Set`: `relu-deep-sets : IsArchimedean → ∀ N l u → l ≤ u → DeepSets-UAT 1 N l u`. φ is exact (`rampᵈ`: clamp₀¹ w = relu w − relu (w − 1); the K + 1 ramps side by side by the new `UAT.Net.Deep.stackᵈ`); ρ is `relu-uat-box-log` applied to f ∘ decode on the box [0, N]ᴷ⁺¹ of soft counts, whose modulus is ω m ⊗ K. Plan change: `l ≤ u` is assumed, because decode lands in [l, u]ᴺ only then and the box theorem takes ρ's modulus whole. `histogram` now returns K with latent dimension `suc K`. No new staged lemmas (29). UAT.md §0 now lists the next steps in order, and §4 plans phase 4, step 5 (elements in Aᵈ), step 6 (`UAT.Link.Set`, after NN gains a deep-sets model) and phase 5 (graphs) step by step. Plan change for step 5: lexicographic histograms fail for d ≥ 2 (a counterexample with N = 2; no continuous decoder to ordered tuples exists, since the ordered configuration space is a connected N!-sheeted cover of the unordered one). The new route is product hats Πᵢ H_vᵢ(xᵢ), Ryser's formula to rewrite their symmetric sum as signed products Πᵢ c(xᵢ) of scalar features, and `relu-deep-sets` for each product (UAT.md §4, phase 4, step 5). Next: phase 4, step 5 by that route.
 

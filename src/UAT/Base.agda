@@ -24,6 +24,15 @@
 --   Symmetric N f           f takes the same value at any two orderings
 --                           of a list of N elements (stdlib's _↭_)
 --
+-- Tuples of points, for sets of elements of Aᵈ (phase 4, step 5):
+--
+--   Tuple                   N points of Aᵈ, as a family ℕ → Point
+--   x ∈ᵀ[ l , u ]           every x i (i < N) lies in the box
+--   IsUniformlyContinuousᵀ  a modulus ω with x i, y i within 1/[1+ ω n ]
+--                           (ℓ∞, for every i < N) → ∣ f x - f y ∣ ≤ 1/[1+ n ]
+--   IsPerm N σ              σ permutes [N]: an inverse on [N]
+--   Symmetricᵀ N f          f (x ∘ σ) ≈ f x for every permutation σ of [N]
+--
 -- Imports only the standard library and agda-reals, so that UAT can
 -- leave this repository (UAT.md, "Spinning off"); UAT.Link.* is the
 -- only part that sees the compiler.
@@ -44,7 +53,7 @@ open import Data.Nat.Base using (ℕ; zero; suc) renaming (_<_ to _<ℕ_)
 open import Data.List.Base using (List; []; _∷_; length)
 open import Data.List.Relation.Binary.Permutation.Propositional using (_↭_)
 open import Relation.Binary.PropositionalEquality.Core using (_≡_)
-open import Data.Product.Base using (Σ-syntax)
+open import Data.Product.Base using (Σ-syntax; _×_)
 open import Level using () renaming (_⊔_ to _⊔ˡ_)
 
 open IsOrderedHeytingField F using (_≤_; _-_)
@@ -102,3 +111,35 @@ listPt (x ∷ xs) (suc i) = listPt xs i
 -- f does not see the order of its first N coordinates.
 Symmetric : ℕ → (Point → A) → Set _
 Symmetric N f = ∀ xs ys → length xs ≡ N → xs ↭ ys → f (listPt xs) ≈ f (listPt ys)
+
+------------------------------------------------------------------------
+-- Tuples of points
+
+Tuple : Set a
+Tuple = ℕ → Point
+
+infix 4 _∈ᵀ[_,_]
+_∈ᵀ[_,_] : {N d : ℕ} → Tuple → Point → Point → Set ℓ₃
+_∈ᵀ[_,_] {N} {d} x l u = ∀ i → i <ℕ N → _∈ᴮ[_,_] {d} (x i) l u
+
+Closeᵀ : (N d : ℕ) → A → Tuple → Tuple → Set _
+Closeᵀ N d δ x y = ∀ i → i <ℕ N → Close d δ (x i) (y i)
+
+record IsUniformlyContinuousᵀ (N d : ℕ) (l u : Point) (f : Tuple → A) : Set (a ⊔ˡ ℓ₃) where
+  field
+    ω   : ℕ → ℕ
+    est : ∀ n x y → _∈ᵀ[_,_] {N} {d} x l u → _∈ᵀ[_,_] {N} {d} y l u →
+          Closeᵀ N d 1/[1+ ω n ] x y → ∣ f x - f y ∣ ≤ 1/[1+ n ]
+
+-- σ permutes [N] = {0, …, N − 1}, with inverse inv.
+record IsPerm (N : ℕ) (σ : ℕ → ℕ) : Set where
+  field
+    inv     : ℕ → ℕ
+    maps    : ∀ i → i <ℕ N → σ i <ℕ N
+    inv-maps : ∀ j → j <ℕ N → inv j <ℕ N
+    σ∘inv   : ∀ j → j <ℕ N → σ (inv j) ≡ j
+    inv∘σ   : ∀ i → i <ℕ N → inv (σ i) ≡ i
+
+-- f does not see the order of its N elements.
+Symmetricᵀ : ℕ → (Tuple → A) → Set _
+Symmetricᵀ N f = ∀ σ → IsPerm N σ → ∀ x → f (λ i → x (σ i)) ≈ f x

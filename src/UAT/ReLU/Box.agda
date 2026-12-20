@@ -18,6 +18,7 @@
 --   grid   step h = 1/[1+ ω n ]; N = K·(1 + ω n) steps per coordinate,
 --          with Σᵢ ∣ u i − l i ∣ ≤ K (Archimedean), so t i N ≥ u i
 --   values val v = f at the clamped vertex pt v (inside the box)
+--          (reach, also used by UAT.SetD)
 --   net    Σᵥ hat v x · val v (UAT.PL.Lattice.Hats.interp), each term
 --          a network of depth d + 1 (termᵈ), summed by Σᵈ
 --
@@ -55,7 +56,7 @@ open import Data.Nat.Base as ℕ using (ℕ; zero; suc; z≤n; s≤s; _^_; _∸_
 import Data.Nat.Properties as ℕP
 open import Data.Nat.Induction using (<-rec)
 open import Data.Nat.Logarithm using (⌈log₂_⌉; ⌈log₂⌉-mono-≤; ⌈log₂⌈n/2⌉⌉≡⌈log₂n⌉∸1; ⌈log₂2^n⌉≡n)
-open import Data.Product.Base using (_,_; proj₁; proj₂)
+open import Data.Product.Base using (Σ-syntax; _,_; proj₁; proj₂)
 open import Relation.Binary.PropositionalEquality.Core as ≡ using (_≡_)
 
 open IsOrderedHeytingField F
@@ -277,18 +278,11 @@ module Net (d : ℕ) (l u : Point) (M N : ℕ) (val : Vertex → A) where
 ------------------------------------------------------------------------
 -- The theorem
 
--- From any network for the interpolant, at any depth D.
-box-theorem : IsArchimedean → ∀ d l u {D} (mk : ℕ → ℕ → (Vertex → A) → Deep d D 1) →
-              (∀ M N val x → ⟦ mk M N val ⟧ᵈ x 0 ≈ Hats.interp d l u M N val x) →
-              DeepReLU-UAT d D l u
-box-theorem arch d l u mk mk≈ f uc n = net , within
+-- The grid with step 1/[1+ M ] reaches past u after N steps, for N a
+-- multiple of 1 + M bounding Σᵢ ∣ u i − l i ∣ (Archimedean).
+reach : IsArchimedean → ∀ d l u M → Σ[ N ∈ ℕ ] (∀ i → i ℕ.< d → u i ≤ Hats.t d l u M N i N)
+reach arch d l u M = N , u≤tN
   where
-  open IsUniformlyContinuousᴮ uc
-
-  M : ℕ
-  M = ω n
-
-  -- A bound on every side of the box.
   g : ℕ → A
   g i = u i - l i
 
@@ -303,21 +297,12 @@ box-theorem arch d l u mk mk≈ f uc n = net , within
 
   open Hats d l u M N
 
-  val : Vertex → A
-  val v = f (pt v)
-
-  net = mk M N val
-
-  net≈interp : ∀ x → ⟦ net ⟧ᵈ x 0 ≈ interp val x
-  net≈interp = mk≈ M N val
-
   side≤R : ∀ i → i ℕ.< d → g i ≤ R
   side≤R i i<d =
     ≤-trans (x≤∣x∣ (g i))
     (≤-trans (≤-respˡ-≈ (+-identityˡ ∣ g i ∣) (+-mono-≤ ∣ g i ∣ (0≤Σ-abs g i)))
              (Σ-abs-mono g i<d))
 
-  -- The grid reaches past u.
   u≤tN : ∀ i → i ℕ.< d → u i ≤ t i N
   u≤tN i i<d =
     ≤-respʳ-≈ (sym tN≈)
@@ -330,20 +315,34 @@ box-theorem arch d l u mk mk≈ f uc n = net , within
             (trans (*-assoc (fromℕ K₀) s h)
             (trans (*-cong refl s*h) (*-identityʳ (fromℕ K₀)))))
 
+-- From any network for the interpolant, at any depth D.
+box-theorem : IsArchimedean → ∀ d l u {D} (mk : ℕ → ℕ → (Vertex → A) → Deep d D 1) →
+              (∀ M N val x → ⟦ mk M N val ⟧ᵈ x 0 ≈ Hats.interp d l u M N val x) →
+              DeepReLU-UAT d D l u
+box-theorem arch d l u mk mk≈ f uc n = net , within
+  where
+  open IsUniformlyContinuousᴮ uc
+
+  M : ℕ
+  M = ω n
+
+  N : ℕ
+  N = proj₁ (reach arch d l u M)
+
+  open Hats d l u M N
+
+  val : Vertex → A
+  val v = f (pt v)
+
+  net = mk M N val
+
   within : Within d n l u f (λ x → ⟦ net ⟧ᵈ x 0)
   within x x∈ =
-    ∣∣≤-resp-≈ (+-cong refl (-‿cong (sym (net≈interp x)))) (bound val x∈ u≤tN near)
+    ∣∣≤-resp-≈ (+-cong refl (-‿cong (sym (mk≈ M N val x))))
+               (bound val x∈ (proj₂ (reach arch d l u M)) near)
     where
-    pt∈ : ∀ v → _∈ᴮ[_,_] {d} (pt v) l u
-    pt∈ v i i<d = mk∈ (⊓-glb l≤t (≤-trans (_∈[_,_].lo xi∈) (_∈[_,_].hi xi∈)))
-                      (x⊓y≤y (t i (v i)) (u i))
-      where
-      xi∈ = x∈ i i<d
-      l≤t : l i ≤ t i (v i)
-      l≤t = ≤-respˡ-≈ (+-identityʳ (l i)) (+-mono-≤ˡ (l i) (0≤*0≤ (0≤fromℕ (v i)) 0≤h))
-
     near : ∀ v → Close d h x (pt v) → ∣ f x - val v ∣ ≤ 1/[1+ n ]
-    near v close = est n x (pt v) x∈ (pt∈ v) close
+    near v close = est n x (pt v) x∈ (pt∈ v x∈) close
 
 relu-uat-box : IsArchimedean → ∀ d l u → DeepReLU-UAT d (suc d) l u
 relu-uat-box arch d l u =
@@ -361,29 +360,29 @@ private
   suc∸1 : ∀ L → 1 ℕ.≤ L → suc (L ∸ 1) ≡ L
   suc∸1 (suc L) _ = ≡.refl
 
-  -- n ≤ 2 ^ ⌈log₂ n⌉, by halving: n ≤ 2·⌈n/2⌉ and ⌈log₂ ⌈n/2⌉⌉ = ⌈log₂ n⌉ − 1.
-  ≤2^⌈log₂⌉ : ∀ n → n ℕ.≤ 2 ^ ⌈log₂ n ⌉
-  ≤2^⌈log₂⌉ = <-rec (λ n → n ℕ.≤ 2 ^ ⌈log₂ n ⌉) step
+-- n ≤ 2 ^ ⌈log₂ n⌉, by halving: n ≤ 2·⌈n/2⌉ and ⌈log₂ ⌈n/2⌉⌉ = ⌈log₂ n⌉ − 1.
+≤2^⌈log₂⌉ : ∀ n → n ℕ.≤ 2 ^ ⌈log₂ n ⌉
+≤2^⌈log₂⌉ = <-rec (λ n → n ℕ.≤ 2 ^ ⌈log₂ n ⌉) step
+  where
+  step : ∀ n → (∀ {m} → m ℕ.< n → m ℕ.≤ 2 ^ ⌈log₂ m ⌉) → n ℕ.≤ 2 ^ ⌈log₂ n ⌉
+  step zero          rec = z≤n
+  step (suc zero)    rec = s≤s z≤n
+  step (suc (suc m)) rec =
+    ℕP.≤-trans (ℕP.≤-reflexive (≡.sym (ℕP.⌊n/2⌋+⌈n/2⌉≡n n)))
+    (ℕP.≤-trans (ℕP.+-monoˡ-≤ c (ℕP.⌊n/2⌋≤⌈n/2⌉ n))
+    (ℕP.≤-trans (ℕP.+-mono-≤ c≤ (ℕP.≤-trans c≤ (ℕP.m≤m+n _ 0)))
+                (ℕP.≤-reflexive (≡.cong (2 ^_) (suc∸1 lg 1≤lg)))))
     where
-    step : ∀ n → (∀ {m} → m ℕ.< n → m ℕ.≤ 2 ^ ⌈log₂ m ⌉) → n ℕ.≤ 2 ^ ⌈log₂ n ⌉
-    step zero          rec = z≤n
-    step (suc zero)    rec = s≤s z≤n
-    step (suc (suc m)) rec =
-      ℕP.≤-trans (ℕP.≤-reflexive (≡.sym (ℕP.⌊n/2⌋+⌈n/2⌉≡n n)))
-      (ℕP.≤-trans (ℕP.+-monoˡ-≤ c (ℕP.⌊n/2⌋≤⌈n/2⌉ n))
-      (ℕP.≤-trans (ℕP.+-mono-≤ c≤ (ℕP.≤-trans c≤ (ℕP.m≤m+n _ 0)))
-                  (ℕP.≤-reflexive (≡.cong (2 ^_) (suc∸1 lg 1≤lg)))))
-      where
-      n = suc (suc m)
-      c = ⌈ n /2⌉
-      lg = ⌈log₂ n ⌉
+    n = suc (suc m)
+    c = ⌈ n /2⌉
+    lg = ⌈log₂ n ⌉
 
-      1≤lg : 1 ℕ.≤ lg
-      1≤lg = ℕP.≤-trans (ℕP.≤-reflexive (≡.sym (⌈log₂2^n⌉≡n 1))) (⌈log₂⌉-mono-≤ {2} {n} (s≤s (s≤s z≤n)))
+    1≤lg : 1 ℕ.≤ lg
+    1≤lg = ℕP.≤-trans (ℕP.≤-reflexive (≡.sym (⌈log₂2^n⌉≡n 1))) (⌈log₂⌉-mono-≤ {2} {n} (s≤s (s≤s z≤n)))
 
-      c≤ : c ℕ.≤ 2 ^ (lg ∸ 1)
-      c≤ = ℕP.≤-trans (rec (ℕP.⌈n/2⌉<n m))
-                      (ℕP.≤-reflexive (≡.cong (2 ^_) (⌈log₂⌈n/2⌉⌉≡⌈log₂n⌉∸1 n)))
+    c≤ : c ℕ.≤ 2 ^ (lg ∸ 1)
+    c≤ = ℕP.≤-trans (rec (ℕP.⌈n/2⌉<n m))
+                    (ℕP.≤-reflexive (≡.cong (2 ^_) (⌈log₂⌈n/2⌉⌉≡⌈log₂n⌉∸1 n)))
 
 relu-uat-box-log : IsArchimedean → ∀ d l u → DeepReLU-UAT d (suc ⌈log₂ (suc d) ⌉) l u
 relu-uat-box-log arch d l u = relu-uat-box-tree arch d ⌈log₂ (suc d) ⌉ l u (≤2^⌈log₂⌉ (suc d))

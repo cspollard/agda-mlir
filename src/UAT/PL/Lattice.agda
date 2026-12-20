@@ -33,6 +33,7 @@
 -- lies in the cube at v.  Hence
 --
 --   hat-nonneg  0 ≤ hat v x
+--   pt∈         the clamped vertex pt v lies in the box (if the box has a point)
 --   Σᵛ-hat      Σᵥ hat v x = 1 on the box, when the grid reaches past u
 --   hat-near    0 < cut ⇒ x is within h of the vertex (in each coordinate)
 --   bound       ∣ F − Σᵥ hat v x · val v ∣ ≤ ε, when ∣ F − val v ∣ ≤ ε for
@@ -68,7 +69,7 @@ open import Data.Real.Abstract.Archimedean F using (fromℕ; 0≤fromℕ)
 open import Data.Real.Abstract.Complete F using (1/[1+_]; 1/[1+]-inverse)
 open import Data.Real.Abstract.Field.Modulus F using (0≤1/[1+])
 open import Data.Real.Abstract.Field.Abs F L
-open import Data.Real.Abstract.Derivative.Base F L using (_∈[_,_])
+open import Data.Real.Abstract.Derivative.Base F L using (_∈[_,_]; mk∈)
 open IsPseudoOrderedLattice L using (⊔-cong; ⊔-<-split; x≤x⊔y; y≤x⊔y; x⊓y≤x; x⊓y≤y)
 open import Data.Real.Abstract.Series.Base F L
   using (Σ[<_]_; Σ-cong; Σ-*ˡ; Σ--; Σ-+; Σ-mono<; Σ-∣∣≤)
@@ -267,6 +268,14 @@ module Hats (d : ℕ) (l u : Point) (M N : ℕ) where
 
   hat-nonneg : ∀ v x → 0# ≤ hat v x
   hat-nonneg v x = 0≤*0≤ 0≤s (cut-nonneg d (T x) v 0# h)
+
+  -- A clamped vertex lies in the box, once any point z does (z gives l ≤ u).
+  pt∈ : ∀ v {z} → _∈ᴮ[_,_] {d} z l u → _∈ᴮ[_,_] {d} (pt v) l u
+  pt∈ v z∈ i i<d = mk∈ (⊓-glb l≤t (≤-trans (_∈[_,_].lo zi∈) (_∈[_,_].hi zi∈))) (x⊓y≤y (t i (v i)) (u i))
+    where
+    zi∈ = z∈ i i<d
+    l≤t : l i ≤ t i (v i)
+    l≤t = ≤-respˡ-≈ (+-identityʳ (l i)) (+-mono-≤ˡ (l i) (0≤*0≤ (0≤fromℕ (v i)) 0≤h))
 
   ----------------------------------------------------------------------
   -- Partition of unity

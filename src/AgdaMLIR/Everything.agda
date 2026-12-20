@@ -191,5 +191,9 @@ import UAT.ReLU.Interval
 import UAT.Poly.Bernstein
 import UAT.ReLU.Box
 import UAT.Set
+import UAT.Series
+import UAT.Poly.Ryser
+import UAT.PL.Product
+import UAT.SetD
 import UAT.Link.MLP
 import UAT.Link.Deep

@@ -15,6 +15,8 @@
 --   stackᵈ K g     K + 1 scalar networks g 0, …, g K on the same input,
 --                  outputs side by side (⟦stackᵈ⟧)
 --   B ∘ᵃ A         composition of affine maps (aff-∘, by Σ-swap)
+--   N₁ ▷ N₂        N₁, then N₂, at depth D₁ + D₂: N₁'s output layer merges
+--                  into N₂'s first layer (pre)
 --   snoc N B C     N, then a hidden layer B and an output layer C
 --   maxᵈ, minᵈ     the max and min of two scalar networks of depth D,
 --                  at depth D + 1 (x ⊔ y = x + (y − x) ⊔ 0, and dually)
@@ -256,6 +258,27 @@ aff-∘ {m} {k} B A x j = sym (trans (+-cong main refl) (+-assoc _ _ _))
              (Σ-cong m (λ i → trans (Σ-cong k (λ l → sym (*-assoc _ _ _)))
                                     (Σ-*ʳ (x i) (λ l → Wb j l * Wa l i) k)))))
       refl))
+
+-- An affine map before the first layer.
+pre : ∀ {m k D n} → Affine m k → Deep k D n → Deep m D n
+pre A (out B)   = out (B ∘ᵃ A)
+pre A (hid B N) = hid (B ∘ᵃ A) N
+
+⟦pre⟧ : ∀ {m k D n} (A : Affine m k) (N : Deep k D n) x j → ⟦ pre A N ⟧ᵈ x j ≈ ⟦ N ⟧ᵈ (aff A x) j
+⟦pre⟧ A (out B)   x j = aff-∘ B A x j
+⟦pre⟧ A (hid B N) x j = ⟦⟧ᵈ-cong N (λ i _ → relu-cong (aff-∘ B A x i)) j
+
+-- N₁, then N₂.
+infixr 9 _▷_
+
+_▷_ : ∀ {m k D₁ D₂ n} → Deep m D₁ k → Deep k D₂ n → Deep m (D₁ ℕ.+ D₂) n
+out A   ▷ N₂ = pre A N₂
+hid A N ▷ N₂ = hid A (N ▷ N₂)
+
+⟦▷⟧ : ∀ {m k D₁ D₂ n} (N₁ : Deep m D₁ k) (N₂ : Deep k D₂ n) x j →
+      ⟦ N₁ ▷ N₂ ⟧ᵈ x j ≈ ⟦ N₂ ⟧ᵈ (⟦ N₁ ⟧ᵈ x) j
+⟦▷⟧ (out A)   N₂ x j = ⟦pre⟧ A N₂ x j
+⟦▷⟧ (hid A N) N₂ x j = ⟦▷⟧ N N₂ (λ i → relu (aff A x i)) j
 
 -- N, then a hidden layer B and an output layer C.
 snoc : ∀ {m D n k p} → Deep m D n → Affine n k → Affine k p → Deep m (suc D) p

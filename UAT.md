@@ -65,8 +65,8 @@ those stacks with d + 1 hidden layers. Balanced trees of `maxᵈ` and
 `minᵈ` give depth ⌈log₂(d+1)⌉ + 1 as well (`relu-uat-box-log`,
 `relu-uat-deep-log`).
 
-**Phase 4 is done for elements in A** (elements in Aᵈ and the link
-to the compiler remain). `UAT.Poly.Bernstein` proves Bernstein's
+**Phase 4 is done** (only the link to the compiler remains, after
+NN work). `UAT.Poly.Bernstein` proves Bernstein's
 theorem on the unit box [0, 1]ᵈ with an explicit degree: `bernstein`
 gives, for every uniformly continuous f and n, a degree m + 1, computed
 from the modulus, a bound on f and d, at which the Bernstein polynomial
@@ -80,20 +80,23 @@ networks: `relu-deep-sets : IsArchimedean → ∀ N l u → l ≤ u →
 DeepSets-UAT 1 N l u`, deep sets ρ(Σᵢ φ xᵢ) (`UAT.Net.Set`) with φ
 exact at depth 1 and ρ from `relu-uat-box-log`, universal for the
 uniformly continuous symmetric targets on [l, u]ᴺ. Every deep-sets
-network is symmetric by construction (`⟦⟧ˢᵉᵗ-symmetric`).
+network is symmetric by construction (`⟦⟧ˢᵉᵗ-symmetric`). `UAT.SetD`
+does elements in Aᵈ: `relu-deep-setsᵈ : IsArchimedean → ∀ d N l u →
+DeepSetsᵈ-UAT d (suc ⌈log₂ (suc d)⌉ + 1) N l u`, with no hypothesis on
+the box. It needs no decoder: product hats on N-tuples interpolate f,
+Ryser's formula (`UAT.Poly.Ryser`) rewrites their symmetric sum as
+signed products Πᵢ c(xᵢ) of exact scalar features, and one copy of
+`relu-deep-sets` approximates the product Πᵢ zᵢ on [0, N]ᴺ.
 
 **Next steps, in order** (details in §4):
-1. *Phase 4, step 5: elements in Aᵈ.* It unblocks phase 5, whose
-   messages are multisets of feature vectors. Decoding into sorted
-   tuples cannot work for d ≥ 2 (§4, step 5). The route is products
-   over the set, by the scalar theorem, and Ryser's formula
-   (`UAT.PL.Product`, `UAT.Poly.Ryser`, `UAT.SetD`).
+1. *Phase 5: graphs.* Phase 4, step 5 (elements in Aᵈ, `UAT.SetD`)
+   was what it waited for: its messages are multisets of feature
+   vectors. Settle the statement first (§4, phase 5, risk).
 2. *Phase 7, steps 1–4* (general activations, up to `UAT.Act.Sigmoidal`).
-   They need nothing from phase 4 and can run alongside step 1.
-3. *Phase 5: graphs*, after step 1.
-4. *Phase 4, step 6: `UAT.Link.Set`*, once NN has a deep-sets model
+   They need nothing from phases 4 and 5 and can run alongside step 1.
+3. *Phase 4, step 6: `UAT.Link.Set`*, once NN has a deep-sets model
    (a sum over the element axis); PLAN.md's NN work, not UAT's.
-5. *Phase 6: transformers*, once NN has attention.
+4. *Phase 6: transformers*, once NN has attention.
 
 **Phase 7 is planned (2026-12-19): general activations** (§4). The
 full theorem of Leshno, Lin, Pinkus and Schocken, constructively: a
@@ -168,7 +171,8 @@ UAT
 │   │                    appended layer, max, min, identity, balanced
 │   │                    max/min trees                                    (done)
 │   ├── Set              deep sets ρ (Σᵢ φ xᵢ): SetNet, ⟦_⟧ˢᵉᵗ, symmetric by
-│   │                    construction, DeepSets-UAT                       (done)
+│   │                    construction, DeepSets-UAT; elements in Aᵈ
+│   │                    (SetNetᵈ), and sums of blocks                   (done)
 │   ├── Graph            message passing with a readout
 │   └── Transformer      attention (softmax, hardmax), feed-forward blocks
 ├── PL                   piecewise-linear functions
@@ -176,8 +180,10 @@ UAT
 │   │                    the error bound                                   (done)
 │   ├── Lattice          Freudenthal hat functions on a grid in a box:
 │   │                    support, partition of unity, the error bound    (done)
-│   └── Histogram        symmetric f ≈ ρ (Σᵢ φ xᵢ): soft counts φ, order
-│                        statistics decoded from them (no polynomials)  (done)
+│   ├── Histogram        symmetric f ≈ ρ (Σᵢ φ xᵢ): soft counts φ, order
+│   │                    statistics decoded from them (no polynomials)  (done)
+│   └── Product          product hats Πᵢ hat (V (g i)) (xᵢ) on N-tuples:
+│                        partition of unity, the error bound            (done)
 ├── ReLU
 │   ├── Interval         relu-uat : ReLU-UAT 1 l u                        (done)
 │   └── Box              deep ReLU networks on Πᵢ<d [lᵢ, uᵢ], depth d + 1
@@ -185,6 +191,8 @@ UAT
 ├── Poly
 │   ├── Bernstein        Weierstrass via Bernstein polynomials on [0, 1]ᵈ,
 │   │                    with the degree from the modulus             (done)
+│   ├── Ryser            Ryser's formula for the permanent; surjections
+│   │                    of [N] are permutations (pigeonhole)            (done)
 │   └── Symmetric        power sums, Newton's identities (later: latent N)
 ├── Act                  general activations                                (phase 7)
 │   ├── Base             Shallow-UAT σ, DeepUAT σ; the hypotheses ReLULike,
@@ -198,8 +206,11 @@ UAT
 │   ├── Smoothing        Riemann sums of σ against B-splines; continuous ⇒ smooth
 │   ├── Leshno           NonPoly σ ⇔ shallow σ-networks are universal
 │   └── Instances        logistic, tanh, softplus, SiLU, ELU, leaky ReLU
+├── Series               sums over families of indices (subsets, maps,
+│                        N-tuples of vertices), sums over permutations   (done)
 ├── Set                  relu-deep-sets: deep sets universal for symmetric
 │                        targets, elements in A                           (done)
+├── SetD                 relu-deep-setsᵈ: elements in Aᵈ                 (done)
 ├── Graph
 │   ├── WL               colour refinement (1-WL)
 │   └── MPNN             dense in the targets constant on 1-WL classes      (phase 5)
@@ -383,10 +394,11 @@ min of networks:
 
 **Phase 4: polynomials and deep sets.** `UAT.Poly.Bernstein`,
 `UAT.PL.Histogram`, `UAT.Net.Set`, `UAT.Set` (steps 1–4 done
-2026-12-19); elements in Aᵈ and `UAT.Link.Set` to come.
+2026-12-19); `UAT.Series`, `UAT.PL.Product`, `UAT.Poly.Ryser`,
+`UAT.SetD` (step 5 done 2026-12-20); `UAT.Link.Set` to come.
 - Elements in A first: soft histograms (plan change, step 3). Done.
 - Elements in Aᵈ next (step 5): products over the set and Ryser's
-  formula (plan change: no decoder exists for d ≥ 2).
+  formula (plan change: no decoder exists for d ≥ 2). Done.
 - The link to the compiler last (step 6), once NN has the model.
 
 The steps:
@@ -457,7 +469,7 @@ The steps:
      is given (`bernstein-box` avoided this because its estimate is
      used only at x; `relu-uat-box` takes the modulus whole). For
      N ≥ 1 the box is empty otherwise, so nothing is lost classically.
-5. *Elements in Aᵈ (planned).*
+5. *Elements in Aᵈ (done 2026-12-20; how it went is after the plan).*
    *Plan change (2026-12-19): no decoder exists for d ≥ 2.* The plan
    was lexicographic histograms: soft orthant counts, then the j-th
    point in lexicographic order read off their cumulative sums, as in
@@ -513,6 +525,42 @@ The steps:
    - *Risks.* Sums over N-tuples of grid points, and reindexing them by
      a permutation (`Σ-swap`, applied along a list permutation). The
      index bookkeeping of (v, S) blocks in φ and ρ.
+
+   *As built (2026-12-20).* Plan changes, all simplifications:
+   - *No reindexing of sums by a permutation.* The interpolation bound
+     is proved for W g V x = Πᵢ hat (V (g i)) (xᵢ) for every permutation
+     g at once (`PL.Product.bound-W`): the factors grouped by the value
+     of g (staged `Π-fiber`) are one hat each, so Σ_V W g V x = 1, and
+     f (pt ∘ V) ≈ f (pt ∘ V ∘ g) by symmetry is used only at the vertices
+     near x. Then Ryser's right-hand side Σ_g ε g · X g is a sum of
+     interpolants, each within ε of f x.
+   - *1/N! is c⁻¹, c = Σ_g ε g.* Counting permutations is not needed:
+     c ≥ ε id = 1 (`Σᶠ-single≤`), so c is invertible, and R = c⁻¹·Σ_g ε g·X g
+     is a weighted mean of the X g.
+   - *Symmetry is stated with permutations of [N]* (`Symmetricᵀ`, via
+     `IsPerm`: an inverse on [N]) rather than with lists; deep-sets
+     networks satisfy it by `Σ-perm`. The ¬¬-free pigeonhole step
+     (`Ryser.perm`: a surjection of [N] has an injective section, which
+     is onto by stdlib's `pigeonhole` on `Fin`) gives the inverse.
+   - *Sums over families* (`UAT.Series`): one `IsSum` record (congruent
+     on a domain, linear, monotone, ∣Σ∣ ≤ Σ∣∣) and one recursion `Σᶠ`
+     give subsets {0, 1}ᴺ, maps [N] → [N], vertices and N-tuples of
+     vertices, with `Σ-Π` (sum of products = product of sums) and
+     `Σᶠ-swap`. Networks mirror them (`Net.Set.Σᶠᵇ`).
+   - *One product network.* Every (V, s) block shares net′, the deep
+     set for Πᵢ zᵢ on [0, N]ᴺ (`prod-uc` from the staged `Π-lip`;
+     `prod-symmetric`). Its features are c_{V,s} ▷ φ′ (`Net.Deep._▷_`,
+     composition, with φ′'s first layer absorbing c's output layer), so
+     every block has the same φ depth and ρ depth, and the blocks add
+     up by `⊕ᵇ` (φ side by side, readouts added).
+   - *No hypothesis l ≤ u.* Each element x i of the tuple puts the
+     clamped vertices in the box (`Lattice.Hats.pt∈`), and the grid
+     choice is shared with the box theorem (`ReLU.Box.reach`).
+   - *Size.* `UAT.SetD` checks in 8.4 s, the slowest UAT module. 15
+     new staged lemmas (44 in all): finite products `Π[<_]_` with their
+     algebra, `Π-fiber`, `Π-∣∣≤`, `Π-lip`, and `δ-refl`, `δ-≢`,
+     `Σ-single≤` (`Upstream.Series.Base`). Ryser's formula is pure
+     algebra over a commutative ring, a proposal rather than staged.
 6. *`UAT.Link.Set` (planned, after NN work).* NN needs a deep-sets
    model: the φ stack on a batch of N elements, a sum over the batch
    axis, then the ρ stack. The link is then phase 3's `deep-link` for

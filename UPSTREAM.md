@@ -60,6 +60,21 @@ the code. Factorization.md §2 and UAT.md §6 point here.
 | `Σ-0*` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `UAT.Net.Deep` (`constᵈ`), `Σ-δ` | Σᵢ 0 · x i ≈ 0 |
 | `δ` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `UAT.Net.Deep` (`coordᵈ`) | the Kronecker delta on ℕ, as 0# and 1# |
 | `Σ-δ` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `UAT.Net.Deep` (`coordᵈ`) | Σⱼ<m δ i j · x j ≈ x i for i < m |
+| `δ-refl` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `UAT.Series` (`δ-perm`), `UAT.Poly.Ryser` | δ i i ≈ 1 |
+| `δ-≢` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `UAT.Series` (`δ-perm`), `UAT.Poly.Ryser` | i ≢ j ⇒ δ i j ≈ 0 |
+| `Σ-single≤` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `UAT.Series` (`single-Σ`) | one term of a sum of nonnegative terms is at most the sum |
+| `Π[<_]_` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `UAT.Poly.Ryser`, `UAT.PL.Product`, `UAT.SetD` | finite products, first factor first: g 0 · (g 1 · (⋯ · g (n − 1))) |
+| `Π-cong<` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `UAT.Poly.Ryser`, `UAT.PL.Product` | congruence on the first n indices |
+| `Π-cong` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `UAT.Poly.Ryser` | pointwise congruence |
+| `Π-1` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `UAT.Poly.Ryser`, `UAT.PL.Product` | Πᵢ 1 ≈ 1 |
+| `Π-*` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `UAT.Poly.Ryser`, `Π-swap` | Πᵢ f i · g i ≈ Πᵢ f i · Πᵢ g i |
+| `Π-swap` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `Π-fiber` | finite double products commute |
+| `Π-nonneg` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `UAT.PL.Product` (`W-nonneg`), `Π-lip` | a product of nonnegative factors is nonnegative |
+| `Π-zero` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `UAT.Poly.Ryser`, `UAT.PL.Product` | one factor ≈ 0 ⇒ the product ≈ 0 |
+| `Π-δ` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `UAT.PL.Product`, `Π-fiber` | Πⱼ<n (1 + δ k j · (a j − 1)) ≈ a k for k < n |
+| `Π-fiber` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `UAT.Poly.Ryser` (`sum-s`), `UAT.PL.Product` (`Σᵗ-W`) | Πᵢ<n G i (g i) ≈ Πⱼ<m Πᵢ<n (1 + δ (g i) j · (G i j − 1)) for g into [m]: factors grouped by the value of g |
+| `Π-∣∣≤` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `Π-lip` | ∣ Πᵢ a i ∣ ≤ Bⁿ when every ∣ a i ∣ ≤ B |
+| `Π-lip` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `UAT.SetD` (`prod-uc`) | ∣ Πᵢ a i − Πᵢ b i ∣ ≤ n·δ·Bⁿ for ∣ a i ∣, ∣ b i ∣ ≤ B, 1 ≤ B, ∣ a i − b i ∣ ≤ δ |
 | `x≤y⇒x⊔y≈y` | `Upstream.Lattice.Properties` | `Data.Real.Abstract.Lattice.Properties` | `UAT.PL.Interval` (`relu-neg`) | |
 | `y≤x⇒x⊔y≈x` | `Upstream.Lattice.Properties` | `Data.Real.Abstract.Lattice.Properties` | `UAT.PL.Interval` (`relu-pos`) | |
 | `x≤y⇒x⊓y≈x` | `Upstream.Lattice.Properties` | `Data.Real.Abstract.Lattice.Properties` | `UAT.PL.Interval` | |
