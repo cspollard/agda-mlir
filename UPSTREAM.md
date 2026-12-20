@@ -49,6 +49,9 @@ the code. Factorization.md §2 and UAT.md §6 point here.
 | `∣x-t⊓u∣≤` | `Upstream.Field.Abs` | `Data.Real.Abstract.Field.Abs` | `UAT.PL.Lattice` (`bound`) | x ≤ u, ∣x − t∣ ≤ c ⇒ ∣x − t ⊓ u∣ ≤ c: clamping into the box keeps a grid point close |
 | `∣x⊓u-y⊓u∣≤` | `Upstream.Field.Abs` | `Data.Real.Abstract.Field.Abs` | `UAT.Poly.Bernstein` (`stretch-close`) | ∣x − y∣ ≤ c ⇒ ∣x ⊓ u − y ⊓ u∣ ≤ c: clamping is nonexpansive |
 | `∣x⊔u-y⊔u∣≤` | `Upstream.Field.Abs` | `Data.Real.Abstract.Field.Abs` | `UAT.PL.Histogram` (`clamp-lip`) | ∣x − y∣ ≤ c ⇒ ∣x ⊔ u − y ⊔ u∣ ≤ c |
+| `∣x-clamp∣≤` | `Upstream.Field.Abs` | `Data.Real.Abstract.Field.Abs` | `UAT.Graph.MPNN` (`round`) | l ≤ x ≤ u, ∣x − t∣ ≤ c ⇒ ∣x − (t ⊔ l) ⊓ u∣ ≤ c: clamping a node state into its box keeps it close |
+| `∣-∣-tri` | `Upstream.Field.Abs` | `Data.Real.Abstract.Field.Abs` | `UAT.Graph.MPNN` | ∣x − y∣ ≤ a, ∣y − z∣ ≤ b ⇒ ∣x − z∣ ≤ a + b |
+| `Within-all⇒≈` | `Upstream.Complete` | `Data.Real.Abstract.Complete` | `UAT.Graph.WL` (`mp-wl`) | in an Archimedean field, x within every 1/(n+1) of y ⇒ x ≈ y |
 | `x⊔0-[-x]⊔0` | `Upstream.Field.Lattice` | `Data.Real.Abstract.Field.Lattice` | `UAT.Net.Deep` (`id-layer`, `max-layer`, `min-layer`) | x ⊔ 0 − (−x) ⊔ 0 ≈ x |
 | `x+[y-x]⊔0` | `Upstream.Field.Lattice` | `Data.Real.Abstract.Field.Lattice` | `UAT.Net.Deep` (`max-layer`) | x + (y − x) ⊔ 0 ≈ x ⊔ y |
 | `x-[x-y]⊔0` | `Upstream.Field.Lattice` | `Data.Real.Abstract.Field.Lattice` | `UAT.Net.Deep` (`min-layer`) | x − (x − y) ⊔ 0 ≈ x ⊓ y; by agda-reals' `-‿⊔` |

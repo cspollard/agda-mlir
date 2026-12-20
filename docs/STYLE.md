@@ -100,8 +100,8 @@ expands it.
   `-with-rtsopts=-M4G`).
 - **Every module must type-check in under 60 s.** Check with
   `make profile`, which builds from scratch. Today the whole project
-  takes about 102 s (2026-12-20; peak resident 2.5 GB) and the slowest module
-  (`UAT.SetD`) about 8.4 s.
+  takes about 106 s (2026-12-20; peak resident 2.6 GB) and the slowest module
+  (`UAT.SetD`) about 8.5 s.
   Split a module that approaches the limit.
 - **Measure small first.** Before running anything large (a long test
   run, a big generated program, a benchmark), measure time and peak

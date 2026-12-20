@@ -1053,7 +1053,11 @@ to MLIR's dead-code removal).
    for symmetric targets (`relu-deep-sets`, `UAT.Set`, by soft
    histograms, `UAT.PL.Histogram`), and for elements in Aᵈ
    (`relu-deep-setsᵈ`, `UAT.SetD`, by product hats and Ryser's
-   formula). Next: phase 5 (graphs); phase 7 alongside.
+   formula). Phase 5 (graphs) done: message-passing ReLU networks
+   are universal for message-passing targets (`relu-mpnn`,
+   `UAT.Graph.MPNN`), and every MPNN and every such target is
+   constant on colour-refinement classes (`UAT.Graph.WL`). Next:
+   phase 7 (general activations).
    For the compiler, a deep-sets model in NN (φ on a batch, a sum
    over it, ρ) would let `UAT.Link.Set` carry the theorem over.
    Planned (2026-12-19): phase 7, general activations, up to the
@@ -1359,7 +1363,10 @@ to `NN.Layer` stacks, `relu-uat-deep` (`UAT.Link.Deep`), each also
 at depth ⌈log₂(d+1)⌉ + 1 by balanced trees. Phase 4 has Bernstein's
 theorem on [0, 1]ᵈ and on every box, with an explicit degree
 (`UAT.Poly.Bernstein`), and the deep-sets theorem `relu-deep-sets`
-for elements in A (`UAT.Net.Set`, `UAT.PL.Histogram`, `UAT.Set`).
+for elements in A (`UAT.Net.Set`, `UAT.PL.Histogram`, `UAT.Set`) and
+in Aᵈ (`UAT.SetD`). Phase 5 has message-passing networks on graphs
+with real features: universal for message-passing targets
+(`UAT.Graph.MPNN`) and bounded by colour refinement (`UAT.Graph.WL`).
 UAT.md §0 lists the next steps in order. Phase 7
 (planned) covers general activations: ReLU-like and sigmoidal ones,
 deep σ networks by replacing each ReLU, and Leshno's theorem for
@@ -1980,6 +1987,8 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 - CSE inside region bodies.
 
 ## 5. Status
+
+**2026-12-20 (universal approximation, phase 5: graphs; [UAT.md](UAT.md)):** statement settled first, as UAT.md §4 asked: the targets are *message-passing targets* (`UAT.Graph.MPNN.MP`), not "continuous functions constant on 1-WL classes", which avoids colours of real features altogether. A graph on n nodes is edge features E v w in a box in Aᶜ (adjacency and a self bit are one instance) and node features in a box in Aᵈ (`UAT.Graph.Base`; invariance under relabelling, `Invariant`). A target is R rounds h′ v = G (cat c (E v w) (h w))_{w<n} with G : (Aᶜ⁺ᵈ)ⁿ → Aᵏ symmetric, uniformly continuous (`IsUniformlyContinuousᵀᵛ`, one modulus for all k outputs) and mapping into the next state box, then a symmetric uniformly continuous readout. `UAT.Net.Graph`: MPNNs (`MPNN c d`: per round and per output coordinate a deep set `SetNetᵈ (c + d)` over the messages, then a deep-set readout), invariant by construction (`⟦⟧ᵍ-invariant`), and `clampˢ` (two more ReLU layers: (y ⊔ lo) ⊓ hi). `relu-mpnn : IsArchimedean → ∀ c n lE uE d l u → MPNN-UAT c n lE uE d l u`, with as many rounds as the target, by induction on the target in a robust form (input states within 1/[1+ μ ]): each round spends half its error on `relu-deep-setsᵈ` and half on G's modulus, and clamps into the next box so that the next round's deep sets see states where they are accurate. `UAT.Graph.WL`: colour refinement as a relation (bijections matching edge features and states exactly, so no hashing and no grid); `⟦⟧ᵍ-wl`: an MPNN with R rounds takes equal values on graphs that agree after R rounds; `mp-wl`: so does every message-passing target, as a limit of MPNNs (the staged `Within-all⇒≈`). Open: the converse, that every continuous target constant on refinement classes is such a target or a limit of them (a Stone–Weierstrass step; UAT.md §5). Staged: `∣x-clamp∣≤`, `∣-∣-tri` (`Upstream.Field.Abs`) and `Within-all⇒≈` (new `Upstream.Complete`), 47 staged lemmas. `make profile` 106 s from scratch, slowest new module `UAT.Graph.MPNN` 2.2 s (slowest overall still `UAT.SetD`, 8.5 s), peak 2.6 GB. Next: phase 7.
 
 **2026-12-20 (universal approximation, phase 4, step 5: elements in Aᵈ; [UAT.md](UAT.md)):** `UAT.SetD`: `relu-deep-setsᵈ : IsArchimedean → ∀ d N l u → DeepSetsᵈ-UAT d (suc ⌈log₂ (suc d)⌉ + 1) N l u`: every uniformly continuous f on N-tuples of points of a box in Aᵈ, symmetric under permutations of [N] (`UAT.Base.Symmetricᵀ`, `IsPerm`), is approximated to 1/[1+ n ] by a deep-sets network ρ(Σᵢ φ xᵢ) (`UAT.Net.Set.SetNetᵈ`, symmetric by construction, `⟦⟧ˢᵉᵗᵈ-symmetric`); no hypothesis l ≤ u. The route needs no decoder (none exists for d ≥ 2): `UAT.PL.Product` interpolates f by product hats W g V x = Πᵢ hat (V (g i)) (xᵢ), within ε for every permutation g (`bound-W`, using f's symmetry only at the vertices near x); `UAT.Poly.Ryser` proves Ryser's formula Σ_s sgn s·Πᵢ Σⱼ s j·Yᵢⱼ ≈ Σ_g ε g·Πᵢ Yᵢ,g(i) over all maps g, with ε g = 1 on surjections and 0 otherwise, and that a surjection of [N] is a permutation (stdlib's pigeonhole on `Fin`); so R = c⁻¹·Σ_V f(pt ∘ V)·Σ_s sgn s·Πᵢ c_{V,s}(xᵢ), with c = Σ_g ε g ≥ 1, is a mean of interpolants. One deep set for Πᵢ zᵢ on [0, N]ᴺ (`relu-deep-sets`, with `prod-uc` from the staged `Π-lip`) serves every (V, s) block, whose features c_{V,s} ▷ φ′ are exact sums of hats; the blocks add up by `UAT.Net.Set`'s `Block` combinators (`⊕ᵇ`, `⊙ᵇ`, `Σᵇ`, `Σᶠᵇ`). `UAT.Series` holds the sums over families of indices (`IsSum`, `Σᶠ`, `Σ-Π`, `Σᶠ-swap`, `Σᶠ-single≤`, `Σ-perm`); `UAT.Net.Deep` gains composition `_▷_` (`pre`, `⟦▷⟧`); `UAT.PL.Lattice.Hats` gains `pt∈`, and `UAT.ReLU.Box` exports the grid choice `reach` and `≤2^⌈log₂⌉`, both now shared with `box-theorem`. Staged: finite products `Π[<_]_` and their algebra, `Π-fiber`, `Π-∣∣≤`, `Π-lip`, `δ-refl`, `δ-≢`, `Σ-single≤` (44 staged lemmas). `make profile` 102 s from scratch (64.7 s on 2026-12-19, before phase 4), slowest module `UAT.SetD` 8.4 s, peak 2.5 GB. Next: phase 5 (graphs), statement first.
 

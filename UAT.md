@@ -15,7 +15,7 @@ Before any change read [CLAUDE.md](CLAUDE.md) and
 - type-checking stays within 4 GB of heap, and every module checks in
   under 60 s.
 
-## 0. Where we are (2026-12-19)
+## 0. Where we are (2026-12-20)
 
 **Phase 0 is done.** It provides the setting, the network model and
 the first statement, all type-checked:
@@ -88,15 +88,31 @@ Ryser's formula (`UAT.Poly.Ryser`) rewrites their symmetric sum as
 signed products Πᵢ c(xᵢ) of exact scalar features, and one copy of
 `relu-deep-sets` approximates the product Πᵢ zᵢ on [0, N]ᴺ.
 
+**Phase 5 is done (2026-12-20).** Graphs with real features: n nodes,
+edge features E v w in a box in Aᶜ, node features in a box in Aᵈ
+(`UAT.Graph.Base`). The statement avoids colours of real features: the
+targets are *message-passing targets* (`UAT.Graph.MPNN.MP`), R exact
+rounds h′ v = G (E v w, h w)_{w<n} with G symmetric and uniformly
+continuous, then a symmetric readout. `UAT.Net.Graph` has the networks
+(`MPNN`: a deep set per round and output coordinate, then a deep-set
+readout), invariant under relabelling by construction. `relu-mpnn :
+IsArchimedean → ∀ c n lE uE d l u → MPNN-UAT c n lE uE d l u`: every
+target is approximated by an MPNN with as many rounds, by induction
+on rounds with `relu-deep-setsᵈ` at each, the states clamped back into
+their boxes. `UAT.Graph.WL` defines colour refinement as a relation
+(exact, no hashing) and proves the expressivity bound: MPNNs, and so
+all message-passing targets, are constant on refinement classes
+(`⟦⟧ᵍ-wl`, `mp-wl`). The converse is open (§5).
+
 **Next steps, in order** (details in §4):
-1. *Phase 5: graphs.* Phase 4, step 5 (elements in Aᵈ, `UAT.SetD`)
-   was what it waited for: its messages are multisets of feature
-   vectors. Settle the statement first (§4, phase 5, risk).
-2. *Phase 7, steps 1–4* (general activations, up to `UAT.Act.Sigmoidal`).
-   They need nothing from phases 4 and 5 and can run alongside step 1.
-3. *Phase 4, step 6: `UAT.Link.Set`*, once NN has a deep-sets model
-   (a sum over the element axis); PLAN.md's NN work, not UAT's.
-4. *Phase 6: transformers*, once NN has attention.
+1. *Phase 7, steps 1–4* (general activations, up to `UAT.Act.Sigmoidal`).
+   They need nothing from phases 4 and 5.
+2. *Phase 4, step 6: `UAT.Link.Set`*, once NN has a deep-sets model
+   (a sum over the element axis), and likewise `UAT.Link.Graph` once
+   NN has an adjacency matmul; PLAN.md's NN work, not UAT's.
+3. *Phase 6: transformers*, once NN has attention.
+4. *Later: the WL converse* (§5): every continuous target constant on
+   refinement classes is a limit of message-passing targets.
 
 **Phase 7 is planned (2026-12-19): general activations** (§4). The
 full theorem of Leshno, Lin, Pinkus and Schocken, constructively: a
@@ -173,7 +189,9 @@ UAT
 │   ├── Set              deep sets ρ (Σᵢ φ xᵢ): SetNet, ⟦_⟧ˢᵉᵗ, symmetric by
 │   │                    construction, DeepSets-UAT; elements in Aᵈ
 │   │                    (SetNetᵈ), and sums of blocks                   (done)
-│   ├── Graph            message passing with a readout
+│   ├── Graph            message passing: a deep set per round and output
+│   │                    coordinate over (E v w, h w), a deep-set readout;
+│   │                    invariant by construction; clampˢ              (done)
 │   └── Transformer      attention (softmax, hardmax), feed-forward blocks
 ├── PL                   piecewise-linear functions
 │   ├── Interval         interpolation by ramps on a grid of step 1/[1+ M ];
@@ -212,8 +230,12 @@ UAT
 │                        targets, elements in A                           (done)
 ├── SetD                 relu-deep-setsᵈ: elements in Aᵈ                 (done)
 ├── Graph
-│   ├── WL               colour refinement (1-WL)
-│   └── MPNN             dense in the targets constant on 1-WL classes      (phase 5)
+│   ├── Base             graphs as edge and node features, cat, relabelling,
+│   │                    Invariant                                       (done)
+│   ├── MPNN             relu-mpnn: MPNNs universal for message-passing
+│   │                    targets                                          (done)
+│   └── WL               colour refinement as a relation; MPNNs and the
+│                        targets are constant on its classes             (done)
 ├── Transformer
 │   ├── Quantise         feed-forward quantisation of the input
 │   ├── Context          contextual mapping by attention; softmax → hardmax
@@ -262,7 +284,9 @@ Each target is a `Set`, in the module named. Phase 0 has the first.
 | Sigmoidal σ (bounded, within 1/[1+ n ] of 0 below −Yₙ and of 1 above Yₙ; no continuity needed): `Shallow-UAT σ 1 l u` by staircases (Cybenko's and Hornik's activations, Heaviside, hard sigmoid) | `UAT.Act.Sigmoidal` | 7 |
 | Ridge: xᵅ = (1/k!) Σ_{β≤α} (−1)^{∣α−β∣} C(α,β) (β·x)ᵏ for ∣α∣ = k; with Bernstein on boxes, `Shallow-UAT σ 1 ⇒ Shallow-UAT σ d` for every d; so `ReLU-UAT d` for every d | `UAT.Act.Ridge` | 7 |
 | Leshno et al., constructive: for σ uniformly continuous on intervals, `NonPoly σ ⇔ ∀ d l u → Shallow-UAT σ d l u`, where `NonPoly σ` = for every k, some x₀ and h with Δₕᵏσ(x₀) # 0 | `UAT.Act.Leshno` | 7 |
-| Message-passing networks are dense in the invariant targets constant on 1-WL classes (n nodes, features in a box) | `UAT.Graph.MPNN` | 5 |
+| `relu-mpnn`: `MPNN-UAT c n lE uE d l u`, MPNNs are universal for message-passing targets (R rounds of symmetric uniformly continuous updates of (E v w, h w)_{w<n}, a symmetric readout) on n-node graphs with features in boxes, with R rounds | `UAT.Graph.MPNN` (done) | 5 |
+| `⟦⟧ᵍ-wl`, `mp-wl`: MPNNs and message-passing targets with R rounds are constant on R-round colour-refinement classes (exact, relational) | `UAT.Graph.WL` (done) | 5 |
+| The converse: continuous targets constant on refinement classes are limits of message-passing targets | `UAT.Graph.WL` | later |
 | Transformers with positional encodings are universal for continuous sequence-to-sequence targets (fixed length) | `UAT.Transformer.Theorem` | 6 |
 
 ## 4. Phases
@@ -566,29 +590,48 @@ The steps:
    axis, then the ρ stack. The link is then phase 3's `deep-link` for
    both stacks, plus the sum.
 
-**Phase 5: graphs.** `UAT.Graph.WL` and `UAT.Graph.MPNN`, by deep sets
-at each node and at the readout. It needs phase 4, step 5: after one
-round, node states are vectors, so the messages are multisets in Aᵈ.
-The steps:
-1. *`UAT.Graph.Base`.* n nodes, a fixed adjacency (decidable, as a
-   `Fin n → Fin n → Bool`), node features in [l, u]. Invariance:
-   f (x ∘ π) ≈ f x for every automorphism π of the graph (`Symmetric`
-   is the case of the complete graph).
-2. *`UAT.Graph.WL`.* Colour refinement as a function on the quantised
-   features, R rounds. Targets: uniformly continuous f that depend on
-   the input only through its R-round colours (stated as: f x ≈ f y
-   when x and y quantise to equal colourings, at every precision).
-3. *`UAT.Net.Graph`, `UAT.Graph.MPNN`.* An R-round MPNN whose round r
-   is a deep set over each neighbourhood, and whose readout is a deep
-   set over the nodes. There is no decoder (step 5), so the proof runs
-   on targets instead: by induction on rounds, every symmetric
-   uniformly continuous function of the neighbours' round-r states is
-   approximated by one deep set (step 5). That includes the next
-   state, and at the end the readout target f, all with explicit error
-   propagation.
-   - *Risk:* "colours" of real features need care. Refinement must act
-     on the quantised features, and the class of targets must not
-     depend on the grid. Settle the statement before any proof.
+**Phase 5: graphs.** *Done 2026-12-20.* By deep sets at each node and
+at the readout; it needed phase 4, step 5, since after one round node
+states are vectors and the messages are multisets in Aᶜ⁺ᵈ. The plan
+changed when the statement was settled:
+- *Targets are message-passing targets, not "constant on 1-WL
+  classes".* The planned statement needed colours of real features
+  (refinement on quantised features, with a class of targets that
+  must not depend on the grid). Instead a target is given by its
+  rounds: G_r symmetric and uniformly continuous on the messages, and
+  a readout; that is refinement with continuous, not necessarily
+  injective, hashes. Refinement itself is a relation with exact
+  equality of features, so no grid enters anywhere. The relation to
+  "constant on refinement classes" is the expressivity bound (proved)
+  and its converse (open, §5).
+- *Edge features, not a Boolean adjacency.* A graph is E v w ∈ Aᶜ for
+  all pairs; the adjacency with a self bit is the case c = 2, and a
+  sum over all w of φ (E v w, h w) is then a neighbour sum, a global
+  sum and a self term (an adjacency matmul). Every node aggregates
+  over n elements, so neighbourhoods of different sizes need no
+  padding, and the deep-sets theorem for fixed N applies.
+- *Rounds are wide deep sets with clamping.* Each output coordinate of
+  a round is its own deep set (`relu-deep-setsᵈ` is scalar), and its
+  output is clamped into the next state box (two ReLU layers), so the
+  next round's deep sets are evaluated where they are accurate. The
+  proof (`robust`) carries input errors through the rounds: half of
+  each round's budget to the deep sets, half to G's modulus.
+
+As built:
+1. *`UAT.Graph.Base`.* Edges, `cat` (an edge feature next to a node
+   state, with `cat-ind` for pointwise facts), boxes of edges,
+   relabelling, `Invariant`, and `IsUniformlyContinuousᵀᵛ` (maps to Aᵏ
+   with one modulus).
+2. *`UAT.Net.Graph`.* `MPNN c d`, `step`, `⟦_⟧ᵍ`, congruence,
+   `⟦⟧ᵍ-invariant`, `clampˢ`.
+3. *`UAT.Graph.MPNN`.* `MP`, `⟦_⟧ᵐᵖ`, `MPNN-UAT`, `relu-mpnn`.
+4. *`UAT.Graph.WL`.* `WL`, `WLᴳ`, `WL-step` (a network round turns
+   agreement after r + 1 rounds into agreement of the new states after
+   r), `⟦⟧ᵍ-wl`, `mp-wl` (by density: `relu-mpnn` gives MPNNs with the
+   same number of rounds; `Within-all⇒≈`).
+
+Staged: `∣x-clamp∣≤`, `∣-∣-tri`, `Within-all⇒≈` (47 in all). Slowest
+new module `UAT.Graph.MPNN`, 2.2 s.
 
 **Phase 6: transformers.** Once NN has attention ("Reach and impact"
 item 4 in PLAN.md), follow Yun et al.:
@@ -718,6 +761,14 @@ coefficients by phase 7's finite differences).
   arguments, which with `⊔-lub` makes it the lattice join. IEEE
   `maximumf` returns one of its arguments (−0 and +0 are equal in a
   model), so it satisfies the law away from NaN (PLAN.md §1.8).
+- **The WL converse (open).** Azizian and Lelarge prove that MPNNs
+  are dense in the continuous functions constant on 1-WL classes by a
+  Stone–Weierstrass theorem for separating classes. Constructively,
+  a target constant on refinement classes factors through the
+  refinement map, but a modulus for the factor needs a modulus of
+  injectivity for the refinement map on the compact input set. One
+  route: injective continuous multiset encodings (power sums, phase 4
+  "later") with explicit inverse moduli.
 - **Floats.** The theorems are about abstract reals. For emitted f32
   code, they hold only up to the rounding of PLAN.md §1.8.
 

@@ -11,6 +11,8 @@
 --   [y-x]²≈∣x-y∣²   the square of a difference through ∣_∣
 --   ∣x⊓u-y⊓u∣≤  clamping both values to u keeps them as close
 --   ∣x⊔u-y⊔u∣≤  likewise from below
+--   ∣x-clamp∣≤  clamping t into [l, u] ∋ x keeps it as close to x
+--   ∣-∣-tri     the triangle inequality for distances
 ------------------------------------------------------------------------
 
 open import Algebra.Core using (Op₁; Op₂)
@@ -117,3 +119,10 @@ convex {ρ} {p} {q} {ε} 0≤ρ ρ≤1 p≤ q≤ =
         (∣∣≤-intro (≤-trans (+-mono-≤ˡ x (-‿anti-≤ y≤u)) (∣∣≤-lower xy≤))
                    (≤-respˡ-≈ (neg x u) (≤-trans (≤⇒-≤0 (<⇒≤ u<x)) 0≤c)))
     caseᵧ (inj₂ u<y) = ∣∣≤-resp-≈ (+-cong refl (-‿cong (sym (y≤x⇒x⊔y≈x (<⇒≤ u<y))))) xy≤
+
+∣x-clamp∣≤ : ∀ {x t l u c} → l ≤ x → x ≤ u → ∣ x - t ∣ ≤ c → ∣ x - ((t ⊔ l) ⊓ u) ∣ ≤ c
+∣x-clamp∣≤ l≤x x≤u xt≤ = ∣x-t⊓u∣≤ x≤u (∣∣≤-resp-≈ (+-cong (y≤x⇒x⊔y≈x l≤x) refl) (∣x⊔u-y⊔u∣≤ xt≤))
+
+∣-∣-tri : ∀ {x y z a b} → ∣ x - y ∣ ≤ a → ∣ y - z ∣ ≤ b → ∣ x - z ∣ ≤ (a + b)
+∣-∣-tri {x} {y} {z} xy≤ yz≤ =
+  ∣∣≤-resp-≈ (solve 3 (λ x y z → (x :- y) :+ (y :- z) := x :- z) refl x y z) (∣+∣≤ xy≤ yz≤)

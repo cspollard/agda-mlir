@@ -164,6 +164,7 @@ import Upstream.Lattice.Properties
 import Upstream.Order.Properties
 import Upstream.Series.Base
 import Upstream.Field.Lattice
+import Upstream.Complete
 import Linear.Sum.Ordered
 import Semantics.Lawful
 import NN.Softmax.Stable
@@ -195,5 +196,9 @@ import UAT.Series
 import UAT.Poly.Ryser
 import UAT.PL.Product
 import UAT.SetD
+import UAT.Graph.Base
+import UAT.Net.Graph
+import UAT.Graph.MPNN
+import UAT.Graph.WL
 import UAT.Link.MLP
 import UAT.Link.Deep
