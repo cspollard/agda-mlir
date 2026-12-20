@@ -39,9 +39,12 @@ the code. Factorization.md §2 and UAT.md §6 point here.
 | Name | Staged in | Target in agda-reals | Used by | Notes |
 |---|---|---|---|---|
 | `0<+0≤` | `Upstream.Field.Properties` | `Data.Real.Abstract.Field.Properties` | `Linear.Sum.Ordered`, `NN.Loss.Def` | completes agda-reals' `0<+0<`, `0≤+0<`, `0≤+0≤` |
+| `*1/[1+]-⊗≤` | `Upstream.Field.Modulus` | `Data.Real.Abstract.Field.Modulus` | `UAT.Act.Transfer`, `UAT.Act.Sigmoidal`, `UAT.Act.ReLULike` | c ≤ k ⇒ c · 1/[1+ n ⊗ k ] ≤ 1/[1+ n ]: a quantity bounded by a natural number is made small by the modulus n ⊗ k |
 | `*-cancelʳ` | `Upstream.Field.Properties` | `Data.Real.Abstract.Field.Properties` | `AD.Body.Lin.Adjoint`, `AD.Body.Deriv.Prim`, `NN.Softmax.Stable` | x·k ≈ y·k, k # 0 ⇒ x ≈ y; from `*-⁻¹-cancelʳ` |
 | `≤⇒-≤0` | `Upstream.Field.Properties` | `Data.Real.Abstract.Field.Properties` | `UAT.PL.Interval` | x ≤ y ⇒ x − y ≤ 0; the dual of `≤⇒0≤-` (in `Field.Abs`) |
 | `x[1-x]≤1` | `Upstream.Field.Properties` | `Data.Real.Abstract.Field.Properties` | `UAT.Poly.Bernstein` (`Var≤`) | 0 ≤ x ≤ 1 ⇒ x·(1 − x) ≤ 1 |
+| `0<+⇒0<⊎0<` | `Upstream.Field.Properties` | `Data.Real.Abstract.Field.Properties` | `Upstream.Series.Base` (`0<Σ⇒0<`) | 0 < x + y ⇒ 0 < x ∨ 0 < y; from cotransitivity and `+-reflects-<` |
+| `0<*0<` | `Upstream.Field.Properties` | `Data.Real.Abstract.Field.Properties` | `UAT.Act.Leshno` | 0 < x ⇒ 0 < y ⇒ 0 < x · y; from `*-mono-<-pos` |
 | `convex` | `Upstream.Field.Abs` | `Data.Real.Abstract.Field.Abs` | `UAT.PL.Interval` | ∣(1−ρ)p + ρq∣ ≤ ε for ρ ∈ [0, 1], ∣p∣, ∣q∣ ≤ ε |
 | `0≤⇒∣x∣≈x` | `Upstream.Field.Abs` | `Data.Real.Abstract.Field.Abs` | `UAT.Poly.Bernstein` | 0 ≤ x ⇒ ∣ x ∣ ≈ x |
 | `≈0⇒∣∣≤` | `Upstream.Field.Abs` | `Data.Real.Abstract.Field.Abs` | `UAT.Poly.Bernstein` (`bounded`) | x ≈ 0, 0 ≤ c ⇒ ∣ x ∣ ≤ c |
@@ -53,6 +56,8 @@ the code. Factorization.md §2 and UAT.md §6 point here.
 | `∣-∣-tri` | `Upstream.Field.Abs` | `Data.Real.Abstract.Field.Abs` | `UAT.Graph.MPNN` | ∣x − y∣ ≤ a, ∣y − z∣ ≤ b ⇒ ∣x − z∣ ≤ a + b |
 | `Within-all⇒≈` | `Upstream.Complete` | `Data.Real.Abstract.Complete` | `UAT.Graph.WL` (`mp-wl`) | in an Archimedean field, x within every 1/(n+1) of y ⇒ x ≈ y |
 | `x⊔0-[-x]⊔0` | `Upstream.Field.Lattice` | `Data.Real.Abstract.Field.Lattice` | `UAT.Net.Deep` (`id-layer`, `max-layer`, `min-layer`) | x ⊔ 0 − (−x) ⊔ 0 ≈ x |
+| `[-x]⊔0` | `Upstream.Field.Lattice` | `Data.Real.Abstract.Field.Lattice` | `UAT.Act.ReLULike` | (− x) ⊔ 0 ≈ x ⊔ 0 − x; from `x⊔0-[-x]⊔0` |
+| `[c*x]⊔0` | `Upstream.Field.Lattice` | `Data.Real.Abstract.Field.Lattice` | `UAT.Act.ReLULike` | 0 ≤ c ⇒ (c · x) ⊔ 0 ≈ c · (x ⊔ 0); from `⊔-*-distribʳ-nonneg` |
 | `x+[y-x]⊔0` | `Upstream.Field.Lattice` | `Data.Real.Abstract.Field.Lattice` | `UAT.Net.Deep` (`max-layer`) | x + (y − x) ⊔ 0 ≈ x ⊔ y |
 | `x-[x-y]⊔0` | `Upstream.Field.Lattice` | `Data.Real.Abstract.Field.Lattice` | `UAT.Net.Deep` (`min-layer`) | x − (x − y) ⊔ 0 ≈ x ⊓ y; by agda-reals' `-‿⊔` |
 | `x-x⊓y` | `Upstream.Field.Lattice` | `Data.Real.Abstract.Field.Lattice` | `cut-⊔0` | x − x ⊓ y ≈ (x − y) ⊔ 0 |
@@ -66,6 +71,9 @@ the code. Factorization.md §2 and UAT.md §6 point here.
 | `δ-refl` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `UAT.Series` (`δ-perm`), `UAT.Poly.Ryser` | δ i i ≈ 1 |
 | `δ-≢` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `UAT.Series` (`δ-perm`), `UAT.Poly.Ryser` | i ≢ j ⇒ δ i j ≈ 0 |
 | `Σ-single≤` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `UAT.Series` (`single-Σ`) | one term of a sum of nonnegative terms is at most the sum |
+| `Σ-const` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `UAT.Act.Sigmoidal`, `Σ-bound-const` | Σᵢ<m c ≈ m · c, with m as `fromℕ m` |
+| `0<Σ⇒0<` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `UAT.Act.Leshno` | 0 < Σᵢ<n f i ⇒ some i < n has 0 < f i |
+| `Σ-bound-const` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `UAT.Act.Sigmoidal` | ∣ Σᵢ<m e i ∣ ≤ m · c when every ∣ e i ∣ ≤ c |
 | `Π[<_]_` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `UAT.Poly.Ryser`, `UAT.PL.Product`, `UAT.SetD` | finite products, first factor first: g 0 · (g 1 · (⋯ · g (n − 1))) |
 | `Π-cong<` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `UAT.Poly.Ryser`, `UAT.PL.Product` | congruence on the first n indices |
 | `Π-cong` | `Upstream.Series.Base` | `Data.Real.Abstract.Series.Base` | `UAT.Poly.Ryser` | pointwise congruence |

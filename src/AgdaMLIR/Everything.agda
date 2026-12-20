@@ -162,6 +162,7 @@ import Upstream.Field.Properties
 import Upstream.Field.Abs
 import Upstream.Lattice.Properties
 import Upstream.Order.Properties
+import Upstream.Field.Modulus
 import Upstream.Series.Base
 import Upstream.Field.Lattice
 import Upstream.Complete
@@ -200,5 +201,16 @@ import UAT.Graph.Base
 import UAT.Net.Graph
 import UAT.Graph.MPNN
 import UAT.Graph.WL
+import UAT.Act.Base
+import UAT.Act.Layer
+import UAT.Act.Transfer
+import UAT.Act.ReLULike
+import UAT.Act.Sigmoidal
+import UAT.Act.Diff
+import UAT.Act.Sum
+import UAT.Act.RidgeSum
+import UAT.Act.Ridge
+import UAT.Act.Shallow
+import UAT.Act.Leshno
 import UAT.Link.MLP
 import UAT.Link.Deep

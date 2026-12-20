@@ -12,6 +12,9 @@
 --   δ, Σ-δ         the Kronecker delta: Σⱼ<m δ i j · x j ≈ x i for i < m
 --   δ-refl, δ-≢    δ i i ≈ 1, and δ i j ≈ 0 for i ≢ j
 --   Σ-single≤      one term of a sum of nonnegative terms is at most the sum
+--   0<Σ⇒0<         0 < Σᵢ<n f i → some i < n has 0 < f i
+--   Σ-const        Σᵢ<m c ≈ m · c
+--   Σ-bound-const  ∣ Σᵢ<m e i ∣ ≤ m · c when every ∣ e i ∣ ≤ c
 --   Π[<_]_         finite products, first factor first:
 --                  Π[< n ] g = g 0 · (g 1 · (⋯ · g (n − 1)))
 --   Π-cong<, Π-cong, Π-1, Π-*, Π-swap, Π-nonneg, Π-zero
@@ -40,16 +43,18 @@ open import Data.Integer.Base using (+_)
 open import Data.Nat.Base as ℕ using (ℕ; zero; suc; s≤s; z≤n)
 import Data.Nat.Properties as ℕP
 open import Data.Empty using (⊥-elim)
-open import Data.Sum.Base using (_⊎_; inj₁; inj₂)
+open import Data.Sum.Base using (_⊎_; inj₁; inj₂; [_,_]′)
+open import Data.Product.Base using (Σ-syntax; _,_; _×_; proj₁; proj₂)
 open import Relation.Binary.PropositionalEquality.Core as ≡ using (_≡_; _≢_)
 
 open IsOrderedHeytingField F
 open IsPseudoOrderedLattice L using (⊔-cong; x⊓y≤x)
-open import Data.Real.Abstract.Series.Base F L using (Σ[<_]_; Σ-zero; Σ-+; Σ-cong; Σ-telescope; Σ-split; Σ-mono<)
+open import Data.Real.Abstract.Series.Base F L using (Σ[<_]_; Σ-zero; Σ-+; Σ-cong; Σ-telescope; Σ-split; Σ-mono<; Σ-∣∣≤)
+open import Data.Real.Abstract.Archimedean F using (fromℕ; fromℕ-zero)
 open import Data.Real.Abstract.Field.Abs F L
   using (∣_∣; 0≤*0≤; ∣*∣≤; ∣+∣≤; ∣∣≤-resp-≈; ∣∣≤-nonneg; 0≤bound; *-mono-≤ˡ)
 open import Data.Real.Abstract.Field.Properties F using (+-mono-≤; *-mono-≤-nonneg)
-open import Upstream.Field.Properties F using (≤⇒-≤0)
+open import Upstream.Field.Properties F using (≤⇒-≤0; 0<+⇒0<⊎0<)
 open import Upstream.Field.Lattice F L using (cut-⊔0)
 open import Upstream.Lattice.Properties L using (x≤y⇒x⊔y≈y; y≤x⇒x⊓y≈y)
 
@@ -131,6 +136,21 @@ open import Data.Real.Abstract.Solver.Ring CR
     +-mono-≤ˡ′ : ∀ {y} → 0# ≤ y → ((Σ[< n ] f) + 0#) ≤ ((Σ[< n ] f) + y)
     +-mono-≤ˡ′ {y} 0≤y = ≤-respˡ-≈ (+-comm 0# _) (≤-respʳ-≈ (+-comm y _) (+-mono-≤ (Σ[< n ] f) 0≤y))
   case (inj₂ ≡.refl) = ≤-respˡ-≈ (+-identityˡ (f n)) (+-mono-≤ (f n) 0≤Σ)
+
+------------------------------------------------------------------------
+-- Sums of bounded terms
+
+Σ-const : ∀ m c → (Σ[< m ] λ _ → c) ≈ (fromℕ m * c)
+Σ-const zero    c = trans (sym (zeroˡ c)) (*-cong (sym fromℕ-zero) refl)
+Σ-const (suc m) c =
+  trans (+-cong (Σ-const m c) refl)
+        (solve 2 (λ f c → f :* c :+ c := (con (+ 1) :+ f) :* c) refl (fromℕ m) c)
+
+Σ-bound-const : ∀ {e c} m → (∀ i → i ℕ.< m → ∣ e i ∣ ≤ c) → ∣ Σ[< m ] e ∣ ≤ (fromℕ m * c)
+Σ-bound-const {e} {c} m h =
+  ≤-trans (Σ-∣∣≤ e m)
+  (≤-respʳ-≈ (Σ-const m c)
+             (Σ-mono< {λ i → ∣ e i ∣} {λ _ → c} m h))
 
 ------------------------------------------------------------------------
 -- Finite products
@@ -232,3 +252,9 @@ infix 5 Π[<_]_
   δP≤ = ≤-respˡ-≈ (*-identityˡ _)
           (*-mono-≤-nonneg (0≤*0≤ (0≤bound (hd 0 (s≤s z≤n))) (Π-nonneg n (λ _ _ → 0≤B))) 1≤B)
 
+
+0<Σ⇒0< : ∀ f n → 0# < (Σ[< n ] f) → Σ[ j ∈ ℕ ] (j ℕ.< n × 0# < f j)
+0<Σ⇒0< f zero    p = ⊥-elim (irrefl refl p)
+0<Σ⇒0< f (suc n) p =
+  [ (λ q → let r = 0<Σ⇒0< f n q in proj₁ r , ℕP.m<n⇒m<1+n (proj₁ (proj₂ r)) , proj₂ (proj₂ r))
+  , (λ q → n , ℕP.n<1+n n , q) ]′ (0<+⇒0<⊎0< p)

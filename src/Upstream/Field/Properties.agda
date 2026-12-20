@@ -9,6 +9,8 @@
 --   *-cancelʳ  cancellation by an element apart from zero
 --   ≤⇒-≤0      x ≤ y → x − y ≤ 0           (the dual of ≤⇒0≤-)
 --   x[1-x]≤1   0 ≤ x ≤ 1 → x·(1 − x) ≤ 1
+--   0<+⇒0<⊎0<  0 < x + y → 0 < x ∨ 0 < y   (cotransitivity)
+--   0<*0<      0 < x → 0 < y → 0 < x · y
 ------------------------------------------------------------------------
 
 open import Algebra.Core using (Op₁; Op₂)
@@ -20,9 +22,11 @@ module Upstream.Field.Properties
   {_+_ _*_ : Op₂ A} { -_ : Op₁ A} {0# 1# : A}
   (F : IsOrderedHeytingField _≈_ _#_ _+_ _*_ -_ 0# 1# _<_) where
 
+open import Data.Sum.Base using (_⊎_; inj₁; inj₂; [_,_]′)
+
 open IsOrderedHeytingField F
 open import Data.Real.Abstract.Field.Properties F
-  using (*-⁻¹-cancelʳ; +-mono-<-≤; +-mono-≤; +-mono-≤ˡ; *-mono-≤-nonneg)
+  using (*-⁻¹-cancelʳ; +-mono-<-≤; +-mono-≤; +-mono-≤ˡ; *-mono-≤-nonneg; +-reflects-<; *-mono-<-pos)
 
 0<+0≤ : ∀ {x y} → 0# < x → 0# ≤ y → 0# < (x + y)
 0<+0≤ p q = <-respˡ-≈ (+-identityˡ 0#) (+-mono-<-≤ p q)
@@ -42,3 +46,9 @@ x[1-x]≤1 {x} 0≤x x≤1 =
   where
   0≤1-x : 0# ≤ (1# - x)
   0≤1-x = ≤-respˡ-≈ (-‿inverseʳ x) (+-mono-≤ (- x) x≤1)
+
+0<+⇒0<⊎0< : ∀ {x y} → 0# < (x + y) → (0# < x) ⊎ (0# < y)
+0<+⇒0<⊎0< {x} {y} p = [ inj₁ , (λ x<x+y → inj₂ (+-reflects-< x (<-respˡ-≈ (sym (+-identityˡ x)) (<-respʳ-≈ (+-comm x y) x<x+y)))) ]′ (cotrans p x)
+
+0<*0< : ∀ {x y} → 0# < x → 0# < y → 0# < (x * y)
+0<*0< {x} {y} 0<x 0<y = <-respˡ-≈ (zeroˡ y) (*-mono-<-pos 0<y 0<x)

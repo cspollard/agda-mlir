@@ -6,6 +6,8 @@
 -- through x ⊔ 0, which is how ReLU networks compute them:
 --
 --   x⊔0-[-x]⊔0   x ⊔ 0 − (− x) ⊔ 0 ≈ x
+--   [-x]⊔0       (− x) ⊔ 0 ≈ x ⊔ 0 − x
+--   [c*x]⊔0      (c · x) ⊔ 0 ≈ c · (x ⊔ 0), for 0 ≤ c
 --   x+[y-x]⊔0    x + (y − x) ⊔ 0 ≈ x ⊔ y
 --   x-[x-y]⊔0    x − (x − y) ⊔ 0 ≈ x ⊓ y
 --   x-x⊓y        x − x ⊓ y ≈ (x − y) ⊔ 0
@@ -36,7 +38,7 @@ open import Data.Real.Abstract.Lattice.Properties L
   using (⊔-comm; ⊓-comm; ⊔-assoc; ⊓-assoc; ⊔-distribʳ-⊓)
 open import Upstream.Field.Properties F using (≤⇒-≤0)
 open import Upstream.Lattice.Properties L using (x≤y⇒x⊔y≈y; y≤x⇒x⊓y≈y)
-open import Data.Real.Abstract.Field.Lattice F L using (⊔-+-distribʳ; ⊓-+-distribʳ; -‿⊔)
+open import Data.Real.Abstract.Field.Lattice F L using (⊔-+-distribʳ; ⊓-+-distribʳ; -‿⊔; ⊔-*-distribʳ-nonneg)
 
 private
   CR : CommutativeRing a ℓ
@@ -65,6 +67,16 @@ x⊔0-[-x]⊔0 x =
   where
   s : (((- x) + x) ⊔ (0# + x)) ≈ (x ⊔ 0#)
   s = trans (⊔-cong (-‿inverseˡ x) (+-identityˡ x)) (⊔-comm 0# x)
+
+[-x]⊔0 : ∀ x → ((- x) ⊔ 0#) ≈ ((x ⊔ 0#) - x)
+[-x]⊔0 x =
+  trans (sym (solve 2 (λ r n → r :- (r :- n) := n) refl (x ⊔ 0#) ((- x) ⊔ 0#)))
+        (+-cong refl (-‿cong (x⊔0-[-x]⊔0 x)))
+
+[c*x]⊔0 : ∀ {c} → 0# ≤ c → ∀ x → ((c * x) ⊔ 0#) ≈ (c * (x ⊔ 0#))
+[c*x]⊔0 {c} 0≤c x =
+  trans (⊔-cong (*-comm c x) (sym (zeroˡ c)))
+  (trans (sym (⊔-*-distribʳ-nonneg 0≤c x 0#)) (*-comm (x ⊔ 0#) c))
 
 x-[x-y]⊔0 : ∀ x y → (x - ((x - y) ⊔ 0#)) ≈ (x ⊓ y)
 x-[x-y]⊔0 x y =

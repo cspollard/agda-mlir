@@ -104,9 +104,45 @@ their boxes. `UAT.Graph.WL` defines colour refinement as a relation
 all message-passing targets, are constant on refinement classes
 (`⟦⟧ᵍ-wl`, `mp-wl`). The converse is open (§5).
 
+**Phase 7, steps 1–5 and the converse of step 8 are done (2026-12-20): general activations.**
+`UAT.Act.Base` states `Shallow-UAT σ d l u` and `DeepUAT σ d D l u`
+(`ReLU-UAT d` is `Shallow-UAT relu d`), with the σ-semantics
+`⟦ N ⟧ᵈ⟨ σ ⟩` of phase 3's `Deep`; `⟦⟧ᵈ⟨relu⟩` shows that `⟦ N ⟧ᵈ` is
+its instance, so phase 3 is untouched. It also has the hypotheses
+`ApproxReLU σ` and `NonPoly σ`, and forward differences Δₕᵏ with
+linearity, translation and dilation. `UAT.Act.Layer` and
+`UAT.Act.Transfer` prove the transfer: if shallow σ-networks
+approximate relu on every [−R, R] (σ respecting ≈), then
+`DeepReLU-UAT d D l u → DeepUAT σ d D l u` at the same depth, and so
+`ReLU-UAT d l u → Shallow-UAT σ d l u` and `DeepUAT σ d (suc ⌈log₂
+(suc d)⌉) l u`. `UAT.Act.ReLULike` gives `ApproxReLU σ` for σ within a
+constant of relu (one unit, no range bound) and for leaky ReLU (two
+units, exactly). `UAT.Act.Sigmoidal` proves `Shallow-UAT σ 1 l u`
+directly for bounded σ with limits 0 and 1 (staircases, no continuity),
+hence `ApproxReLU σ`. No activation is an instance yet (step 9).
+
+Step 5 (`UAT.Act.Ridge`, with `Diff`, `Sum`, `RidgeSum`, `Shallow`):
+`ridge-uat : IsArchimedean → ∀ σ → Cong σ → (∀ l u → Shallow-UAT σ 1 l u) →
+∀ d l u → Shallow-UAT σ d l u`, so shallow universality in dimension one
+gives it in every dimension. Bernstein polynomials on boxes (phase 4) are
+sums of ridge powers c·(w·x + β)ᵏ (`RS`, `RS-Bernᴮ`; the product of two
+ridge powers is such a sum by polarization, `UAT.Act.Diff.polar`), and
+each ridge power is approximated by the one-dimensional theorem composed
+with the form. Corollaries (`UAT.Act.Shallow`): `relu-uat-all :
+IsArchimedean → ∀ d l u → ReLU-UAT d l u` (phase 0's statement in
+full), and `shallow-uat : ApproxReLU σ → ∀ d l u → Shallow-UAT σ d l u`
+with the ReLU-like, leaky and sigmoidal instances.
+`UAT.Act.Diff` also proves the facts about Δₕᵏ that step 8 needs.
+
+Step 8, converse (`UAT.Act.Leshno`): `leshno-⇐ : IsArchimedean → Shallow-UAT
+σ 1 0ᵖ 1ᵖ → NonPoly σ` (σ respecting ≈): a σ whose shallow networks are
+universal on [0, 1] is not a polynomial, constructively. It was done
+before steps 6 and 7, which it does not need.
+
 **Next steps, in order** (details in §4):
-1. *Phase 7, steps 1–4* (general activations, up to `UAT.Act.Sigmoidal`).
-   They need nothing from phases 4 and 5.
+1. *Phase 7, steps 6, 7 and the forward direction of 8* (`Smooth`,
+   `Smoothing`, `Leshno`): the mean-value inequality, then smooth σ, then
+   smoothing by B-splines (§4); steps 9–10 after.
 2. *Phase 4, step 6: `UAT.Link.Set`*, once NN has a deep-sets model
    (a sum over the element axis), and likewise `UAT.Link.Graph` once
    NN has an adjacency matmul; PLAN.md's NN work, not UAT's.
@@ -114,8 +150,8 @@ all message-passing targets, are constant on refinement classes
 4. *Later: the WL converse* (§5): every continuous target constant on
    refinement classes is a limit of message-passing targets.
 
-**Phase 7 is planned (2026-12-19): general activations** (§4). The
-full theorem of Leshno, Lin, Pinkus and Schocken, constructively: a
+**Phase 7 is in progress (planned 2026-12-19; steps 1–5 and 8⇐ done): general
+activations** (§4). The full theorem of Leshno, Lin, Pinkus and Schocken, constructively: a
 continuous σ gives universal one-hidden-layer networks on every box if
 and only if σ is not a polynomial, with "not a polynomial" stated
 positively. On the way: ReLU-like and sigmoidal activations, deep σ
@@ -213,11 +249,15 @@ UAT
 │   │                    of [N] are permutations (pigeonhole)            (done)
 │   └── Symmetric        power sums, Newton's identities (later: latent N)
 ├── Act                  general activations                                (phase 7)
-│   ├── Base             Shallow-UAT σ, DeepUAT σ; the hypotheses ReLULike,
-│   │                    Sigmoidal, Smooth, NonPoly; finite differences Δₕᵏ
-│   ├── Transfer         σ-nets approximating relu ⇒ the ReLU theorems for σ
-│   ├── ReLULike         ∣σ − relu∣ ≤ C ⇒ σ(λx)/λ → relu, uniformly on A
-│   ├── Sigmoidal        staircases: bounded σ with limits 0 and 1
+│   ├── Base             Shallow-UAT σ, DeepUAT σ, ⟦⟧ᵈ⟨σ⟩; the hypotheses
+│   │                    ApproxReLU, NonPoly; finite differences Δₕᵏ        (done)
+│   ├── Layer            a relu net with each relu replaced by a shallow
+│   │                    σ-net: same depth, exact semantics                (done)
+│   ├── Transfer         σ-nets approximating relu ⇒ the ReLU theorems for σ,
+│   │                    by layerwise error propagation                    (done)
+│   ├── ReLULike         ∣σ − relu∣ ≤ C ⇒ σ(λx)/λ → relu, uniformly on A;
+│   │                    leaky ReLU gives relu exactly                     (done)
+│   ├── Sigmoidal        staircases: bounded σ with limits 0 and 1          (done)
 │   ├── Ridge            monomials as sums of ridge powers (β·x)ᵏ;
 │   │                    one hidden layer, 1-D ⇒ boxes
 │   ├── Smooth           σ⁽ᵏ⁾(bₖ) # 0 ⇒ xᵏ by finite differences in the weight
@@ -278,10 +318,10 @@ Each target is a `Set`, in the module named. Phase 0 has the first.
 | Deep sets for elements in Aᵈ: f ≈ Σᵥ f(v) Πᵢ Hᵥᵢ(xᵢ) (product hats), rewritten by Ryser's formula as signed sums of products Πᵢ c(xᵢ) of scalar features, each by `relu-deep-sets` | `UAT.PL.Product`, `UAT.Poly.Ryser`, `UAT.SetD` | 4 |
 | Deep-sets networks are `NN` models (φ on a batch of N elements, a sum over that axis, ρ), so the theorem holds for them | `UAT.Link.Set` | 4 |
 | Deep sets with latent dimension N (power sums, Newton's identities) | `UAT.Poly.Symmetric` | later |
-| `Shallow-UAT σ d l u` and `DeepUAT σ d D l u`: the ReLU statements with σ in place of relu (`ReLU-UAT d = Shallow-UAT relu d`) | `UAT.Act.Base` | 7 |
-| Transfer: if shallow σ-networks approximate relu on every interval, then `DeepReLU-UAT d D ⇒ DeepUAT σ d D` (same depth, widths times the approximant's) and `ReLU-UAT 1 ⇒ Shallow-UAT σ 1` | `UAT.Act.Transfer` | 7 |
-| ReLU-like σ (∣σ x − relu x∣ ≤ C for all x: softplus, SiLU, GELU, ELU, Mish): σ(λx)/λ is within C/λ of relu everywhere; leaky ReLU gives relu exactly | `UAT.Act.ReLULike` | 7 |
-| Sigmoidal σ (bounded, within 1/[1+ n ] of 0 below −Yₙ and of 1 above Yₙ; no continuity needed): `Shallow-UAT σ 1 l u` by staircases (Cybenko's and Hornik's activations, Heaviside, hard sigmoid) | `UAT.Act.Sigmoidal` | 7 |
+| `Shallow-UAT σ d l u` and `DeepUAT σ d D l u`: the ReLU statements with σ in place of relu (`ReLU-UAT d = Shallow-UAT relu d`) | `UAT.Act.Base` (done) | 7 |
+| Transfer: if shallow σ-networks approximate relu on every interval (`ApproxReLU σ`) and σ respects ≈, then `deep-transfer`: `DeepReLU-UAT d D ⇒ DeepUAT σ d D` (same depth, widths times the approximant's), `shallow-transfer`: `ReLU-UAT d ⇒ Shallow-UAT σ d`, and `deep-uat-log`; conversely `approxReLU`: `Shallow-UAT σ 1` on every interval gives `ApproxReLU σ` | `UAT.Act.Layer`, `UAT.Act.Transfer` (done) | 7 |
+| ReLU-like σ (∣σ x − relu x∣ ≤ C for all x: softplus, SiLU, GELU, ELU, Mish): σ(λx)/λ is within C/λ of relu everywhere (`relu-like-approx`); leaky ReLU gives relu exactly (`leaky-approx`); with Transfer, `relu-like-shallow-1`, `relu-like-deep-log` and the leaky versions | `UAT.Act.ReLULike` (done) | 7 |
+| Sigmoidal σ (bounded, within 1/[1+ n ] of 0 below −Yₙ and of 1 above Yₙ; no continuity needed): `sigmoidal-uat`: `Shallow-UAT σ 1 l u` by staircases (Cybenko's and Hornik's activations, Heaviside, hard sigmoid), and `sigmoidal-approx : ApproxReLU σ` | `UAT.Act.Sigmoidal` (done) | 7 |
 | Ridge: xᵅ = (1/k!) Σ_{β≤α} (−1)^{∣α−β∣} C(α,β) (β·x)ᵏ for ∣α∣ = k; with Bernstein on boxes, `Shallow-UAT σ 1 ⇒ Shallow-UAT σ d` for every d; so `ReLU-UAT d` for every d | `UAT.Act.Ridge` | 7 |
 | Leshno et al., constructive: for σ uniformly continuous on intervals, `NonPoly σ ⇔ ∀ d l u → Shallow-UAT σ d l u`, where `NonPoly σ` = for every k, some x₀ and h with Δₕᵏσ(x₀) # 0 | `UAT.Act.Leshno` | 7 |
 | `relu-mpnn`: `MPNN-UAT c n lE uE d l u`, MPNNs are universal for message-passing targets (R rounds of symmetric uniformly continuous updates of (E v w, h w)_{w<n}, a symmetric readout) on n-node graphs with features in boxes, with R rounds | `UAT.Graph.MPNN` (done) | 5 |
@@ -640,7 +680,7 @@ item 4 in PLAN.md), follow Yun et al.:
   limit, with ties excluded by the quantisation;
 - map values with feed-forward layers.
 
-**Phase 7: general activations (planned 2026-12-19).** The goal is the
+**Phase 7: general activations (planned 2026-12-19; steps 1–5 and 8⇐ done 2026-12-20).** The goal is the
 full one-hidden-layer theorem of Leshno, Lin, Pinkus and Schocken
 (§7.1): a continuous σ gives universal networks if and only if σ is
 not a polynomial. The classical proof is not constructive in three
@@ -693,6 +733,109 @@ phase 4, 5–8 need Bernstein on boxes:
    covers the logistic function, tanh (an affine image of it),
    Heaviside and the hard sigmoid. Gives `Shallow-UAT σ 1`, hence
    `ApproxReLU σ` and step 2.
+
+As built, steps 1–4 (*done 2026-12-20*):
+1. *`UAT.Act.Base`.* `Shallow-UAT`, `DeepUAT`, `⟦_⟧ᵈ⟨_⟩` (`⟦⟧ᵈ⟨relu⟩ :
+   ⟦ N ⟧ᵈ⟨ relu ⟩ x ≡ ⟦ N ⟧ᵈ x`; `DeepReLU⇒DeepUAT`, `DeepUAT⇒DeepReLU`),
+   `toShallow` and `Shallow-UAT⇔DeepUAT σ d 1` (so the shallow transfer
+   is a corollary of the deep one), `ApproxReLU σ` (R : ℕ), `NonPoly σ`,
+   and Δ, Δ[ k ] with congruence, linearity, `Δ[]-translate`,
+   `Δ[]-dilate` and `Δ[]-const`. Translation and dilation need the
+   function to respect ≈ (`Cong f`), since Δ compares f at x + h and x.
+   Changed from the plan: "Δₕᵏ of a polynomial of degree < k is 0" and
+   "Σ ∣coefficients∣ = 2ᵏ" are not here. They need the binomial
+   expansion of Δ[ k ], and only step 8 uses them, so they go there.
+2. *`UAT.Act.Layer` and `UAT.Act.Transfer`.* Proved for deep networks
+   (the shallow case is `fromShallow`/`toShallow`). `Layer.tr P N`
+   turns a relu network into a σ-network of the same depth, exactly
+   equal to N with relu replaced by `ap`, the approximant as a function
+   (`tr-sem`); the blocks of units are built by recursion with `stack`
+   and `diagAff`, so there is no division or remainder on indices.
+   `Transfer.err` bounds the replacement error layer by layer:
+   `ρ A` (the sum of all ∣weights∣, at least each row's ℓ¹ norm) is the
+   Lipschitz constant of a layer and `pre N S` (a sum over layers of
+   ρ A · S + β A, with S + 1 for the next layer) the range R the
+   approximant must cover; `Lip N` and `Cst N` give the error
+   `Lip N · δ + Cst N · ε`, which is `Cst N · ε` at δ = 0. R and a bound
+   on `Cst N` are natural numbers (Archimedean), chosen after N and
+   before the approximant. Changed from the plan: the hypothesis `Cong σ`
+   (σ respects ≈) is needed here and nowhere else; the shallow transfer
+   is a corollary, not a separate proof; `approxReLU` (the converse,
+   `Shallow-UAT σ 1` on every interval ⇒ `ApproxReLU σ`) is here too.
+3. *`UAT.Act.ReLULike`.* `relu-like-approx` and `leaky-approx` give
+   `ApproxReLU σ`; universality is then `Transfer`'s. For ReLU-like σ
+   one unit σ(Λ t)/Λ suffices for every t, with Λ = 1 + (n ⊗ K) for a
+   natural K ≥ C, so no range R is used (and no `Cong σ`). Leaky ReLU
+   `σ x ≈ α x + (1 − α) relu x` with (1 − α²) # 0 has relu t = κ (σ t +
+   α σ (−t)), κ = (1 − α²)⁻¹: two units, no error. Corollaries:
+   `relu-like-shallow-1` (every interval, one layer, from phase 1),
+   `relu-like-deep-log` (every d), and the leaky versions.
+4. *`UAT.Act.Sigmoidal`.* The record `Sigmoidal σ` (bound B, modulus
+   Y). The staircase uses units σ(Λ(2(x − tₖ) − h)), not
+   σ(λ(x − tₖ − h/2)), so no halving is needed; the neighbouring-value
+   bound is for every k (all grid points are clamped into the box), and
+   the error is (B + 2) ε_f with ε_σ = 1/[1+ N ] (N = the number of
+   grid cells). `sigmoidal-uat` does not go through Transfer;
+   `sigmoidal-approx` gives `ApproxReLU σ`, and Transfer then gives the
+   deep and shallow theorems for σ. No instance (logistic, tanh) is
+   proved yet: step 9.
+
+Staged: `*1/[1+]-⊗≤`, `[-x]⊔0`, `[c*x]⊔0`, `Σ-const`, `Σ-bound-const`
+(52 in all). Slowest new module `UAT.Act.Sigmoidal`, 3.1 s.
+
+As built, step 5 and the converse of step 8 (*done 2026-12-20*); the plan
+text of items 5 and 8 below stays as the statement of intent:
+5. *`UAT.Act.Ridge`* (with `Diff`, `Sum`, `RidgeSum`, `Shallow`). Changed
+   from the plan: no monomial expansion at all. `RS d f` (`RidgeSum`) is
+   an inductive predicate, "f is pointwise a finite sum of ridge powers
+   c·(w·x + β)ᵏ", closed under sums, scalars and products. The product of
+   two ridge powers is a sum of ridge powers by polarization,
+   n!·sᵖ·tᵠ = Σ_b Σ_c Sg p b · Sg q c · (b·s + c·t)ⁿ (n = p + q), whose
+   proof is Δ[ p ] s (Δ[ q ] t xⁿ) at 0 = n!·sᵖ·tᵠ (`Diff.polar-Δ`) and the
+   expansion Δ[ k ] h f x = Σⱼ Sg k j · f (x + j h) (`Diff.Δ[]-expand`),
+   with Sg k j = (−1)^(k−j) C(k, j) by Pascal's rule, so no binomial
+   theorem is used. The univariate theory has no coefficient lists: `Lt r f`
+   (degree < r, Horner form: zero, c + x·g, sums, scalars); Δ lowers the
+   degree; Δ[ k ] kills degree < k and takes xᵏ to k!·hᵏ; Δ h xⁿ⁺¹ =
+   (n+1)·h·xⁿ + (degree < n). Bernstein polynomials are ridge sums by
+   induction on de Casteljau's recursion (`RS-b`, `RS-Bᵈ`, `RS-Σᵛ`,
+   `RS-Bernᴮ`). `Ridge.approx-ridge` approximates c·(w·x + β)ᵏ: R is a
+   natural bound for the form on the box (`Bd`, `lin-bound`), the target
+   c·tᵏ on [−R, R] has modulus n ⊗ Λ (`Diff.pow-lip`: ∣sᵏ − tᵏ∣ ≤ k·Rᵏ·∣s − t∣
+   for R ≥ 1), and `Sum.precomp` composes the one-dimensional network
+   with the form; `Sum.⊕` adds networks (`pick` of units). `ridge-uat`
+   splits 1/[1+ n ] as the Bernstein error at n ⊗ 1 and the network error
+   at n ⊗ 1; no l ≤ u is needed. It needs `Cong σ` (the composed unit
+   applies σ to an argument only ≈ to the original). `UAT.Act.Shallow`:
+   `relu-uat-all`, `shallow-uat`, and the instances.
+8⇐. *`UAT.Act.Leshno.leshno-⇐`.* As planned, with k-th differences at
+   step 1/k: the network within 1/[1+ n ] of xᵏ on [0, 1] has k-th
+   difference at least ½ k!/kᵏ at 0 (the bound 2ᵏ/[1+ n ] is
+   `Diff.Δ[]-bound`, from Σⱼ ∣Sg k j∣ ≤ 2ᵏ, `Diff.Sg-abs`), a positive sum
+   over the units (`net-diff`), so one unit gives a positive term and
+   T # 0 (`0<Σ⇒0<`, `0<*⇒#0ʳ`). The hypothesis is only `Shallow-UAT σ 1 0ᵖ 1ᵖ`.
+   NonPoly 0 comes from k = 1 and cotransitivity of #. The polynomial of
+   fixed depth D (no universality for polynomial σ at any depth) is not
+   done.
+
+Staged: `0<+⇒0<⊎0<`, `0<*0<` (`Upstream.Field.Properties`), `0<Σ⇒0<`
+(`Upstream.Series.Base`): 55 in all. `make profile`: 119.7 s from scratch,
+peak 2.5 GB; slowest new modules `UAT.Act.Diff` 2.9 s, `UAT.Act.Leshno` 1.5 s.
+
+Plan correction for step 6. The induction sketched there (the k-th
+difference Δ_ηᵏ g(y) is within k·ηᵏ·ω(kη) of ηᵏ g⁽ᵏ⁾(y) "from the
+first-order bound") does not go through: writing Δ_η g = η g′ + r, the
+remainder r is only o(η), and Δ_ηᵏ⁻¹ r is not o(ηᵏ) without more
+smoothness. The proof that works uses the mean-value inequality: with
+g_k = Δ_ηᵏ⁻¹ f − ηᵏ⁻¹ f⁽ᵏ⁻¹⁾, the induction hypothesis for f′ bounds g_k′
+by ε·ηᵏ⁻¹, so ∣g_k(y + η) − g_k(y)∣ ≤ ε·ηᵏ; add ηᵏ⁻¹ times the
+first-order estimate for f⁽ᵏ⁻¹⁾. That needs (a) the mean-value inequality
+(∣g′∣ ≤ M on [x, y] ⇒ ∣g(y) − g(x)∣ ≤ M∣y − x∣, by subdividing; agda-reals
+has only the local `derivative⇒lip`), (b) derivatives of a difference
+(shift, sum, scalar: `Derivative.Rules`), (c) uniform continuity of
+f⁽ᵏ⁾ as an assumption on the chain. Step 6 should be stated for a chain
+f₀, …, f_k with IsDerivative at each link and f_k uniformly continuous.
+
 5. *`UAT.Act.Ridge`.* For ∣α∣ = k,
    xᵅ = (1/k!) Σ_{0≤β≤α} (−1)^{∣α−β∣} C(α,β) (β·x)ᵏ
    (apply the α-th difference in β to the multinomial expansion: only
@@ -769,6 +912,25 @@ coefficients by phase 7's finite differences).
   injectivity for the refinement map on the compact input set. One
   route: injective continuous multiset encodings (power sums, phase 4
   "later") with explicit inverse moduli.
+- **Activations must respect ≈ (phase 7).** `deep-transfer` asks
+  `Cong σ`: the σ-network built from a ReLU network applies σ to
+  arguments that are only ≈ to the ones in the proof. Every concrete
+  activation respects ≈, so step 9's instances will discharge it. The
+  sigmoidal theorem and the ReLU-like and leaky approximations do not
+  need it.
+- **Phase 7, step 8 inputs: proved.** Δₕᵏ of a polynomial of degree < k is
+  0 (`Diff.Lt-vanish`), Σ ∣coefficients∣ ≤ 2ᵏ (`Diff.Sg-abs`), and the
+  expansion Δ[ k ] h f x = Σⱼ Sg k j f (x + j h) (`Diff.Δ[]-expand`) are
+  in `UAT.Act.Diff`; `Leshno.leshno-⇐` uses them.
+- **Phase 7, steps 6 and 7 are the hard part.** Step 6 needs a
+  mean-value inequality for uniformly differentiable functions (see
+  the correction after the "As built" list in §4), which agda-reals lacks;
+  stage it in `Upstream`. Step 7 needs a Riemann integral of a uniformly
+  continuous function on an interval, and derivatives of the B-spline
+  convolution as finite differences; both are open, as is the forward
+  direction of step 8 (steps 7, 6, then `ridge-uat`: a non-polynomial
+  continuous σ gives `Shallow-UAT σ 1` on every interval, hence every
+  dimension).
 - **Floats.** The theorems are about abstract reals. For emitted f32
   code, they hold only up to the rounding of PLAN.md §1.8.
 

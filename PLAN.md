@@ -1056,8 +1056,17 @@ to MLIR's dead-code removal).
    formula). Phase 5 (graphs) done: message-passing ReLU networks
    are universal for message-passing targets (`relu-mpnn`,
    `UAT.Graph.MPNN`), and every MPNN and every such target is
-   constant on colour-refinement classes (`UAT.Graph.WL`). Next:
-   phase 7 (general activations).
+   constant on colour-refinement classes (`UAT.Graph.WL`). Phase 7,
+   steps 1–4 (general activations) done: `Shallow-UAT σ` and `DeepUAT σ`
+   (`UAT.Act.Base`); ReLU universality transfers to σ at the same depth
+   when shallow σ-networks approximate relu (`UAT.Act.Transfer`); ReLU-like,
+   leaky and sigmoidal activations satisfy that (`UAT.Act.ReLULike`,
+   `UAT.Act.Sigmoidal`). Step 5 done too: shallow σ-networks that are
+   universal on intervals are universal on boxes (`ridge-uat`,
+   `UAT.Act.Ridge`), so `ReLU-UAT d` holds for every d (`relu-uat-all`);
+   Leshno's converse (universal on [0, 1] ⇒ `NonPoly σ`) is proved
+   (`UAT.Act.Leshno`). Next: phase 7, steps 6, 7 and the forward direction
+   of 8 (smooth σ, smoothing by B-splines, Leshno's theorem).
    For the compiler, a deep-sets model in NN (φ on a batch, a sum
    over it, ρ) would let `UAT.Link.Set` carry the theorem over.
    Planned (2026-12-19): phase 7, general activations, up to the
@@ -1367,10 +1376,15 @@ for elements in A (`UAT.Net.Set`, `UAT.PL.Histogram`, `UAT.Set`) and
 in Aᵈ (`UAT.SetD`). Phase 5 has message-passing networks on graphs
 with real features: universal for message-passing targets
 (`UAT.Graph.MPNN`) and bounded by colour refinement (`UAT.Graph.WL`).
-UAT.md §0 lists the next steps in order. Phase 7
-(planned) covers general activations: ReLU-like and sigmoidal ones,
-deep σ networks by replacing each ReLU, and Leshno's theorem for
-continuous non-polynomial σ, made constructive.
+UAT.md §0 lists the next steps in order. Phase 7 covers general
+activations. Steps 1–4 are done: deep σ networks by replacing each
+ReLU (`UAT.Act.Transfer`), with ReLU-like, leaky and sigmoidal
+activations as instances of its hypothesis. Step 5 (`UAT.Act.Ridge`,
+with `Diff`, `Sum`, `RidgeSum`, `Shallow`) gives shallow universality
+in every dimension from dimension one, by writing Bernstein polynomials
+as sums of ridge powers. The converse half of Leshno's theorem is done
+(`UAT.Act.Leshno`); its forward half (continuous non-polynomial σ is
+universal, made constructive) is planned: steps 6 and 7.
 
 ### Pseudo-random numbers (RNG)
 
@@ -1987,6 +2001,10 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 - CSE inside region bodies.
 
 ## 5. Status
+
+**2026-12-20 (universal approximation, phase 7, steps 5 and 8⇐: ridge functions, and Leshno's converse; [UAT.md](UAT.md)):** `UAT.Act.Ridge.ridge-uat : IsArchimedean → (σ : Op₁ A) → Cong σ → (∀ l u → Shallow-UAT σ 1 l u) → ∀ d l u → Shallow-UAT σ d l u`, and in `UAT.Act.Shallow` `relu-uat-all : IsArchimedean → ∀ d l u → ReLU-UAT d l u` (phase 0's statement in full), `shallow-uat : ApproxReLU σ → ∀ d l u → Shallow-UAT σ d l u` and the ReLU-like, leaky and sigmoidal instances. The route avoids monomials: `UAT.Act.RidgeSum.RS d f` ("f is a finite sum of ridge powers c·(w·x + β)ᵏ", an inductive predicate) is closed under sums, scalars and products, the product of two ridge powers being a sum of ridge powers by polarization, n!·sᵖ·tᵠ = Σ_b Σ_c Sg p b·Sg q c·(b·s + c·t)ⁿ (`UAT.Act.Diff.polar`, from Δ[ p ] s (Δ[ q ] t xⁿ) 0 = n!·sᵖ·tᵠ); Bernstein polynomials on boxes (`Bernᴮ`) are then ridge sums by induction on the de Casteljau recursion (`RS-Bernᴮ`). `UAT.Act.Ridge` approximates each ridge power c·(w·x + β)ᵏ by the one-dimensional theorem on [−R, R] (uniformly continuous with the modulus n ⊗ Λ, `pow-lip`) composed with the form (`UAT.Act.Sum.precomp`), and sums the networks (`⊕`). `UAT.Act.Diff` has the polynomial theory behind it, with no coefficient lists: polynomials of degree < r in Horner form (`Lt`), Δ lowers the degree, Δ[ k ] kills degree < k and takes xᵏ to k!·hᵏ, the expansion Δ[ k ] h f x = Σⱼ Sg k j·f(x + j h), and Σⱼ ∣Sg k j∣ ≤ 2ᵏ (`Δ[]-bound`): the step 8 inputs of UAT.md §5. With these `UAT.Act.Leshno.leshno-⇐ : IsArchimedean → Shallow-UAT σ 1 0ᵖ 1ᵖ → NonPoly σ` (σ respecting ≈): a network within 1/[1+ n ] of xᵏ on [0, 1] has k-th difference (step 1/k) at least ½ k!/kᵏ, which is a positive sum over its units of cⱼ times a k-th difference of σ, so some such difference is apart from 0. Deviation from the plan: step 8's converse was done before steps 6 and 7, which it does not need. Step 6 as planned does not work as sketched: the first-order bound gives a k-th difference error only O(ε·h) (the remainder's differences are not small); the proof needs the mean-value inequality (∣g(y + h) − g(y)∣ ≤ M∣h∣ if ∣g′∣ ≤ M), which agda-reals lacks. Staged: `0<+⇒0<⊎0<`, `0<*0<` (`Upstream.Field.Properties`), `0<Σ⇒0<` (`Upstream.Series.Base`), 55 staged lemmas. `make profile` 119.7 s from scratch (peak 2.5 GB), slowest new modules `UAT.Act.Diff` 2.9 s, `UAT.Act.Leshno` 1.5 s (slowest overall still `UAT.SetD`, 8.2 s). Next: step 6 (with a mean-value inequality), then step 7 (Riemann integral staged in Upstream) and the forward direction of step 8.
+
+**2026-12-20 (universal approximation, phase 7, steps 1–4: general activations; [UAT.md](UAT.md)):** `UAT.Act.Base`: `Shallow-UAT σ d l u` and `DeepUAT σ d D l u` (`ReLU-UAT d` is `Shallow-UAT relu d`), the σ-semantics `⟦ N ⟧ᵈ⟨ σ ⟩` of phase 3's `Deep` with `⟦⟧ᵈ⟨relu⟩ : ⟦ N ⟧ᵈ⟨ relu ⟩ x ≡ ⟦ N ⟧ᵈ x` (so phase 3 is untouched; `DeepReLU⇒DeepUAT` and back), depth one as shallow (`toShallow`), the hypotheses `ApproxReLU σ` and `NonPoly σ`, and forward differences `Δ[ k ] h` with linearity, translation and dilation (these need `Cong f`). `UAT.Act.Layer`: `tr P N` replaces each relu of a ReLU network N by a shallow σ-network `S`, at the same depth and exactly (`tr-sem`: the σ-network equals N with relu replaced by `ap`); the blocks are built by recursion with `stack` and `diagAff`, so there is no division on indices. `UAT.Act.Transfer`: `err` bounds the replacement error layer by layer (ρ, the sum of all ∣weights∣, is the Lipschitz constant of a layer; `pre N S` the range the approximant must cover; error `Lip N · δ + Cst N · ε`), and `deep-transfer`: `ApproxReLU σ`, `Cong σ`, Archimedean ⇒ `DeepReLU-UAT d D l u → DeepUAT σ d D l u`; corollaries `shallow-transfer` (`ReLU-UAT d ⇒ Shallow-UAT σ d`) and `deep-uat-log` (depth ⌈log₂(d+1)⌉ + 1); `approxReLU` is the converse from `Shallow-UAT σ 1`. `UAT.Act.ReLULike`: `relu-like-approx` (∣σ − relu∣ ≤ C ⇒ one unit σ(λt)/λ, no range needed) and `leaky-approx` (two units, exact), with the shallow and deep corollaries. `UAT.Act.Sigmoidal`: bounded σ with limits 0 and 1 by a modulus: `sigmoidal-uat : Shallow-UAT σ 1 l u` by staircases (units σ(Λ(2(x − tₖ) − h)), error (B + 2) ε_f, segment located under ¬¬), and `sigmoidal-approx`. No concrete activation is an instance yet (step 9). Open: Δₕᵏ of a polynomial of degree < k is 0 and the coefficient-size fact (planned for step 1; step 8 needs them). Staged: `*1/[1+]-⊗≤` (new `Upstream.Field.Modulus`), `[-x]⊔0`, `[c*x]⊔0` (`Upstream.Field.Lattice`), `Σ-const`, `Σ-bound-const` (`Upstream.Series.Base`), 52 staged lemmas. `make profile` 113.4 s from scratch (peak 2.5 GB), slowest new module `UAT.Act.Sigmoidal` 3.1 s (slowest overall still `UAT.SetD`, 8.4 s). Next: phase 7, steps 5–8 (ridge functions on boxes, smooth σ, smoothing by B-splines, Leshno).
 
 **2026-12-20 (universal approximation, phase 5: graphs; [UAT.md](UAT.md)):** statement settled first, as UAT.md §4 asked: the targets are *message-passing targets* (`UAT.Graph.MPNN.MP`), not "continuous functions constant on 1-WL classes", which avoids colours of real features altogether. A graph on n nodes is edge features E v w in a box in Aᶜ (adjacency and a self bit are one instance) and node features in a box in Aᵈ (`UAT.Graph.Base`; invariance under relabelling, `Invariant`). A target is R rounds h′ v = G (cat c (E v w) (h w))_{w<n} with G : (Aᶜ⁺ᵈ)ⁿ → Aᵏ symmetric, uniformly continuous (`IsUniformlyContinuousᵀᵛ`, one modulus for all k outputs) and mapping into the next state box, then a symmetric uniformly continuous readout. `UAT.Net.Graph`: MPNNs (`MPNN c d`: per round and per output coordinate a deep set `SetNetᵈ (c + d)` over the messages, then a deep-set readout), invariant by construction (`⟦⟧ᵍ-invariant`), and `clampˢ` (two more ReLU layers: (y ⊔ lo) ⊓ hi). `relu-mpnn : IsArchimedean → ∀ c n lE uE d l u → MPNN-UAT c n lE uE d l u`, with as many rounds as the target, by induction on the target in a robust form (input states within 1/[1+ μ ]): each round spends half its error on `relu-deep-setsᵈ` and half on G's modulus, and clamps into the next box so that the next round's deep sets see states where they are accurate. `UAT.Graph.WL`: colour refinement as a relation (bijections matching edge features and states exactly, so no hashing and no grid); `⟦⟧ᵍ-wl`: an MPNN with R rounds takes equal values on graphs that agree after R rounds; `mp-wl`: so does every message-passing target, as a limit of MPNNs (the staged `Within-all⇒≈`). Open: the converse, that every continuous target constant on refinement classes is such a target or a limit of them (a Stone–Weierstrass step; UAT.md §5). Staged: `∣x-clamp∣≤`, `∣-∣-tri` (`Upstream.Field.Abs`) and `Within-all⇒≈` (new `Upstream.Complete`), 47 staged lemmas. `make profile` 106 s from scratch, slowest new module `UAT.Graph.MPNN` 2.2 s (slowest overall still `UAT.SetD`, 8.5 s), peak 2.6 GB. Next: phase 7.
 
