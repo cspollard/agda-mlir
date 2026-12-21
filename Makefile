@@ -48,7 +48,7 @@ LINALG_PIPELINE := $(FUSE_PIPELINE) $(SCHEDULE_PIPELINE) \
   --convert-index-to-llvm --convert-func-to-llvm --convert-cf-to-llvm --convert-ub-to-llvm \
   --reconcile-unrealized-casts
 
-.PHONY: check upstream html htmlserve profile gen size-forward bench-forward test-forward hello poly raw test-random test-linalg test-io test-grad test-rng mnist mnist-train mnist-train-cnn bench clean
+.PHONY: check upstream html htmlserve profile gen size-forward bench-forward test-forward hello poly raw test-random test-linalg test-io test-grad test-rng mnist mnist-train mnist-train-adam mnist-train-cnn bench clean
 .PRECIOUS: $(BUILD)/%.mlir $(BUILD)/%.ll
 
 check: $(LIBS)
@@ -157,6 +157,11 @@ mnist: $(GEN)
 mnist-train: $(GEN)
 	MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) \
 	LINALG_PIPELINE="$(LINALG_PIPELINE)" test/mnist_train.sh
+
+# The same MLP trained with AdamW (NN.Adam).
+mnist-train-adam: $(GEN)
+	MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) \
+	LINALG_PIPELINE="$(LINALG_PIPELINE)" test/mnist_train.sh adamw
 
 # M6: train the CNN on MNIST with the generated program (needs `make mnist`).
 mnist-train-cnn: $(GEN)

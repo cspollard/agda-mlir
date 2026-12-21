@@ -100,7 +100,7 @@ import Testing.Perm as Perm
 import Testing.ForwardBench as FwdBench
 
 usage : String
-usage = "// usage: agda-mlir-gen (hello | poly | raw | random N SEED | expected N SEED | linalg | linalg-expected | io | io-expected | tio | tio-expected | mlp | mlp-expected | mnist | cnn | cnn-expected | cnn-mnist | am | am-expected | grad-check | grad | grad-expected | forward-size (primal | forward | reverse) | forward-check | forward-run | forward-expected | train | train-expected | mnist-train | mnist-trained | train-cnn | train-cnn-expected | mnist-train-cnn | cnn-mnist-trained | rng | rng-expected | rng-stats | perm | perm-expected | perm-big | forward-bench N (primal | A | B | C) | forward-bench-names | bench-matmul N REPS)\n"
+usage = "// usage: agda-mlir-gen (hello | poly | raw | random N SEED | expected N SEED | linalg | linalg-expected | io | io-expected | tio | tio-expected | mlp | mlp-expected | mnist | cnn | cnn-expected | cnn-mnist | am | am-expected | grad-check | grad | grad-expected | forward-size (primal | forward | reverse) | forward-check | forward-run | forward-expected | train | train-expected | mnist-train | mnist-trained | train-adam | train-adam-expected | train-adamw | train-adamw-expected | mnist-train-adam | train-cnn | train-cnn-expected | mnist-train-cnn | cnn-mnist-trained | rng | rng-expected | rng-stats | perm | perm-expected | perm-big | forward-bench N (primal | A | B | C) | forward-bench-names | bench-matmul N REPS)\n"
 
 withNum : (ℕ → String) → Maybe ℕ → String
 withNum k (just n) = k n
@@ -136,6 +136,9 @@ select ("forward-size" ∷ "forward" ∷ _) = Forward.forward
 select ("forward-size" ∷ "reverse" ∷ _) = Forward.reverse
 select ("train" ∷ _) = Train.mlir Train.small
 select ("mnist-train" ∷ _) = Train.mlir Train.mnist
+select ("train-adam" ∷ _) = Train.mlir Train.smallAdam
+select ("train-adamw" ∷ _) = Train.mlir Train.smallAdamW
+select ("mnist-train-adam" ∷ _) = Train.mlir Train.mnistAdamW
 select ("mnist-trained" ∷ _) = MLP.mlir MLP.mnistTrained
 select ("train-cnn" ∷ _) = TrainCNN.mlir TrainCNN.small
 select ("mnist-train-cnn" ∷ _) = TrainCNN.mlir TrainCNN.mnist
@@ -161,6 +164,8 @@ readAll (p ∷ ps) = readFiniteFile p >>= λ c → readAll ps >>= λ rest → pu
 act : List String → IO ⊤
 act ("mlp-expected" ∷ _) = readAll (MLP.inputs MLP.small) >>= λ fs → putStr (MLP.expectedIn MLP.small fs)
 act ("train-expected" ∷ _) = readAll (Train.inputs Train.small) >>= λ fs → putStr (Train.expectedIn Train.small fs)
+act ("train-adam-expected" ∷ _) = readAll (Train.inputs Train.smallAdam) >>= λ fs → putStr (Train.expectedIn Train.smallAdam fs)
+act ("train-adamw-expected" ∷ _) = readAll (Train.inputs Train.smallAdamW) >>= λ fs → putStr (Train.expectedIn Train.smallAdamW fs)
 act ("train-cnn-expected" ∷ _) = readAll (TrainCNN.inputs TrainCNN.small) >>= λ fs → putStr (TrainCNN.expectedIn TrainCNN.small fs)
 act ("am-expected" ∷ _) = readAll AM.inputs >>= λ fs → putStr (AM.expectedIn fs)
 act ("cnn-expected" ∷ _) = readAll (CNN.inputs CNN.small) >>= λ fs → putStr (CNN.expectedIn CNN.small fs)

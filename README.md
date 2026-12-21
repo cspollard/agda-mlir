@@ -53,7 +53,7 @@ step per batch with the gradient from `grad`, write the parameters
 ```agda
 task = record
   { net = mlp s fl b n h m ; prep = Loop.divideBy s fl _ 255 ; loss = crossEntropy s fl b m
-  ; optimiser = SGD _ k d
+  ; optimiser = SGD _ k d      -- or adam (adamWAt η λ) _  (NN.Adam)
   ; files = ("w1" , "b1") , ("w2" , "b2") ; initial = "init_" ; trained = ""
   ; dir = dir ; nb = nb ; epochs = epochs ; seed = seed ; shuffle = shuffle }
 ```
@@ -121,6 +121,7 @@ program = compileᴾ do
 | `make test-rng` | Random-number generators, Feistel permutations and the data-dependent gather: bit-exact against the oracle and a NumPy replay, plus statistical checks |
 | `make mnist` | MNIST inference (MLP, CNN) against NumPy. Downloads MNIST into `build/mnist/raw` on first run |
 | `make mnist-train` | Train the MLP on MNIST with emitted code (training set in memory, shuffled every epoch), checked against a NumPy replay (needs `make mnist`) |
+| `make mnist-train-adam` | The same MLP with AdamW (needs `make mnist`) |
 | `make mnist-train-cnn` | The same for the CNN |
 | `make bench` | Emitted matmul against NumPy |
 | `make clean` | Remove `build/` and `_build/` |

@@ -178,6 +178,7 @@ make test-random N=50 SEED=31
 make test-rng
 make mnist                   # MLP 96.84%, CNN 96.88%, 100% agreement with NumPy
 make mnist-train             # 97.51%, init and replay checks pass
+make mnist-train-adam        # 97.49% (AdamW), init and replay checks pass
 make mnist-train-cnn         # 97.43%, init and replay checks pass
 ```
 

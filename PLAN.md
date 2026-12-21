@@ -1060,6 +1060,54 @@ to MLIR's dead-code removal).
 
 ## 4. Immediate next steps
 
+### Open work (consolidated 2026-12-21)
+
+The one list of what is left, across the plan documents. Each entry
+points to where the detail lives; update this list when an item starts,
+finishes or is added. Milestones (§2) and the ordering below it are the
+history of how we got here.
+
+**A. Adam and AdamW: done 2026-12-21** ("Adam and AdamW" below), which
+completes "Reach and impact" item 4. Not done: a CNN or transformer
+run with them.
+
+**B. Rewrites as a theory** ([DesignRoadmap.md](DesignRoadmap.md)).
+Phases 1–4a′ of the equational-theories plan are done. Next:
+- phase 5, a generic rewrite engine: orient the axioms of `LinalgTh`,
+  prove matching and soundness once, and replace `fuse`, `mfuse` and
+  their per-pass views (CSE stays);
+- phase 6, AD preserves the theory;
+- the other audit items there: exponentials and coproducts, AD as a
+  functor, monoidal shapes (not planned in detail).
+
+**C. Trust, reproducibility and reach** ("Reach and impact" below):
+1. docs/TRUST.md (what is proven, what is trusted), then a paper;
+2. reproducible builds (Nix or a container) and CI that runs the
+   emitted code (`test-io`, `test-grad`);
+3. a tutorial (unblocked: ergonomics is done);
+5. multi-core, then GPU and interop (M7);
+6. deeper theorems (the training loop means iterated SGD/Adam on the
+   semantic loss; translation validation) and reusable libraries
+   ([Factorization.md](Factorization.md)).
+
+**D. Universal approximation, open items** ([UAT.md](UAT.md) §0, "Next
+steps"; phases 0–8 are done):
+- a polynomial σ of degree k gives no universal networks at any fixed
+  depth;
+- Mish and the Gaussian; deep links at the other depths; GELU's program
+  (needs erf);
+- deep sets with latent dimension N; vector-valued outputs;
+- transformers of small width, with layer norm or masked attention;
+- the WL converse within the MPNN class, and the target's size;
+- the spin-off into its own repository.
+
+**Smaller items**, interleaved: `block` as the monad's bind and names in
+context-generic helpers (ergonomics step 2); an effectful block
+semantics for the codegen handler; convolution tiling, threads and the
+small ops between matmuls ("Performance (M7, single core)"); offering
+`src/Upstream/` to agda-reals ([UPSTREAM.md](UPSTREAM.md)). Parked AD
+items and their triggers: [ADPlan.md](ADPlan.md) §0. Set aside: dropout.
+
 **Order (decided 2026-12-13):**
 1. *Derivatives proven, not specified* (done, 2026-12-13: scalar
    bodies `AD.Body.Deriv`, tensor programs `AD.Full.Deriv`, the MNIST
@@ -1342,7 +1390,7 @@ the rest.
 
 Not in scope: dropout (set aside).
 
-**Later: Adam and AdamW** (a potential improvement, after step 4).
+**Adam and AdamW** (planned as a later improvement; done 2026-12-21).
 Optimisers beyond SGD, starting with Adam and AdamW (Adam with
 decoupled weight decay). Adam keeps per-parameter state, the first and
 second moment estimates m and v, plus the step count t for bias
@@ -1357,6 +1405,28 @@ carried in the state, multiplied each step). Floats: ε guards the
 division; a new §1.8 entry is needed only if the emitted form reorders
 these operations. No new generators or AD rules: the update is not
 differentiated.
+*Done 2026-12-21.* `NN.Adam.adam h P : Optimiser P`, by recursion on
+the parameter object: every float leaf has its own (m, v, β₁ᵗ, β₂ᵗ),
+the powers per leaf rather than one shared step count, and a pair of
+objects is optimised componentwise (`NN.Train._⊗ᵒ_`, with `keepᵒ`
+for the rest). `Hyper` holds the constants as ratios of naturals
+(1−β as (den−num)/den); `adamAt η` and `adamWAt η λ` fill in the usual
+ones. `NN.Loop` is unchanged. `Laws.adam-entry`: each entry of a tensor
+leaf's new parameter and moments is the formula above, over any
+scalars. The emitted operations are those written, so no §1.8 entry
+was added. Tests: `test-io` runs `train-adam` and `train-adamw` (f64,
+6 steps) against the reference handler and against a NumPy replay
+(`test/adam_ref.py`; max |diff| 1.1e-16 and 2.2e-16; a replay without
+the decay differs by 6.5e-2). `make mnist-train-adam`: the MLP with
+AdamW (rate 0.001, decay 0.01, batch 100, 5 epochs) reaches 97.49%
+(NumPy replay 97.47%) in 3.3 s, 196 MB (one run; SGD 2.5 s). Over 3000
+steps Adam amplifies rounding, since it moves a weight by about the
+rate however small its gradient: against the replay the parameters
+differ by up to 0.21, 7.1e-2 in relative L2. The check there (≤ 0.2)
+catches gross errors such as the batch order (0.49), not the decay
+(0.12). The rate and decay were not tuned.
+Full checklist passes (2026-12-21): MNIST values unchanged (96.84%,
+96.88%, 97.51%, 97.43%); `make profile` total 228 s, `NN.Adam` 0.3 s.
 
 ### Reach and impact (assessment 2026-12-19)
 
@@ -2308,6 +2378,8 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 - CSE inside region bodies.
 
 ## 5. Status
+
+**2026-12-21 (Adam and AdamW; §4, "Open work" A):** `NN.Adam`, an optimiser over any parameter object, with its entrywise law; `make mnist-train-adam` (97.49%) and two f64 runs in `test-io` checked against NumPy. Open work is now listed in one place at the top of §4.
 
 **2026-12-21 (universal approximation, phase 8: the WL converse; [UAT.md](UAT.md)):** statement settled first. Plain constancy on exact refinement classes cannot give a uniform bound, so the hypothesis is a modulus for refinement: `UAT.Graph.Converse.WLModulus … R G` (graphs in the boxes that agree up to 1/[1+ ω m ] after R rounds, `WL~ᴳ`: refinement with every comparison "within δ", the same δ at every level and no self component, since a message-passing round does not see the node's own state, have targets within 1/[1+ m ]) and `WL-Converse … R`. Proved: `wl-modulus-mp` (every message-passing target has a modulus, by `step~`), `modulus-wl`, `converse-0` (R = 0), and `UAT.Graph.ConverseNet.converse-net` (R = suc R′, given `Net δ` for every δ = 1/[1+ k ]: reference graphs in the boxes with a layout and a ¬¬-cover). The target for R > 0 computes matching distances to reference nodes (no injective multiset encoding): `UAT.Graph.Perm` (`goodB`, a Boolean test for permutations of [n] with `goodB⇒IsPerm`), `UAT.Graph.Match` (`matchD`: the minimum over all maps [n] → [n], one entry at a time, non-bijections counting as the top value; symmetric, 1-Lipschitz, `match-sound`), `UAT.Graph.Ref` (costs `cost¹`, `cost²`), `UAT.Graph.RefRounds` (`st-complete`, `st-sound`: a state coordinate measures refinement up to δ against a reference node), `UAT.Graph.RefMP` (the rounds as `roundᵗ`, `Target.full`, `sem-full`), and the readout max_a (F a − Λ·D_a) with a bound from a coarse net (`bounded`), assembled with cotransitivity and `¬¬-≤`. Then the nets (same day): `UAT.Graph.Digits` (division and remainder by recursion on the dividend, base digits, `enc`/`dig-enc`; no `NonZero`), `UAT.Graph.GridArr` (grid points `(lo + m·ε) ⊓ hi`, `cell-close`, `Arr.arr`: a ¬¬ cover of an array by one cell per entry, from `Histogram.cells`), `UAT.Graph.GridNet` (`layout`, `net`, and `wl-converse : IsArchimedean → … → ∀ R → WL-Converse c n lE uE d l u R`, for boxes lE ≤ uE and l ≤ u, with no hypothesis on nets). Phase 8 is complete (UAT.md §4). Staged: `≤-shift`, `≤-shift⁻¹`, `∣x-y∣≤⇐` (`Upstream.Field.Abs`), `x≤x+y`, `x-y≤x`, `x-y≤x-z+c` (`Upstream.Field.Properties`), `⊔-mono-≤`, `⊓-mono-≤` (`Upstream.Lattice.Properties`): 71 staged lemmas.
 

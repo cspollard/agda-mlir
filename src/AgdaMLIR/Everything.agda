@@ -145,6 +145,7 @@ import NN.Loss.Def
 import NN.Loss.Deriv
 import Testing.Grad
 import NN.Train
+import NN.Adam
 import Testing.Train
 import Testing.TrainCNN
 import Linear.Shape.Flat

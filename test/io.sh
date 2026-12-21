@@ -7,11 +7,12 @@
 # handler predicts: the same stdout, stderr, file contents and exit
 # code.  Each program writes its files under build/<name>/.
 set -eu
-for P in io tio mlp cnn am train train-cnn; do
+for P in io tio mlp cnn am train train-adam train-adamw train-cnn; do
   B=build/$P
   rm -rf $B; mkdir -p $B
   # Programs that read existing files get them first.
-  if [ -f test/${P}_data.py ]; then python3 test/${P}_data.py $B; fi
+  case $P in train-adam*) DATA=test/train_data.py ;; *) DATA=test/${P}_data.py ;; esac
+  if [ -f $DATA ]; then python3 $DATA $B; fi
   build/agda-mlir-gen $P            > $B.mlir
   build/agda-mlir-gen $P-expected   > $B.expected
   eval "\"\$MLIR_OPT\" $B.mlir $LINALG_PIPELINE" | "$MLIR_TRANSLATE" --mlir-to-llvmir -o $B.ll
@@ -22,4 +23,9 @@ for P in io tio mlp cnn am train train-cnn; do
   set -e
   printf "%s: " $P
   python3 test/io_compare.py $B.expected $B.stdout $B.stderr $code
+  # Adam and AdamW: also an independent replay in NumPy.
+  case $P in
+    train-adam)  python3 test/train_adam_check.py $B 0.1 0 ;;
+    train-adamw) python3 test/train_adam_check.py $B 0.1 0.1 ;;
+  esac
 done

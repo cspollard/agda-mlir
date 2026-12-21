@@ -6,7 +6,9 @@
 -- sgd A k d : A × A ⇒ A updates parameters p by gradients g, leaf by
 -- leaf, p − (k/d)·g on float tensors and scalars (other leaves are
 -- kept).  An Optimiser packages an update with its state (SGD has
--- none); step turns a loss on data and parameters into one optimiser step,
+-- none); keepᵒ and _⊗ᵒ_ (the optimiser of no parameters, and of a pair,
+-- componentwise) build optimisers over a parameter object from leaf
+-- ones (NN.Adam); step turns a loss on data and parameters into one optimiser step,
 -- its gradient from grad (AD.Select; nothing if some generator has no
 -- reverse rule).
 ------------------------------------------------------------------------
@@ -67,13 +69,28 @@ sgd (A × C)          k d =
 
 -- An optimiser for parameters P: its state, the initial state, and
 -- the update from parameters, state and gradient.  SGD has no state;
--- Adam would keep its moments (PLAN.md §4, "Later: Adam and AdamW").
+-- Adam (NN.Adam) keeps its moments and the powers of its decays.
 record Optimiser (P : Obj) : Set where
   field
     State  : Obj
     state₀ : 𝟙 ⇒ State
     update : (P × State) × P ⇒ P × State
 open Optimiser public
+
+-- Leave the parameters as they are.
+keepᵒ : ∀ P → Optimiser P
+keepᵒ P = record { State = 𝟙 ; state₀ = ! ; update = ⟨ π₁ ∘ π₁ , ! ⟩ }
+
+-- Optimise a pair of parameter objects componentwise.
+infixr 7 _⊗ᵒ_
+_⊗ᵒ_ : ∀ {A B} → Optimiser A → Optimiser B → Optimiser (A × B)
+a ⊗ᵒ b = record
+  { State  = State a × State b
+  ; state₀ = ⟨ state₀ a , state₀ b ⟩
+  ; update = ⟨ ⟨ π₁ ∘ π₁ , π₁ ∘ π₂ ⟩ , ⟨ π₂ ∘ π₁ , π₂ ∘ π₂ ⟩ ⟩
+           ∘ ⟨ update a ∘ ⟨ ⟨ π₁ ∘ π₁ ∘ π₁ , π₁ ∘ π₂ ∘ π₁ ⟩ , π₁ ∘ π₂ ⟩
+             , update b ∘ ⟨ ⟨ π₂ ∘ π₁ ∘ π₁ , π₂ ∘ π₂ ∘ π₁ ⟩ , π₂ ∘ π₂ ⟩ ⟩
+  }
 
 -- SGD, learning rate k/d.
 SGD : ∀ P → ℕ → ℕ → Optimiser P
