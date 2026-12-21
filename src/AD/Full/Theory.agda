@@ -5,6 +5,7 @@
 -- keeps its value, its forward derivative and its gradient.
 --
 --   resp-≈     f ≈ g in the quotient  ⊢  ⟦ f ⟧ ≋ ⟦ g ⟧
+--   dot-fuseˢ  the fused derivative pairs as the unfused one (what grad runs)
 --   T-≈        …  ⊢  T f x v ≋ T g x v
 --   grad-≈     …  ⊢  the two reverse derivatives Rᵉ f and Rᵉ g pair the
 --              same with every direction:  ⟨ r (x , b) , v ⟩ ≈ ⟨ r′ (x , b) , v ⟩
@@ -47,7 +48,7 @@ open import Syntax.Ty hiding (fst; snd)
 open import Syntax.DecEq using (_≟ˢ_)
 open import Signature.Arith using (S; add; mul; const; isFloat)
 open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos;
-  xori; shrui; shli; remui; uitofp)
+  xori; shrui; shli; remui; uitofp; select)
 open import Signature.Cmp using (Cmp; lt; cast)
 open import Signature.Linalg
 open import Signature.Iota using (Iota; iota; uitofpᵀ; scalarᵀ; gather)
@@ -79,7 +80,7 @@ open import Syntax.Free.Universal Σ RefCC ⟦_⟧ᵀ using (⟦_⟧ₒ; module 
 open Interpret ⟦_⟧ᴳ using (⟦_⟧)
 open import AD.Full.Lin.Emit using (Rᵉ)
 open import AD.Full.Lin.Domain Rs ops cops s₀ law using (rev-adjoint-Def)
-open import AD.Full.Lin.EmitCorrect Rs ops cops s₀ law using (dotF′)
+open import AD.Full.Lin.EmitCorrect Rs ops cops s₀ law using (dotF; dotF′)
 open import AD.Body.Lin.Adjoint Rs ops s₀ law using (K)
 open CommutativeMonoid K using (_≈_; ∙-cong) renaming (refl to Krefl; sym to Ksym; trans to Ktrans)
 
@@ -95,11 +96,13 @@ data Scalars : Obj → Set where
   none : Scalars 𝟙
   one  : ∀ {s} → Scalars (S s)
   two  : ∀ {s t} → Scalars (S s × S t)
+  three : ∀ {s t u} → Scalars (S s × (S t × S u))
 
 ≋⇒≡ : Scalars A → ∀ {x y} → Eq A x y → x ≡ y
 ≋⇒≡ none e = refl
 ≋⇒≡ one  e = e
 ≋⇒≡ two {_ , _} {_ , _} (e , e′) = cong₂ _,_ e e′
+≋⇒≡ three {_ , (_ , _)} {_ , (_ , _)} (e , (e′ , e″)) = cong₂ _,_ e (cong₂ _,_ e′ e″)
 
 bodyIn : Body A C → Scalars A
 bodyIn (inj₁ (add s))      = two
@@ -119,6 +122,7 @@ bodyIn (inj₂ (shrui s))    = two
 bodyIn (inj₂ (shli s))     = two
 bodyIn (inj₂ (remui s))    = two
 bodyIn (inj₂ (uitofp s t)) = one
+bodyIn (inj₂ (select s))   = three
 
 bodyOut : Body A C → ∀ {x y} → x ≡ y → Eq C x y
 bodyOut (inj₁ (add s))      e = e
@@ -138,6 +142,7 @@ bodyOut (inj₂ (shrui s))    e = e
 bodyOut (inj₂ (shli s))     e = e
 bodyOut (inj₂ (remui s))    e = e
 bodyOut (inj₂ (uitofp s t)) e = e
+bodyOut (inj₂ (select s))   e = e
 
 ------------------------------------------------------------------------
 -- ≋ is the same relation as in the linalg model (it does not depend on
@@ -302,3 +307,16 @@ grad-mfuse : ∀ (f : A ⇒ C) {r r′} → Rᵉ (mfuse f) ≡ just r → Rᵉ f
              ∀ x b v → M.Def (mfuse f) x → M.Def f x →
              M.dot A (⟦ r ⟧ (x , b)) v ≈ M.dot A (⟦ r′ ⟧ (x , b)) v
 grad-mfuse f = grad-≈ (mfuse-≈ f)
+
+------------------------------------------------------------------------
+-- Fusing the derivative (what `grad` runs, AD.Select): the fused
+-- program has the same value, so it pairs the same with every
+-- direction, and rev-adjoint-Def holds of it as of the unfused one.
+
+dot-≋ˡ : ∀ A v {y z} → Eq A y z → M.dot A y v ≈ M.dot A z v
+dot-≋ˡ 𝟙       v e = Krefl
+dot-≋ˡ (‵ t)   v {y} {z} e = Ktrans (dotF t y z v e) (Ksym (dotF t z z v (≋-refl (‵ t) z)))
+dot-≋ˡ (A × B) (v , v′) {_ , _} {_ , _} (e , e′) = ∙-cong (dot-≋ˡ A v e) (dot-≋ˡ B v′ e′)
+
+dot-fuseˢ : ∀ {X} (r : X ⇒ A) x v → M.dot A (⟦ fuseˢ r ⟧ x) v ≈ M.dot A (⟦ r ⟧ x) v
+dot-fuseˢ {A} {X} r x v = dot-≋ˡ A v (resp-≈ (fuseˢ-≈ r) (≋-refl X x))

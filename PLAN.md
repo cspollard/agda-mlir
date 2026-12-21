@@ -392,6 +392,11 @@ as follows. exp, ln, sin, cos are libm (above); `max` and `min` are exact
   fused multiply-adds, above, change results.)
 - `-mcpu=native`: executables are tuned to the host.
 
+- The derivative of `select (c , x , y)` is `m·dx + (dy − m·dy)` with
+  `m` the 0/1 mask of `c` (likewise the cotangents): both branches'
+  derivatives are computed, so an infinite or NaN derivative in the
+  branch not taken gives NaN (0 · ∞). `max` has the same property.
+
 *Testing.*
 - The oracle (`Semantics.Float`) computes f32 programs in double
   precision, so f32 tests compare with tolerances; data are read with
@@ -1072,29 +1077,34 @@ completes "Reach and impact" item 4. Not done: a CNN or transformer
 run with them.
 
 **B. Rewrites as a theory** ([DesignRoadmap.md](DesignRoadmap.md)).
-Phases 1–4a′ and 5 of the equational-theories plan are done (phase 5,
-2026-12-21: `Syntax.Free.Rewrite`, one engine with a single soundness
-proof; `fuse` and `mfuse` are its two rules), and so is phase 6 for
-forward mode on `Linalg` (2026-12-21: `AD.Forward.Linalg.Theory`,
-rewriting keeps the derivative). Next:
-- **reverse mode: done 2026-12-21.** `Signature.Full.Theory` has the
-  theory and the `fuse`/`mfuse` passes over the full signature, and
-  `AD.Full.Theory` proves that rewriting by it keeps the value, the
-  forward derivative and the gradient (`grad-fuse`, `grad-mfuse`: both
-  gradients pair the same with every direction, where both programs are
-  defined);
-- **rewriting the derivative itself:** possible and value-preserving
-  (the passes apply to `Rᵉ`'s output; `resp-≈`), but no program does it
-  yet. Measured 2026-12-21: on six of the twenty gradient test programs
-  `mfusion` fires (3 to 60 times), `fusion` never; on the three
-  compared (cases 8, 9, 15) MLIR's fused code has one `linalg.generic`
-  fewer and one scalar op more. MLIR's elementwise fusion already
-  leaves no single-use producer/consumer pair in the three MNIST
-  training programs, so no speed-up is expected there. To decide:
-  whether to run it (time it first), and whether rules that see through
-  shared values (projections) are wanted;
-- the other audit items there: exponentials and coproducts, AD as a
-  functor, monoidal shapes (not planned in detail).
+Phases 1–4a′, 5 and 6 of the equational-theories plan are done, for
+forward and reverse mode (2026-12-21: `Syntax.Free.Rewrite`,
+`Signature.Full.Theory`, `AD.Forward.Linalg.Theory`,
+`AD.Full.Theory`). **Fusing derivative code: on since 2026-12-21.**
+`grad` runs `fuseˢ` (`Syntax.Free.Share`): it flattens the derivative
+into bindings, merges identical ones (values the derivative writes
+twice), and offers `mfusion` and `fusion` each binding with its first
+argument's definition, when that value has one reader; `share-≈` proves
+the result equal to the input, and `dot-fuseˢ` that it pairs the same.
+Measured: on the first twenty gradient test programs, 610
+`linalg.generic` after CSE become 508 (MLIR's own fusion reaches 261);
+MNIST training speed and accuracy are unchanged. Two things it needs:
+merging first (without it, fusing one of two copies of a value stopped
+code generation from sharing them, and MLP training went from 2.5 s to
+3.1 s), and seeing through bindings (the tree passes `fuse`/`mfuse`
+reach almost nothing in derivative code).
+
+Still to do on derivative fusion, in order of the single-use pairs left
+in the gradient tests:
+- a producer read by a later argument, not the first (needs `mfusion`
+  at any position);
+- a map feeding a `mapReduce` (needs a new axiom);
+- single-use pairs the current rules decline (side conditions of
+  `fusion`, a consumer map that is not a projection): look before
+  adding rules.
+
+The other audit items are not planned: see "Future possibilities"
+below.
 
 **C. Trust, reproducibility and reach** ("Reach and impact" below):
 1. docs/TRUST.md (what is proven, what is trusted), then a paper;
@@ -1123,6 +1133,23 @@ semantics for the codegen handler; convolution tiling, threads and the
 small ops between matmuls ("Performance (M7, single core)"); offering
 `src/Upstream/` to agda-reals ([UPSTREAM.md](UPSTREAM.md)). Parked AD
 items and their triggers: [ADPlan.md](ADPlan.md) §0. Set aside: dropout.
+
+**Future possibilities** (from B; not scheduled, each with what would
+bring it back):
+- *Differentiating through loops.* Forward and reverse mode are already
+  functors on the pure category ([ADPlan.md](ADPlan.md), stages 2–3b),
+  so the roadmap's "AD as a functor" is done there; `Prog`'s loops are
+  not covered. Trigger: a model whose loop must be differentiated.
+- *Coproducts in the pure category.* Pure programs stay first-order and
+  branching stays in `Prog` (`scf.if`); `select` covers branching on
+  values inside bodies. Trigger: branches that must not both run.
+- *Exponentials.* Only if the compiler can defunctionalise them away
+  before emission. Trigger: higher-order combinators that Agda's own
+  functions cannot express.
+- *Monoidal shapes.* Not a restructuring of the shapes; if wanted, add
+  the rewrites it would give (e.g. merging successive sum reductions,
+  which reorders float additions) as axioms, after checking that MLIR
+  does not already do them. Trigger: a measured program that would gain.
 
 **Order (decided 2026-12-13):**
 1. *Derivatives proven, not specified* (done, 2026-12-13: scalar
@@ -2394,6 +2421,8 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 - CSE inside region bodies.
 
 ## 5. Status
+
+**2026-12-21 (fused derivatives, `select`; §4, "Open work" B):** `grad` now fuses its output through shared values (`Syntax.Free.Share`, `fuseˢ`; identical bindings merged first), proved equal to the unfused derivative; MNIST accuracies and speed unchanged. New scalar op `select (c , x , y)` (`arith.select`, x where c ≠ 0), with its forward and reverse derivative and the theorem that it is the derivative where c keeps a sign or is 0; a Huber-loss case in `test-grad` (742 entries of 21 programs). The rest of B moved to "Future possibilities".
 
 **2026-12-21 (the theory on the full signature; §4, "Open work" B):** `Signature.Full.Theory` and `AD.Full.Theory`: `fuse` and `mfuse` over all tensor programs, proved to keep values, derivatives and gradients. Fusing generated gradient code is possible but changes little (measured under B).
 

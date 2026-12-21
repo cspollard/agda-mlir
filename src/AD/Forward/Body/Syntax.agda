@@ -22,7 +22,7 @@ open import Data.Sum.Base using (inj₁; inj₂)
 
 open import Syntax.Ty
 open import Signature.Arith using (S; add; mul; const)
-open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp)
+open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp; select)
 open import Syntax.Free Body hiding (Δ)
 import AD.Forward Body Body as Fwd
 
@@ -85,6 +85,17 @@ Dᴳ (inj₂ (shrui s {w})) = ⟨ gen (inj₂ (shrui s {w})) ∘ ⟨ x₂ , y₂
 Dᴳ (inj₂ (shli s {w}))  = ⟨ gen (inj₂ (shli s {w})) ∘ ⟨ x₂ , y₂ ⟩ , zeroᴮ s ⟩
 Dᴳ (inj₂ (remui s {w})) = ⟨ gen (inj₂ (remui s {w})) ∘ ⟨ x₂ , y₂ ⟩ , zeroᴮ s ⟩
 Dᴳ (inj₂ (uitofp s t {w})) = ⟨ gen (inj₂ (uitofp s t {w})) ∘ x₁ , zeroᴮ t ⟩
+Dᴳ (inj₂ (select s {fl})) =
+  ⟨ sel c a b
+  , addᴮ s (mulᴮ s m a′) (gen (inj₂ (sub s {fl})) ∘ ⟨ b′ , mulᴮ s m b′ ⟩) ⟩
+  where
+  sel = λ c x y → gen (inj₂ (select s {fl})) ∘ ⟨ c , ⟨ x , y ⟩ ⟩
+  c   = π₁ ∘ π₁
+  a   = π₁ ∘ (π₁ ∘ π₂)
+  a′  = π₂ ∘ (π₁ ∘ π₂)
+  b   = π₁ ∘ (π₂ ∘ π₂)
+  b′  = π₂ ∘ (π₂ ∘ π₂)
+  m   = sel c (gen (inj₁ (const s 1)) ∘ !) (zeroᴮ s)
 
 -- The functor on bodies.
 bodyD : ∀ {A B} → A ⇒ B → Fwd.Bun A ⇒ Fwd.Bun B

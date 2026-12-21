@@ -25,7 +25,7 @@ open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl; cong�
 open import Syntax.Ty
 open import Syntax.Lin.Obj using (LObj; ⌈_⌉) renaming (_⊕_ to _⊕ˡ_)
 open import Signature.Arith using (S; add; mul; const; isFloat)
-open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp)
+open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp; select)
 open import Syntax.Free Body as F hiding (Δ)
 open import AD.Tan
 open import AD.Body.Lin
@@ -55,6 +55,17 @@ private
 
   g≥ : ∀ s .{fl : True (isFloat s)} → S s × S s ⇒ S s
   g≥ s {fl} = gen (inj₂ (ge s {fl})) ∘ ⟨ π₁ , π₂ ⟩
+
+  cast₃ : ∀ s .(fl : True (isFloat s)) {Γ} →
+          Lin Γ (⌈ scalar s ⌉ ⊕ˡ (⌈ scalar s ⌉ ⊕ˡ ⌈ scalar s ⌉)) ⌈ scalar s ⌉ →
+          Lin Γ (TanO (S s × (S s × S s))) (TanO (S s))
+  cast₃ s fl =
+    castLin (cong₂ _⊕ˡ_ (tanS s fl) (cong₂ _⊕ˡ_ (tanS s fl) (tanS s fl))) (tanS s fl)
+
+  -- select's 0/1 mask of its condition
+  maskᶜ : ∀ s .{fl : True (isFloat s)} → S s × (S s × S s) ⇒ S s
+  maskᶜ s {fl} =
+    gen (inj₂ (select s {fl})) ∘ ⟨ π₁ , ⟨ gen (inj₁ (const s 1)) ∘ ! , gen (inj₁ (const s 0)) ∘ ! ⟩ ⟩
 
   -- Multiplication: y·v + x·w at a float type, nothing at the others.
   mulD : ∀ s → Lin (S s × S s) (TanO (S s × S s)) (TanO (S s))
@@ -91,6 +102,9 @@ Dᴸ (inj₂ (shrui s))    = 0ˡ
 Dᴸ (inj₂ (shli s))     = 0ˡ
 Dᴸ (inj₂ (remui s))    = 0ˡ
 Dᴸ (inj₂ (uitofp s t)) = 0ˡ
+Dᴸ (inj₂ (select s {fl})) = cast₃ s fl
+  (lgen (mulL s) (maskᶜ s {fl}) ∘ˡ (π₁ˡ ∘ˡ π₂ˡ)
+   +ˡ lgen (subl s {fl}) ! ∘ˡ ⟨ π₂ˡ ∘ˡ π₂ˡ , lgen (mulL s) (maskᶜ s {fl}) ∘ˡ (π₂ˡ ∘ˡ π₂ˡ) ⟩ˡ)
 
 -- The linear part of D⃗ f, by recursion on the syntax: the unique
 -- cartesian extension of Dᴸ (AD.Lin.Tangent; the first component of D⃗ f

@@ -33,7 +33,7 @@ open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl; cong;
 
 open import Syntax.Lin.Obj using (LObj; 𝟘; ⌈_⌉) renaming (_⊕_ to _⊕ˡ_)
 open import Signature.Arith using (S; add; mul; const; isFloat; isWord)
-open import Signature.Real using (module Reference; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp)
+open import Signature.Real using (module Reference; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp; select)
 open import Syntax.Free Body as F hiding (Δ)
 import AD.Forward Body Body as Fwd
 open import AD.Forward.Body.Syntax using (Dᴳ; bodyD)
@@ -231,6 +231,8 @@ Dᴳ-ok (inj₂ (remui s {w})) = byWord (λ s .w → Ok (inj₂ (remui s {w}))) 
 Dᴳ-ok (inj₂ (uitofp s t {w})) =
   byWF (λ s t .w → Ok (inj₂ (uitofp s t {w})))
        (λ _ _ _ → refl) (λ _ _ _ → refl) (λ _ _ _ → refl) (λ _ _ _ → refl) s t w
+Dᴳ-ok (inj₂ (select s {fl})) =
+  byFloat (λ s .fl → Ok (inj₂ (select s {fl}))) (λ _ _ _ → refl) (λ _ _ _ → refl) s fl
 
 ------------------------------------------------------------------------
 -- The theorem: E ∘ D⃗ agrees with D up to zip.

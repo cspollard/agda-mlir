@@ -33,7 +33,7 @@ open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl; cong;
 
 open import Syntax.Ty
 open import Signature.Arith using (S; add; mul; const)
-open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp)
+open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp; select)
 open import Syntax.Free Body hiding (Δ)
 import AD.Forward Body Body as Fwd
 open import AD.Body.Semantics Rs ops s₀ law using (Tᴳ; module M)
@@ -80,6 +80,7 @@ Dᴳ-ok (inj₂ (shrui s))    (x , y) (v , w) = refl
 Dᴳ-ok (inj₂ (shli s))     (x , y) (v , w) = refl
 Dᴳ-ok (inj₂ (remui s))    (x , y) (v , w) = refl
 Dᴳ-ok (inj₂ (uitofp s t)) x       v       = refl
+Dᴳ-ok (inj₂ (select s))   (c , (x , y)) (u , (v , w)) = refl
 
 -- Hence D computes the forward derivative of every body.
 open FC.Model ⟦_⟧ᵀ ⟦_⟧ᴳ Tᴳ Dᴳ public using (T; module Proof)

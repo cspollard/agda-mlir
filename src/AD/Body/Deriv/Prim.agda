@@ -50,12 +50,14 @@ open import Data.Product.Base using (Σ-syntax; _,_; proj₁; proj₂) renaming 
 open import Data.Sum.Base using (_⊎_; inj₁; inj₂)
 open import Function.Bundles using (module Equivalence)
 open import Level using () renaming (_⊔_ to _⊔ˡ_)
+open import Relation.Nullary.Negation.Core using (¬_)
+open import Algebra.Apartness.Structures using (IsHeytingField)
 open import Relation.Binary.PropositionalEquality.Core as ≡ using (_≡_)
 
 private
   module O = RealOps ops
   open LawfulReal law
-    using (_#_; _<_; -_; isOrderedHeytingField; −-def; ÷-def; ⊔-<; ⊔->; ≥ᶜ-<; ≥ᶜ->;
+    using (_#_; _<_; -_; isOrderedHeytingField; −-def; ÷-def; ⊔-<; ⊔->; ≥ᶜ-<; ≥ᶜ->; select-<; select->; select-0;
            isNaturalExp; isLog)
   open LawfulDeriv dlaw using (_∨_; isLattice; isArchimedean; isTrig; √-cong)
   module LR = LawfulReal law
@@ -250,6 +252,44 @@ d-max {f} {f′} {g} {g′} (inj₂ gt) Df Dg =
   eq {G} {v} {w} G≈1 =
     trans (+-cong (*-congʳ G≈1) (trans (−-def w _) (+-cong refl (-‿cong (*-congʳ G≈1)))))
       (solve 2 (λ v w → con (+ 1) :* v :+ (w :+ :- (con (+ 1) :* w)) := v) refl v w)
+
+-- select away from the switch: the condition keeps a sign, or is 0.
+-- m is the mask the tangent uses: one and zero selected by c.
+Switched : (A → A) → Set (c ⊔ˡ ℓ₂)
+Switched k = NoTie k (λ _ → 0#) ⊎ (∀ t → In t → ¬ (k t # 0#))
+
+d-select : ∀ {one zero k f f′ g g′} → one ≈ 1# → zero ≈ 0# → Switched k →
+           Der f f′ → Der g g′ →
+           Der (λ t → O.selectᶜ s₀ (k t) (f t) (g t))
+               (λ t → O.selectᶜ s₀ (k t) one zero * f′ t +
+                      (g′ t − O.selectᶜ s₀ (k t) one zero * g′ t))
+d-select {one} {zero} {k} {f} {f′} {g} {g′} one≈ zero≈ sw Df Dg = go sw
+  where
+  first : ∀ {G v w} → G ≈ 1# → G * v + (w − G * w) ≈ v
+  first {G} {v} {w} G≈1 =
+    trans (+-cong (*-congʳ G≈1) (trans (−-def w _) (+-cong refl (-‿cong (*-congʳ G≈1)))))
+      (solve 2 (λ v w → con (+ 1) :* v :+ (w :+ :- (con (+ 1) :* w)) := v) refl v w)
+
+  second : ∀ {G v w} → G ≈ 0# → G * v + (w − G * w) ≈ w
+  second {G} {v} {w} G≈0 =
+    trans (+-cong (*-congʳ G≈0) (trans (−-def w _) (+-cong refl (-‿cong (*-congʳ G≈0)))))
+      (solve 2 (λ v w → con (+ 0) :* v :+ (w :+ :- (con (+ 0) :* w)) := w) refl v w)
+
+  nonzero : (∀ t → In t → ∀ x y → O.selectᶜ s₀ (k t) x y ≈ x) →
+            Der (λ t → O.selectᶜ s₀ (k t) (f t) (g t))
+                (λ t → O.selectᶜ s₀ (k t) one zero * f′ t +
+                       (g′ t − O.selectᶜ s₀ (k t) one zero * g′ t))
+  nonzero pick =
+    derivative-resp-f (λ t t∈ → sym (pick t t∈ _ _))
+      (derivative-resp-f′ (λ t t∈ → sym (first (trans (pick t t∈ _ _) one≈))) Df)
+
+  go : Switched k → _
+  go (inj₁ (inj₁ lt)) = nonzero (λ t t∈ _ _ → select-< (lt t t∈))
+  go (inj₁ (inj₂ gt)) = nonzero (λ t t∈ _ _ → select-> (gt t t∈))
+  go (inj₂ z) =
+    derivative-resp-f (λ t t∈ → sym (select-0 (k≈0 t t∈)))
+      (derivative-resp-f′ (λ t t∈ → sym (second (trans (select-0 (k≈0 t t∈)) zero≈))) Dg)
+    where k≈0 = λ t t∈ → proj₁ (IsHeytingField.tight (IsOrderedHeytingField.isHeytingField F) (k t) 0#) (z t t∈)
 
 d-ge : ∀ {f g} → NoTie f g → Der (λ t → O._≥ᶜ_ s₀ (f t) (g t)) (λ _ → 0#)
 d-ge (inj₁ lt) = derivative-resp-f (λ t t∈ → sym (≥ᶜ-< (lt t t∈))) (derivative-const 0#)

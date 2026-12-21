@@ -22,7 +22,7 @@ open import Signature.Arith using (isFloat; isWord)
 open import Syntax.Ty
 open import Syntax.Lin.Obj using (LObj; 𝟘; ⌈_⌉) renaming (_⊕_ to _⊕ˡ_)
 open import Signature.Arith using (S; add; mul; const)
-open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp)
+open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp; select)
 open import Syntax.Free Body as F hiding (Δ)
 open import AD.Tan
 open import AD.Body.Lin
@@ -99,6 +99,7 @@ scGen (inj₂ (shrui s))   _ = tt
 scGen (inj₂ (shli s))    _ = tt
 scGen (inj₂ (remui s))   _ = tt
 scGen (inj₂ (uitofp s t)) _ = tt
+scGen (inj₂ (select s))  _ = tt
 
 -- So do all the objects of a morphism with a scalar source.
 scTgt : ∀ {A B} → A ⇒ B → True (scO A) → True (scO B)
@@ -251,6 +252,7 @@ okD (inj₂ (shrui s {w})) = byWord (λ s .w → okT (Dᴸ (inj₂ (shrui s {w})
 okD (inj₂ (shli s {w})) = byWord (λ s .w → okT (Dᴸ (inj₂ (shli s {w})))) tt tt s w
 okD (inj₂ (remui s {w})) = byWord (λ s .w → okT (Dᴸ (inj₂ (remui s {w})))) tt tt s w
 okD (inj₂ (uitofp s t {w})) = zeroOk (S s) (S t) tt tt
+okD (inj₂ (select s {fl})) = byFloat (λ s .fl → okT (Dᴸ (inj₂ (select s {fl})))) tt tt s fl
 
 okT-tan : ∀ {A B} (f : A ⇒ B) → True (scO A) → True (okT (tan f))
 okS-tan : ∀ {A B} (f : A ⇒ B) → True (scO A) → True (okS (tan f))

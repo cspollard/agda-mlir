@@ -75,6 +75,12 @@ private
   lift₂ f f64 = f
   lift₂ f _   = λ x _ → x
 
+  -- IEEE ==: false on a NaN condition, which then counts as nonzero
+  select₃ : ∀ s → Car s → Car s → Car s → Car s
+  select₃ f32 c x y = if c F.≡ᵇ 0.0 then y else x
+  select₃ f64 c x y = if c F.≡ᵇ 0.0 then y else x
+  select₃ _   _ x _ = x
+
   lift₁ : (Float → Float) → ∀ s → Car s → Car s
   lift₁ f f32 = f
   lift₁ f f64 = f
@@ -172,6 +178,7 @@ oracleOps = record
   ; _÷_ = lift₂ F._÷_
   ; _⊔_ = lift₂ (λ x y → if x F.<ᵇ y then y else x)
   ; _≥ᶜ_ = lift₂ (λ x y → if x F.<ᵇ y then 0.0 else 1.0)
+  ; selectᶜ = select₃
   ; e^  = lift₁ F.e^_
   ; ln  = lift₁ F.log
   ; -∞  = negInf

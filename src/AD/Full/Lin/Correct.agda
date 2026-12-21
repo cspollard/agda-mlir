@@ -45,7 +45,7 @@ open import Syntax.Ty
 open import Syntax.Lin.Obj using (LObj; 𝟘; ⌈_⌉; _⊕_)
 open import Syntax.Lin.Space using (module Vec)
 open import Signature.Arith using (S; isFloat; add; mul; const)
-open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp)
+open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp; select)
 open import Signature.Cmp using (Cmp; lt; cast)
 open import Signature.Linalg using (Linalg; map; reduce; mapReduce; scatterᵃ; sumᶜ; maxᶜ; Maps; Ins; Args; Tsr)
 open import Signature.Iota using (Iota; iota; uitofpᵀ; scalarᵀ; gather)
@@ -119,6 +119,7 @@ outRel (inj₂ (shrui s))   v u r = r
 outRel (inj₂ (shli s))    v u r = r
 outRel (inj₂ (remui s))   v u r = r
 outRel (inj₂ (uitofp s t)) v u r = r
+outRel (inj₂ (select s))   v u r = r
 
 ------------------------------------------------------------------------
 -- The generators

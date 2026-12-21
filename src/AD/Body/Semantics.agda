@@ -42,7 +42,7 @@ open import Syntax.Ty
 open import Syntax.DecEq using (_≟ˢ_)
 open import Signature.Arith using (add; mul; const; isFloat)
 open import Data.Bool.Base using () renaming (T to True)
-open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp)
+open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp; select)
 
 private
   Raw : Scalar → _
@@ -85,6 +85,10 @@ onFloat-float : ∀ s → True (isFloat s) → ∀ a → onFloat s a ≡ a
 onFloat-float f32 _ a = refl
 onFloat-float f64 _ a = refl
 
+-- 1 where select takes its first branch, 0 where it takes its second
+mask : ∀ s → Car s → Car s
+mask s c = O.selectᶜ s c (⟦ inj₁ (const s 1) ⟧ᴳ _) (⟦ inj₁ (const s 0) ⟧ᴳ _)
+
 Tᴳ : ∀ {A B} → Body A B → ⟦ A ⟧ₒ → ⟦ A ⟧ₒ → ⟦ B ⟧ₒ
 Tᴳ (inj₁ (add s))     (x , y) (v , w) = onFloat s (S._+_ s v w)
 Tᴳ (inj₁ (mul s))     (x , y) (v , w) = onFloat s (S._+_ s (S._*_ s v y) (S._*_ s x w))
@@ -105,6 +109,8 @@ Tᴳ (inj₂ (shrui s))   _       _       = S.0# s
 Tᴳ (inj₂ (shli s))    _       _       = S.0# s
 Tᴳ (inj₂ (remui s))   _       _       = S.0# s
 Tᴳ (inj₂ (uitofp s t)) _      _       = S.0# t
+Tᴳ (inj₂ (select s))  (c , _) (_ , (v , w)) =
+  S._+_ s (S._*_ s (mask s c) v) (O._−_ s w (S._*_ s (mask s c) w))
 
 Defᴳ : ∀ {A B} → Body A B → ⟦ A ⟧ₒ → Set ℓ₂
 Defᴳ (inj₂ (div s)) (x , y) = DefS s (s ≟ˢ s₀) (λ y → y # S.0# s₀) y

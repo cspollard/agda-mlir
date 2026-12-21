@@ -57,6 +57,9 @@ data Real : Sig where
   sqrt sin cos : (s : Scalar) → .{True (isFloat s)} → Real (S s) (S s)
   xori shrui shli remui : (s : Scalar) → .{True (isWord s)} → Real (S s × S s) (S s)
   uitofp      : (s t : Scalar) → .{True (isWord s ∧ isFloat t)} → Real (S s) (S t)
+  -- select (c , x , y): x where c ≠ 0, y where c = 0 (c is usually the
+  -- 0/1 of ge)
+  select      : (s : Scalar) → .{True (isFloat s)} → Real (S s × (S s × S s)) (S s)
 
 -- Scalar bodies.
 Body : Sig
@@ -85,6 +88,7 @@ record RealOps {c ℓ} (R : Scalar → RawSemiring c ℓ) : Set c where
   field
     _−_ _÷_ _⊔_ : ∀ s → Car s → Car s → Car s
     _≥ᶜ_        : ∀ s → Car s → Car s → Car s   -- 1 or 0
+    selectᶜ     : ∀ s → Car s → Car s → Car s → Car s   -- second if first ≠ 0
     e^          : ∀ s → Car s → Car s
     ln          : ∀ s → Car s → Car s   -- natural log (unconstrained at ≤ 0)
     -∞          : ∀ s → Car s          -- the unit of max
@@ -115,6 +119,7 @@ module Reference {c ℓ} (R : Scalar → RawSemiring c ℓ) (ops : RealOps R) wh
   ⟦ inj₂ (shli s)  ⟧ᴳ (x , y) = BitOps.shlᵇ bits s x y
   ⟦ inj₂ (remui s) ⟧ᴳ (x , y) = BitOps.remᵇ bits s x y
   ⟦ inj₂ (uitofp s t) ⟧ᴳ x    = BitOps.uitofpᵇ bits s t x
+  ⟦ inj₂ (select s) ⟧ᴳ (c , (x , y)) = selectᶜ s c x y
 
   open Interpret ⟦_⟧ᴳ public
 
@@ -146,6 +151,11 @@ printReal (shli s)  (‵ x , ‵ y) (‵ r) = bin "shli" s r x y ∷ []
 printReal (remui s) (‵ x , ‵ y) (‵ r) = bin "remui" s r x y ∷ []
 printReal (uitofp s t) (‵ x)    (‵ r) =
   (r ++ " = arith.uitofp " ++ x ++ " : " ++ showScalar s ++ " to " ++ showScalar t) ∷ []
+printReal (select s) (‵ c , (‵ x , ‵ y)) (‵ r) =
+  -- une: a NaN condition counts as nonzero, as the oracle's  not (c == 0).
+  (r ++ "_z = arith.constant 0.0 : " ++ showScalar s)
+  ∷ (r ++ "_c = arith.cmpf une, " ++ c ++ ", " ++ r ++ "_z : " ++ showScalar s)
+  ∷ (r ++ " = arith.select " ++ r ++ "_c, " ++ x ++ ", " ++ y ++ " : " ++ showScalar s) ∷ []
 
 printBody : PrintGen Body
 printBody = printArith ⊕ᴱ printReal

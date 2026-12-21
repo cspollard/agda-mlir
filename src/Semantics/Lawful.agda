@@ -84,6 +84,10 @@ record LawfulReal {c ℓ} (Rs : Scalar → Semiring c ℓ)
     ⊔->     : ∀ {x y} → y < x → O._⊔_ s x y ≈ x
     ≥ᶜ-<    : ∀ {x y} → x < y → O._≥ᶜ_ s x y ≈ 0#
     ≥ᶜ->    : ∀ {x y} → y < x → O._≥ᶜ_ s x y ≈ 1#
+    -- select, on either side of zero and at it.
+    select-< : ∀ {c x y} → c < 0# → O.selectᶜ s c x y ≈ x
+    select-> : ∀ {c x y} → 0# < c → O.selectᶜ s c x y ≈ x
+    select-0 : ∀ {c x y} → c ≈ 0# → O.selectᶜ s c x y ≈ y
     -- √: IsSqrt's √-nonneg and √-square (0 ≤ x is ¬ x < 0).  Nothing
     -- is asked of sine and cosine here: the transpose theorems need no
     -- law of them (the derivative theorems do: LawfulDeriv below).

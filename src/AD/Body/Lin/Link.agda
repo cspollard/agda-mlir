@@ -35,7 +35,7 @@ open import Syntax.Ty
 open import Syntax.Lin.Obj using (LObj; 𝟘; ⌈_⌉; _⊕_)
 open import Syntax.Lin.Space using (module Vec)
 open import Signature.Arith using (S; add; mul; const; isFloat; isWord)
-open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp)
+open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp; select)
 open import Syntax.Free Body hiding (Δ)
 open import AD.Tan using (Tan; TanSig; TanO)
 open import AD.Body.Lin
@@ -48,7 +48,7 @@ private
 open import Semantics.Reference Raw using (⟦_⟧ᵀ; Car)
 open Signature.Real.Reference Raw ops using (⟦_⟧ᴳ; ⟦_⟧ₒ; ⟦_⟧)
 import AD.Forward.Body Rs ops s₀ law as FB
-open import AD.Body.Semantics Rs ops s₀ law using (Tᴳ)
+open import AD.Body.Semantics Rs ops s₀ law using (Tᴳ; mask)
 open import AD.Body.Lin.Adjoint Rs ops s₀ law using (space; K; module Sem)
 open Vec K Ty space using (Vec; zeroV)
 open import AD.Linalg.Lin.Semantics Rs ops s₀ law using (fromVec)
@@ -190,6 +190,13 @@ linkΣ (inj₂ (shrui s)) = λ x v u r → zeroR s
 linkΣ (inj₂ (shli s))  = λ x v u r → zeroR s
 linkΣ (inj₂ (remui s)) = λ x v u r → zeroR s
 linkΣ (inj₂ (uitofp s t)) = λ x v u r → zeroR t
+linkΣ (inj₂ (select s {fl})) = byFloat (λ s .fl → Ok (inj₂ (select s {fl})))
+  (λ _ (c , _) (_ , (v , w)) (_ , (u , u′)) (_ , (r , r′)) fl′ →
+     cong₂ (Sm._+_ f32) (cong (Sm._*_ f32 (mask f32 c)) (r fl′))
+       (cong₂ (O._−_ f32) (r′ fl′) (cong (Sm._*_ f32 (mask f32 c)) (r′ fl′))))
+  (λ _ (c , _) (_ , (v , w)) (_ , (u , u′)) (_ , (r , r′)) fl′ →
+     cong₂ (Sm._+_ f64) (cong (Sm._*_ f64 (mask f64 c)) (r fl′))
+       (cong₂ (O._−_ f64) (r′ fl′) (cong (Sm._*_ f64 (mask f64 c)) (r′ fl′)))) s fl
 
 ------------------------------------------------------------------------
 -- Every body

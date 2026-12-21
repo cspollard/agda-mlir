@@ -8,6 +8,8 @@
 --
 --   fuse, mfuse       the passes (Syntax.Free.Rewrite, one rule each)
 --   fuse-≈, mfuse-≈   each equals its input in the quotient by FullTh
+--   fuseˢ             both rules, seeing through shared values
+--                     (Syntax.Free.Share), for generated code
 --
 -- That the axioms hold for values and derivatives, and hence that the
 -- passes keep the gradient, is AD.Full.Theory.
@@ -18,7 +20,7 @@ module Signature.Full.Theory where
 open import Data.Bool.Base using () renaming (T to True)
 open import Data.Bool.Properties using () renaming (T? to True?)
 open import Data.List.Base using (List; []; _∷_; _++_)
-open import Data.Maybe.Base using (Maybe; just; nothing) renaming (map to mapᴹ)
+open import Data.Maybe.Base using (Maybe; just; nothing; _<∣>_) renaming (map to mapᴹ)
 open import Data.Product.Base using (∃; _,_; proj₁)
 open import Data.Sum.Base using (inj₁; inj₂)
 open import Relation.Nullary.Decidable.Core using (Dec; yes; no)
@@ -28,13 +30,14 @@ open import Signature.Arith using (S)
 open import Signature.Real using (Body)
 open import Signature.Linalg
 open import Signature.Linalg.MapFuse.Base using (_++ᵐ_; precomp; L; R)
-open import Signature.Full using (Σ)
+open import Signature.Full using (Σ; eqΣ)
 open import Linear.Index using (_⇒ⁱ_)
 open import Linear.Index.Affine using (_⇒ᵃ_; Proj; proj?)
 import Syntax.Free Body as B
 open import Syntax.Free Σ hiding (Δ)
 import Syntax.Free.Quotient
 import Syntax.Free.Rewrite
+import Syntax.Free.Share
 
 private
   variable
@@ -101,3 +104,15 @@ fuse-≈ = pass-≈ fusionRule
 
 mfuse-≈ : ∀ (f : A ⇒ C) → mfuse f Q.≈ f
 mfuse-≈ = pass-≈ mfusionRule
+
+open Syntax.Free.Share Σ FullTh eqΣ using (share; share-≈)
+
+bothRules : Rule
+bothRules f g = mfusionRule f g <∣> fusionRule f g
+
+-- the fuel bounds the length of a chain rewritten at one binding
+fuseˢ : A ⇒ C → A ⇒ C
+fuseˢ = share bothRules 8
+
+fuseˢ-≈ : ∀ (f : A ⇒ C) → fuseˢ f Q.≈ f
+fuseˢ-≈ = share-≈ bothRules 8

@@ -64,7 +64,7 @@ open import Syntax.Ty
 open import Syntax.DecEq using (_≟ˢ_)
 import Linear.Prod as I
 open import Signature.Arith using (add; mul; const; isWord)
-open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp; BitOps)
+open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp; select; BitOps)
 
 private
   Raw : Scalar → _
@@ -126,6 +126,7 @@ DIᴳ (inj₂ (log s))  q = DI₁ s (s ≟ˢ s₀) Pos q
 DIᴳ (inj₂ (sqrt s)) q = DI₁ s (s ≟ˢ s₀) Pos q
 DIᴳ (inj₂ (max s))  q = DI₂ s (s ≟ˢ s₀) NoTie (λ t → proj₁ (q t)) (λ t → proj₂ (q t))
 DIᴳ (inj₂ (ge s))   q = DI₂ s (s ≟ˢ s₀) NoTie (λ t → proj₁ (q t)) (λ t → proj₂ (q t))
+DIᴳ (inj₂ (select s)) q = DI₁ s (s ≟ˢ s₀) PR.Switched (λ t → proj₁ (q t))
 DIᴳ _               q = ⊤
 
 module MD = RD.Model ⟦_⟧ᴳ dotᵗ Tᴳ Defᴳ
@@ -209,6 +210,16 @@ genD (inj₂ (ge s)) q q′ (dx , dy) d = go s (s ≟ˢ s₀) _ _ _ _ dx dy d
              DS s e (λ t → O._≥ᶜ_ s (x t) (y t)) (λ _ → S.0# s)
         go s (yes refl) x y v w dx dy nt = PR.d-ge nt
         go s (no _)     x y v w dx dy _  = const₂ (O._≥ᶜ_ s) dx dy
+genD (inj₂ (select s)) q q′ (dk , (dx , dy)) d = go s (s ≟ˢ s₀) _ _ _ _ _ _ dk dx dy d
+  where go : ∀ s e (k x y u v w : P → Car s) → DS s e k u → DS s e x v → DS s e y w →
+             DI₁ s e PR.Switched k →
+             DS s e (λ t → O.selectᶜ s (k t) (x t) (y t))
+                    (λ t → S._+_ s (S._*_ s (BS.mask s (k t)) (v t))
+                                   (O._−_ s (w t) (S._*_ s (BS.mask s (k t)) (w t))))
+        go s (yes refl) k x y u v w _ dx dy sw = PR.d-select one≈1 (reflexive refl) sw dx dy
+          where one≈1 = S.trans s₀ (S.+-cong s₀ (S.refl s₀) (S.+-identityˡ s₀ _)) (S.+-identityʳ s₀ _)
+        go s (no _)     k x y u v w dk dx dy _ =
+          const₂ (λ g b → g b) (const₂ (O.selectᶜ s) dk dx) dy
 genD (inj₂ (exp s)) q q′ dx _ = go s (s ≟ˢ s₀) _ _ dx
   where go : ∀ s → G₁ s (O.e^ s) (λ x v → S._*_ s (O.e^ s x) v)
         go s (yes refl) x v dx = PR.d-exp dx
@@ -275,6 +286,7 @@ defᴳ (inj₂ (shrui s))     q d t t∈ = tt
 defᴳ (inj₂ (shli s))      q d t t∈ = tt
 defᴳ (inj₂ (remui s))     q d t t∈ = tt
 defᴳ (inj₂ (uitofp s t′)) q d t t∈ = tt
+defᴳ (inj₂ (select s))    q d t t∈ = tt
 
 open PD.Domain defᴳ public using (domain)
 

@@ -34,7 +34,7 @@ open import Linear.Shape.Flat using (fromFin)
 open import Linear.Index using (𝟏; ι; _⊗_; unit; idⁱ; π₁ⁱ)
 open import Linear.Index.Affine using (idᵃ; fromⁱ)
 open import Signature.Arith using (S; add; mul; const)
-open import Signature.Real using (Body; exp; sub; div; sqrt; sin; cos)
+open import Signature.Real using (Body; exp; sub; div; sqrt; sin; cos; max; ge; select)
 open import Signature.Linalg
   using (Linalg; map; reduce; mapReduce; sumᶜ; maxᶜ; []; _∷_; Tsr; Ins; mulBody)
 import Signature.Linalg.Named as N
@@ -113,6 +113,31 @@ trigB = add′ (mul′ (B.gen (inj₂ (sqrt f64)) B.∘ add′ (mul′ x x) (B.g
         add′ f g = B.gen (inj₁ (add f64)) B.∘ B.⟨ f , g ⟩
         mul′ f g = B.gen (inj₁ (mul f64)) B.∘ B.⟨ f , g ⟩
 
+-- The Huber loss of r = x − y (select on the 0/1 of ge), plus x where
+-- x ≥ 1/3 and y elsewhere, through a condition that is 0 or 2.
+huberB : S f64 × (S f64 × 𝟙) B.⇒ S f64
+huberB = add′ huber (sel (mul′ (lit 2) (ge′ x third)) x y)
+  where x = B.π₁
+        y = B.π₁ B.∘ B.π₂
+        add′ sub′ mul′ max′ ge′ : ∀ {A} → A B.⇒ S f64 → A B.⇒ S f64 → A B.⇒ S f64
+        add′ f g = B.gen (inj₁ (add f64)) B.∘ B.⟨ f , g ⟩
+        sub′ f g = B.gen (inj₂ (sub f64)) B.∘ B.⟨ f , g ⟩
+        mul′ f g = B.gen (inj₁ (mul f64)) B.∘ B.⟨ f , g ⟩
+        max′ f g = B.gen (inj₂ (max f64)) B.∘ B.⟨ f , g ⟩
+        ge′ f g  = B.gen (inj₂ (ge f64)) B.∘ B.⟨ f , g ⟩
+        sel : ∀ {A} → A B.⇒ S f64 → A B.⇒ S f64 → A B.⇒ S f64 → A B.⇒ S f64
+        sel c f g = B.gen (inj₂ (select f64)) B.∘ B.⟨ c , B.⟨ f , g ⟩ ⟩
+        lit : ∀ {A} → ℕ → A B.⇒ S f64
+        lit n = B.gen (inj₁ (const f64 n)) B.∘ B.!
+        half : ∀ {A} → A B.⇒ S f64
+        half = B.gen (inj₂ (div f64)) B.∘ B.⟨ lit 1 , lit 2 ⟩
+        third : ∀ {A} → A B.⇒ S f64
+        third = B.gen (inj₂ (div f64)) B.∘ B.⟨ lit 1 , lit 3 ⟩
+        r    = sub′ x y
+        sqr  = mul′ r r
+        absr = max′ r (sub′ (lit 0) r)
+        huber = sel (ge′ (lit 1) sqr) (mul′ half sqr) (sub′ absr half)
+
 -- Row maxima of x ⊙ y (mapReduce max) and of x (reduce max).
 rowMaxProd : Tsr (ι 3 ⊗ ι 4) f64 × Tsr (ι 3 ⊗ ι 4) f64 ⇒ Tsr (ι 3) f64
 rowMaxProd = L (mapReduce f64 maxᶜ (idᵃ _ ∷ idᵃ _ ∷ []) π₁ⁱ (mulBody f64)) ∘ ⟨ π₁ , ⟨ π₂ , ! ⟩ ⟩
@@ -158,6 +183,8 @@ cases =
       (total ∘ L (map f64 (idᵃ _ ∷ idᵃ _ ∷ []) trigB) ∘ ⟨ π₁ , ⟨ π₂ , ! ⟩ ⟩)
   ∷ case "tanh pointwise" (Tsr (ι 2 ⊗ ι 3) f64 × Tsr (ι 2 ⊗ ι 3) f64)
       (total ∘ L (map f64 (idᵃ _ ∷ idᵃ _ ∷ []) tanhB) ∘ ⟨ π₁ , ⟨ π₂ , ! ⟩ ⟩)
+  ∷ case "Huber and select" (Tsr (ι 3 ⊗ ι 4) f64 × Tsr (ι 3 ⊗ ι 4) f64)
+      (total ∘ L (map f64 (idᵃ _ ∷ idᵃ _ ∷ []) huberB) ∘ ⟨ π₁ , ⟨ π₂ , ! ⟩ ⟩)
   ∷ case "row max (reduce)" _ (total ∘ sq ∘ rowMax)
   ∷ case "row max of a product (mapReduce)" _ (total ∘ sq ∘ rowMaxProd)
   ∷ case "softmax along rows" _

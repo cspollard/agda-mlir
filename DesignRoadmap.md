@@ -214,8 +214,9 @@ on a branch.
    (`Signature.Full.Theory`, `AD.Full.Theory`): the same two axioms at
    the linalg generators of Σ, and `grad-≈`: equal programs have
    gradients that pair the same with every direction (by adjointness,
-   `rev-adjoint-Def`). Fusion applied to the derivative itself is not
-   run by any program (measurements in PLAN.md §4).
+   `rev-adjoint-Def`). `grad` fuses its own output
+   through shared values (`Syntax.Free.Share`); what is left, and the
+   other audit items as future possibilities, are in PLAN.md §4.
 
 ### Phase 4 in detail
 

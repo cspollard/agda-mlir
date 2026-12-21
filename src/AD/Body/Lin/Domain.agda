@@ -35,7 +35,7 @@ open import Relation.Nullary.Decidable.Core using (Dec; yes; no)
 open import Syntax.Ty
 open import Syntax.DecEq using (_≟ˢ_)
 open import Signature.Arith using (add; mul; const)
-open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp)
+open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp; select)
 open import Syntax.Free Body using (_⇒_; id; _∘_; gen; !; π₁; π₂; ⟨_,_⟩)
 open import AD.Body.Lin.Tangent using (Dᴸ; tan)
 
@@ -134,6 +134,12 @@ Defᴳ-tan (inj₂ (shrui s))   x d = tt
 Defᴳ-tan (inj₂ (shli s))    x d = tt
 Defᴳ-tan (inj₂ (remui s))   x d = tt
 Defᴳ-tan (inj₂ (uitofp s t)) x d = tt
+Defᴳ-tan (inj₂ (select f32))  x d = _
+Defᴳ-tan (inj₂ (select f64))  x d = _
+Defᴳ-tan (inj₂ (select i1 {()}))    x d
+Defᴳ-tan (inj₂ (select i32 {()}))   x d
+Defᴳ-tan (inj₂ (select i64 {()}))   x d
+Defᴳ-tan (inj₂ (select index {()})) x d
 
 ------------------------------------------------------------------------
 -- Every body
