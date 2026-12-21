@@ -31,6 +31,7 @@ open import Data.Unit.Polymorphic.Base using (⊤; tt)
 import Level
 
 import Syntax.Free Σ as F
+import AD.Forward.Tangent {Σ} V′ as Tan
 import AD.Forward Σ Σ′ as Fwd
 open Fwd using (Bun; module Derivative)
 import Syntax.Free.Relation Σ′ V′ as Rel
@@ -57,14 +58,7 @@ module Model (⟦_⟧ᴳ : Ev.Gens) (⟦_⟧′ᴳ : Ev′.Gens)
   open Rel.Resp Rᵗ isEq ⟦_⟧′ᴳ respᴳ public using (resp; Eq; ≋-refl; ≋-sym; ≋-trans)
   open Derivative Dᴳ using (D)
 
-  T : A F.⇒ B → ⟦ A ⟧ₒ → ⟦ A ⟧ₒ → ⟦ B ⟧ₒ
-  T F.id        x v = v
-  T (g F.∘ f)   x v = T g (⟦ f ⟧ x) (T f x v)
-  T (F.gen σ)   x v = Tᴳ σ x v
-  T F.!         x v = tt
-  T F.π₁        x v = proj₁ v
-  T F.π₂        x v = proj₂ v
-  T F.⟨ f , g ⟩ x v = T f x v , T g x v
+  open Tan.Model ⟦_⟧ᴳ Tᴳ public using (T)
 
   zip : ∀ A → ⟦ A ⟧ₒ → ⟦ A ⟧ₒ → ⟦ Bun A ⟧ₒ
   zip 𝟙       x v = tt

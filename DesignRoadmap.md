@@ -202,6 +202,16 @@ on a branch.
 6. **AD and codegen.** Show that AD preserves the theory (easier once
    AD is a functor, item 3). Codegen needs no change if it only sees
    the already-rewritten term.
+   **Done 2026-12-21 for forward mode on `Linalg`.** The statement is
+   semantic: `AD.Forward.Tangent` proves once, for any signature and
+   theory, that `f ≈ g` gives `T f x v ≋ T g x v` when each axiom does
+   (the cartesian laws are the chain rule and need nothing);
+   `AD.Forward.Linalg.Theory` proves it for `fusion` and `mfusion`, with
+   the corollaries for `fuse`, `mfuse` and the emitted forward program
+   (`D-≈`). Not done: the syntactic statement (`D f ≈ D g` in a theory
+   on the target, which would need pair-fusion axioms for `MapPair`),
+   the reverse mode (`Rᵉ`, on the full signature, which has no theory),
+   and fusion applied to the derivative itself.
 
 ### Phase 4 in detail
 

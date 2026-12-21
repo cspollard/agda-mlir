@@ -1074,8 +1074,14 @@ run with them.
 **B. Rewrites as a theory** ([DesignRoadmap.md](DesignRoadmap.md)).
 Phases 1–4a′ and 5 of the equational-theories plan are done (phase 5,
 2026-12-21: `Syntax.Free.Rewrite`, one engine with a single soundness
-proof; `fuse` and `mfuse` are its two rules). Next:
-- phase 6, AD preserves the theory;
+proof; `fuse` and `mfuse` are its two rules), and so is phase 6 for
+forward mode on `Linalg` (2026-12-21: `AD.Forward.Linalg.Theory`,
+rewriting keeps the derivative). Next:
+- **reverse mode:** `grad`, which training uses, works on the full
+  signature (`Signature.Full`), and that has no theory or fusion passes
+  yet;
+- **rewriting the derivative itself:** nothing fuses the generated
+  derivative code yet;
 - the other audit items there: exponentials and coproducts, AD as a
   functor, monoidal shapes (not planned in detail).
 
@@ -2377,6 +2383,8 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 - CSE inside region bodies.
 
 ## 5. Status
+
+**2026-12-21 (AD preserves the theory; §4, "Open work" B):** `AD.Forward.Tangent` shows the semantic forward derivative is well defined on the quotient by any theory whose axioms hold for values and tangents; `AD.Forward.Linalg.Theory` applies it to `fusion` and `mfusion`, so `fuse` and `mfuse` keep the derivative.
 
 **2026-12-21 (rewrite engine; §4, "Open work" B):** `Syntax.Free.Rewrite` runs oriented axioms over the free category and proves the pass equal to its input once; `fuse` and `mfuse` are one rule each. The emitted linalg test program is unchanged.
 
