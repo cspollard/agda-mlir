@@ -9,6 +9,7 @@ import Syntax.Free
 import Syntax.Free.Core
 import Syntax.Free.Quotient
 import Syntax.Free.Relation
+import Syntax.Free.Rewrite
 import AD.Model
 import AD.Body.Semantics
 import AD.Full.Semantics

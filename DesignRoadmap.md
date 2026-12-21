@@ -100,7 +100,8 @@ be split out.
 ### 5. Rewrites are a fixed pipeline, not a rewrite system
 
 - `fuse`, `mfuse` and CSE are separate proven passes, matched through
-  views and tied to `Linalg`.
+  views and tied to `Linalg`. (2026-12-21: `fuse` and `mfuse` are now
+  rules of one generic engine; phase 5 below.)
 - Direction: after (1), a rewrite engine over a theory, with soundness
   checked once, so a new signature gets optimisation by supplying
   axioms.
@@ -184,6 +185,20 @@ on a branch.
    soundness are proved once against the theory. It replaces `fuse`,
    `mfuse` and their per-pass `View`s. CSE stays as it is: it is a
    quotient on code (`Codegen.Category`), not on the free category.
+   **Done 2026-12-21** (`Syntax.Free.Rewrite`). A rule takes a composite
+   `f ∘ g` and may return `h` with an axiom `Th (f ∘ g) h`; `pass r` runs
+   it bottom up, and `pass-≈` proves `pass r f ≈ f` once, for every rule
+   and theory. `fuse` and `mfuse` are now `pass fusionRule` and
+   `pass mfusionRule`; the views and per-pass inductions are gone. Two
+   choices differ from "orient the axioms, match generically": the
+   axioms are families indexed by maps, bodies and side conditions, so
+   there is no first-order pattern language, and each rule matches by
+   Agda pattern matching (its type is its correctness condition, so it
+   carries no proof); and only composites are rewritten, which both
+   axioms are. The engine also matches modulo associativity on the right
+   (`f ∘ (g₁ ∘ g₂)` tries `f ∘ g₁`), which the views did not. The
+   emitted `linalg.mlir` is unchanged. Not done: iteration to a fixed
+   point (no pass needs it).
 6. **AD and codegen.** Show that AD preserves the theory (easier once
    AD is a functor, item 3). Codegen needs no change if it only sees
    the already-rewritten term.

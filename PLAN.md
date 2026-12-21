@@ -1072,10 +1072,9 @@ completes "Reach and impact" item 4. Not done: a CNN or transformer
 run with them.
 
 **B. Rewrites as a theory** ([DesignRoadmap.md](DesignRoadmap.md)).
-Phases 1–4a′ of the equational-theories plan are done. Next:
-- phase 5, a generic rewrite engine: orient the axioms of `LinalgTh`,
-  prove matching and soundness once, and replace `fuse`, `mfuse` and
-  their per-pass views (CSE stays);
+Phases 1–4a′ and 5 of the equational-theories plan are done (phase 5,
+2026-12-21: `Syntax.Free.Rewrite`, one engine with a single soundness
+proof; `fuse` and `mfuse` are its two rules). Next:
 - phase 6, AD preserves the theory;
 - the other audit items there: exponentials and coproducts, AD as a
   functor, monoidal shapes (not planned in detail).
@@ -2378,6 +2377,8 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 - CSE inside region bodies.
 
 ## 5. Status
+
+**2026-12-21 (rewrite engine; §4, "Open work" B):** `Syntax.Free.Rewrite` runs oriented axioms over the free category and proves the pass equal to its input once; `fuse` and `mfuse` are one rule each. The emitted linalg test program is unchanged.
 
 **2026-12-21 (Adam and AdamW; §4, "Open work" A):** `NN.Adam`, an optimiser over any parameter object, with its entrywise law; `make mnist-train-adam` (97.49%) and two f64 runs in `test-io` checked against NumPy. Open work is now listed in one place at the top of §4.
 
