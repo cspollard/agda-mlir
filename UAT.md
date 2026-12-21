@@ -103,6 +103,16 @@ their boxes. `UAT.Graph.WL` defines colour refinement as a relation
 all message-passing targets, are constant on refinement classes
 (`⟦⟧ᵍ-wl`, `mp-wl`). The converse is open (§5).
 
+**Phase 6 is done (2026-12-20).** Transformers with mean-pooling attention
+(W_Q = W_K = 0) are universal in the sup norm: `UAT.Transformer.Equivariant`
+proves `relu-transformer-equivariant` for uniformly continuous equivariant
+targets (marked deep sets, `relu-deep-setsᵈ`), `UAT.Transformer.Positional`
+proves `relu-transformer-pos` for all uniformly continuous targets with
+one-hot positions, and `UAT.Link.Transformer` carries both to the compiled
+`NN.Transformer` models (`transformer-equivariant-nn`, `transformer-pos-nn`).
+Hypotheses: `IsArchimedean` only (plus a well-formed box `l e ≤ u e` for the
+positional one, and n > 0 in the compiled link). See "As built" in §4.
+
 **Phase 7, steps 1–10 are done (2026-12-20): general activations, and their link to the compiler.**
 `UAT.Act.Base` states `Shallow-UAT σ d l u` and `DeepUAT σ d D l u`
 (`ReLU-UAT d` is `Shallow-UAT relu d`), with the σ-semantics
@@ -197,7 +207,9 @@ have no program (no erf in the compiler).
    and phase 5, step 5 (`UAT.Link.Graph`, with a wide round network in
    `UAT.Net.Graph`), and NN's transformer (`NN.Attention`,
    `NN.Transformer`, with entry laws) for phase 6.
-3. *Phase 6: transformers*; NN has attention now (step 6 of that plan).
+3. *Phase 6: transformers* (§4; done 2026-12-20, steps 1-6): the uniform theorem,
+   with attention as mean pooling over a deep-sets construction, not Yun
+   et al.'s Lᵖ route.
 4. *Later: the WL converse* (§5): every continuous target constant on
    refinement classes is a limit of message-passing targets.
 
@@ -279,7 +291,8 @@ UAT
 │   ├── Graph            message passing: a deep set per round and output
 │   │                    coordinate over (E v w, h w), a deep-set readout;
 │   │                    invariant by construction; clampˢ              (done)
-│   └── Transformer      attention (softmax, hardmax), feed-forward blocks
+│   └── Transformer      TNet: residual mean-pooling attention and residual
+│                        token-wise ReLU layers, ⟦_⟧ᵗ, equivariant      (phase 6)
 ├── PL                   piecewise-linear functions
 │   ├── Interval         interpolation by ramps on a grid of step 1/[1+ M ];
 │   │                    the error bound                                   (done)
@@ -329,9 +342,9 @@ UAT
 │   └── WL               colour refinement as a relation; MPNNs and the
 │                        targets are constant on its classes             (done)
 ├── Transformer
-│   ├── Quantise         feed-forward quantisation of the input
-│   ├── Context          contextual mapping by attention; softmax → hardmax
-│   └── Theorem          Yun et al.'s theorem                               (phase 6)
+│   ├── Embed            deep nets and deep sets as mean-attention transformers
+│   ├── Equivariant      relu-transformer-equivariant (marked deep sets)
+│   └── Positional       relu-transformer-pos (one-hot positions)          (phase 6)
 └── Link                 the only part that imports the compiler
     ├── ActMLP           shallow σ-networks as NN.MLP with any program activation (done)
     ├── ActDeep          deep σ-networks as NN.Layer stacks, any program activation (done)
@@ -388,7 +401,8 @@ Each target is a `Set`, in the module named. Phase 0 has the first.
 | `relu-mpnn`: `MPNN-UAT c n lE uE d l u`, MPNNs are universal for message-passing targets (R rounds of symmetric uniformly continuous updates of (E v w, h w)_{w<n}, a symmetric readout) on n-node graphs with features in boxes, with R rounds | `UAT.Graph.MPNN` (done) | 5 |
 | `⟦⟧ᵍ-wl`, `mp-wl`: MPNNs and message-passing targets with R rounds are constant on R-round colour-refinement classes (exact, relational) | `UAT.Graph.WL` (done) | 5 |
 | The converse: continuous targets constant on refinement classes are limits of message-passing targets | `UAT.Graph.WL` | later |
-| Transformers with positional encodings are universal for continuous sequence-to-sequence targets (fixed length) | `UAT.Transformer.Theorem` | 6 |
+| Transformers (mean-pooling attention, Q = K = 0) are universal in the sup norm for uniformly continuous equivariant sequence-to-sequence targets (fixed length n); with positional encodings, for all such targets | `UAT.Transformer.{Equivariant, Positional}` | 6 |
+| The same for the compiled `NN.Transformer` models | `UAT.Link.Transformer` | 6 |
 
 ## 4. Phases
 
@@ -766,14 +780,105 @@ new module `UAT.Graph.MPNN`, 2.2 s.
    `relu-mpnn-nn : ∀ c n lE uE d l u → MPNN-NN c n lE uE d l u` with
    the round count preserved.
 
-**Phase 6: transformers.** NN has attention now (2026-12-20: `NN.Attention`,
-`NN.LayerNorm`, `NN.Transformer`; entry laws `proj-entry`, `score-entry`,
-`mix-entry`, `out-entry`, the last stage a softmax-weighted sum over j;
-the entry law of the softmax weights, `NN.Attention.Entry.attn-entry`, and block equivariance, `NN.Transformer.Equivariance.block-rowEq₂`, are proved too). Follow Yun et al.:
-- quantise the input;
-- build the contextual mapping with hardmax, then softmax as its
-  limit, with ties excluded by the quantisation;
-- map values with feed-forward layers.
+**Phase 6: transformers (planned 2026-12-20).** NN has attention now
+(`NN.Attention`, `NN.Transformer`; entry laws `NN.Attention.Entry.attn-entry`,
+`A-sum`; block equivariance `NN.Transformer.Equivariance.block-rowEq₂`).
+
+*Route (decided 2026-12-20): not Yun et al.'s.* Their theorem is density in
+Lᵖ: the quantisation is a step function, which no continuous network
+approximates uniformly near the steps. We have no integrals, and every
+other theorem here is uniform. So phase 6 proves the **uniform** theorem by
+a different, simpler route, and attention is used as **mean pooling**: with
+W_Q = W_K = 0 every score is 0, the softmax weights of a row are all equal,
+and `A-sum` makes them 1/n *exactly* (no limit, no ties, no exp(0) = 1
+law needed). A transformer then contains every equivariant deep set:
+- *Equivariant targets.* f : (Aᵈ⁰)ⁿ → (Aᵈ¹)ⁿ, uniformly continuous on the
+  box, with f (X ∘ π) ≈ f X ∘ π. Mark token i: F (Z) = Σⱼ mⱼ · fⱼ (X) on
+  zⱼ = (xⱼ, mⱼ) ∈ Aᵈ⁰ × [0, 1] is symmetric in the zⱼ, uniformly continuous
+  on the box, and f_i X = F ((xⱼ, [j = i]))ⱼ. Per output coordinate,
+  `relu-deep-setsᵈ` (d = d₀ + 1) gives F ≈ ρ (Σⱼ φ zⱼ), so
+  f_i X ≈ ρ (Σⱼ φ (xⱼ, 0) + φ (x_i, 1) − φ (x_i, 0)).
+- *A transformer computes that exactly.* Each token-wise ReLU layer is one
+  block with V = O = 0 (attention adds 0) and a feed-forward network that
+  writes relu (W x + b) into fresh coordinates of the residual stream; the
+  last affine map folds into the last W₂, b₂. One block with Q = K = 0, V
+  reading the φ (x, 0) coordinates and O writing into fresh ones adds
+  (1/n) Σⱼ φ (xⱼ, 0) to every token; ρ absorbs the factor n. The model
+  dimension, heads, width and depth are chosen large enough for every
+  block (unused parameters 0).
+- *Positional encodings are a corollary.* For any uniformly continuous
+  F : (Aᵈ⁰)ⁿ → (Aᵈ¹)ⁿ, pad each token with n coordinates and let the
+  positional encoding put eᵢ there. On tokens zⱼ = (xⱼ, pⱼ) the target
+  f̃_i Z = Σₖ (p_i)ₖ · Fₖ (Σⱼ pⱼ ⊗ xⱼ) is equivariant and uniformly
+  continuous on the box (p ∈ [0, 1]ⁿ), and on one-hot p it is F_i X. So the
+  equivariant theorem at d₀ + n gives the positional one.
+
+What this shows and does not: transformers are universal in the sup norm
+on boxes, for equivariant targets without positional encodings and for all
+targets with them; the construction uses attention only as an average
+(Kajitsuka and Sato's and Yun et al.'s constructions use it for contextual
+mappings, with far smaller width). Widths are existence-proof sized, as in
+`UAT.SetD`. Masked attention and layer norm are not used.
+
+Steps, in order:
+1. *`UAT.Net.Transformer`* (pure; no NN imports). The mathematical model:
+   tokens in Aᴰ, a block is a residual mean-pooling attention (matrices V,
+   O; output (1/n) Σⱼ O V xⱼ added to every token) then a residual one-
+   hidden-layer ReLU network on each token; `TNet D n` a list of blocks,
+   `⟦_⟧ᵗ`, pad and projection of coordinates. Lemmas: a block with V = O = 0
+   is the token-wise residual ReLU layer; a block with zero feed-forward is
+   the mean; the semantics is equivariant (`⟦⟧ᵗ-equivariant`, by
+   `UAT.Series.Σ-perm`).
+2. *Deep nets and deep sets as TNets* (`UAT.Transformer.Embed`). Every
+   `Deep m D k` net on each token, written into fresh coordinates, is a
+   TNet of D blocks (`deep-tnet`, exact: ≈ on the coordinates, the input
+   kept); every `SetNetᵈ` (and the marked form above, one per output
+   coordinate) is a TNet (`setnet-tnet`, exact). Reuse `UAT.Net.Set`'s
+   block combinators and `UAT.Link.Graph`'s widening idea where they fit.
+3. *`UAT.Transformer.Equivariant`.* The statements `Equivariant n f` and
+   `Transformer-UAT d₀ d₁ n l u` (for every ε, a TNet with
+   ∣proj (⟦ net ⟧ᵗ (pad X)) i c − f X i c∣ ≤ ε on the box) and the theorem
+   `relu-transformer-equivariant` by the marking argument and
+   `relu-deep-setsᵈ`. Uniform continuity and boundedness of F from f's.
+4. *`UAT.Transformer.Positional`.* `PosTransformer-UAT` (a TNet after a
+   positional encoding P : n × D, added) and `relu-transformer-pos` from
+   step 3 by the one-hot argument above.
+5. *`UAT.Link.Transformer`.* `NN.Transformer.blocks` and `transformer` with
+   W_Q = W_K = 0 compute `⟦_⟧ᵗ`: the softmax weights of a constant score
+   row are equal (congruence), so 1/n by `A-sum`; then `mix-entry`,
+   `out-entry` and `UAT.Link.ActRows` for the feed-forward part. Gives
+   `transformer-equivariant-nn` and `transformer-pos-nn` for the compiled
+   models (with fixed padding and projection, as `padᵈ` in UAT.Link.Graph).
+6. Docs: §0, §2, §3, the README rows; PLAN.md's work log.
+
+*As built (2026-12-20).* Modules: `UAT.Net.Transformer` (`Block`, `TNet`,
+`⟦_⟧ᵗ`, `Mean`, `padᵗ`/`projᵗ`, `⟦⟧ᵗ-equivariant`), `UAT.Transformer.{Layout,
+Embed, Mark, Chain, Bounded, Target, Equivariant, Positional, Width}`,
+`UAT.Link.Transformer`. Main statements:
+- `relu-transformer-equivariant : IsArchimedean → ∀ n d₀ d₁ l u f →
+  Equivariant n d₁ f → IsUCᵗ n d₀ d₁ l u f → ∀ m → Σ D, Σ net : TNet D,
+  ∀ μ → Mean n μ → ∀ X ∈ box, ∀ i<n, c<d₁ → ∣ projᵗ d₀ (⟦ net ⟧ᵗ μ n (padᵗ d₀ X)) i c − f X i c ∣ ≤ 1/[1+ m ]`
+  (the network works for every μ with n·μ ≈ 1, so for the exact mean).
+- `relu-transformer-pos : IsArchimedean → ∀ n d₀ d₁ l u F → (∀ e<d₀, l e ≤ u e) →
+  IsUCᵗ n d₀ d₁ l u F → ∀ m → …` on `padᵗ (d₀ + n) (posEnc d₀ X)`.
+- `transformer-equivariant-nn`, `transformer-pos-nn`: the same for the compiled
+  models, with the existential `(D, L, w, θ)` (model dimension, blocks, hidden
+  width, parameters), readout at `toℕ e ≡ d₀ + c` (resp. `(d₀ + n) + c`).
+Deviations from the plan:
+- *Per-coordinate chains.* Each output coordinate gets its own chain of
+  fresh coordinates (frontier layout, `UAT.Transformer.Layout`/`Chain`); the
+  final model dimension is the frontier.
+- *Per-coordinate moduli.* `IsUCᵗ` carries a modulus `ω c m` per output
+  coordinate c < d₁, and `Equivariant` is only required for c < d₁.
+- *Boundedness.* The marking argument needs F bounded on the box; this is
+  derived from uniform continuity and Archimedes by a Bernstein-style chain
+  (`UAT.Transformer.Bounded`), so there is no extra hypothesis.
+- *Positional clamp.* The positional target is evaluated at
+  `clampT l u (mixT …)`, which needs the well-formed box hypothesis `wf`.
+- *Link.* H = 1 and key width k = suc D (so the softmax normaliser is
+  apart from 0); all scores are 0, so every weight is `μ₀ n k = e₀ ÷ T₀`, and
+  `Mean-μ₀` needs n > 0. Hidden widths of the blocks are padded to a common
+  w (`UAT.Transformer.Width`, `padNet-≈`).
 
 **Phase 7: general activations (planned 2026-12-19; steps 1–8 done 2026-12-20).** The goal is the
 full one-hidden-layer theorem of Leshno, Lin, Pinkus and Schocken
@@ -1421,7 +1526,11 @@ nodes):
 - Turing completeness (Pérez, Marinković and Barceló, 2019/2021) is a
   different claim, about computation with unbounded precision and
   length. It is not approximation; record it as such if stated.
-- *Constructive route.* Follow Yun et al. with the hardmax-as-limit
+- *Route taken here (2026-12-20):* not Yun et al.'s; see phase 6 in §4.
+  Their result is in Lᵖ, which needs integrals and cannot be made uniform
+  through a step-function quantisation. Mean-pooling attention over
+  marked deep sets gives the uniform theorem.
+- *Their constructive route, for reference.* Follow Yun et al. with the hardmax-as-limit
   step made explicit: softmax with temperature β → ∞ converges to
   hardmax uniformly away from ties, so ties must be excluded by the
   quantisation. This step needs care with the modulus. Needed

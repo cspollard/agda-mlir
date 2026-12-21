@@ -253,3 +253,14 @@ import UAT.Link.Graph
 import UAT.Link.MLP
 import UAT.Link.Deep
 import UAT.Link.Activations
+import UAT.Net.Transformer
+import UAT.Transformer.Layout
+import UAT.Transformer.Embed
+import UAT.Transformer.Mark
+import UAT.Transformer.Chain
+import UAT.Transformer.Bounded
+import UAT.Transformer.Target
+import UAT.Transformer.Equivariant
+import UAT.Transformer.Positional
+import UAT.Transformer.Width
+import UAT.Link.Transformer
