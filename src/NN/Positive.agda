@@ -12,7 +12,6 @@
 --   √#0      0 < x → √ x # 0
 --   rk#0     √ (fromℕ (suc k)) # 0   (attention's scale, width k > 0)
 --   D#0      fromℕ (suc d) # 0       (layer norm's divisor, d > 0)
---   sos≥0    0 ≤ Σ over any shape of squares
 ------------------------------------------------------------------------
 
 open import Algebra.Bundles using (Semiring)

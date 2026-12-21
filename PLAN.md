@@ -1132,11 +1132,15 @@ to MLIR's dead-code removal).
    SiLU, clamp, leaky ReLU, ELU, softplus, exp, sin, cos (`UAT.Link.Activations`).
    Done (2026-12-20, "Set, graph and attention models" below):
    deep-sets, message-passing and attention models in NN, with
-   `UAT.Link.Set` and `UAT.Link.Graph` carrying phases 4 and 5 over, and
-   the transformer ready for phase 6.
-   Planned (2026-12-19): phase 7, general activations, up to the
-   constructive Leshno–Lin–Pinkus–Schocken theorem (non-polynomial σ
-   ⇔ universal one-hidden-layer networks).
+   `UAT.Link.Set` and `UAT.Link.Graph` carrying phases 4 and 5 over.
+   Phase 6 (transformers) done: with W_Q = W_K = 0 attention is exact
+   mean pooling, so transformers are universal in the sup norm for
+   uniformly continuous equivariant targets (`relu-transformer-equivariant`)
+   and, with one-hot positional encodings, for all such targets
+   (`relu-transformer-pos`); `UAT.Link.Transformer` carries both to
+   `NN.Transformer`. Every phase (0–7) is done; what is open is listed in
+   UAT.md §0 (the WL converse, polynomial σ at fixed depth, Mish and the
+   Gaussian, latent dimension N for deep sets).
 Dropout is set aside.
 
 Earlier items, still open where marked:
@@ -1678,7 +1682,16 @@ forward half of Leshno's theorem and the equivalence (`leshno`).
 Step 9 (`UAT.Act.Rescale`, `Logistic`, `Piecewise`, `Gated`, `SiLU`, `ELU`,
 `Softplus`, `ExpSmooth`, `SinSmooth`) proves universality for the logistic
 function, tanh, the hard sigmoid, SiLU, GELU (for any distribution-like Φ), ELU,
-softplus, leaky ReLU, exp, sin and cos.
+softplus, leaky ReLU, exp, sin and cos. Step 10 (`UAT.Link.ActMLP`,
+`ActDeep`, `Activations`) carries the shallow and deep theorems to the
+compiled networks for any program activation whose reference semantics is σ,
+and proves that for the compiler's activations. Phase 4, step 6 and phase 5,
+step 5 (`UAT.Link.Set`, `UAT.Link.Graph`) do the same for deep sets and
+message passing ("Set, graph and attention models" below). Phase 6 has
+transformers with mean-pooling attention (`UAT.Net.Transformer`,
+`UAT.Transformer.*`): universal for uniformly continuous equivariant targets
+and, with one-hot positions, for all such targets, carried to `NN.Transformer`
+by `UAT.Link.Transformer`.
 
 ### Pseudo-random numbers (RNG)
 
@@ -2437,6 +2450,38 @@ can't import it.
 | `UAT.ReLU.Interval F L` | `relu-uat : IsArchimedean → ∀ l u → ReLU-UAT 1 l u`: the interpolant as a `Shallow` network of width 2N (`Net.net≈interp`, `pick`) |
 | `UAT.Poly.Bernstein F L` | Bernstein polynomials on [0, 1]ᵈ: the basis `b` (de Casteljau), sums `S` with `S-step`, the moments `S-1`, `S-k`, `S-k²`, `S-dev`; the box basis `Bᵈ` with `ΣB` (partition of unity) and `ΣBD`/`Var≤` (variance); `close-or-far`, `term-bound`, `bern-bound` (the error), `bounded`, `bernstein′`/`bernstein` (the theorem, degree from the modulus); on a general box `spread`, `stretch`, `shrink`, `Bernᴮ` and `bernstein-box` |
 | `UAT.ReLU.Box F L` | `relu-uat-box : IsArchimedean → ∀ d l u → DeepReLU-UAT d (suc d) l u`: the hat interpolant as a `Deep` network (`loᵈ`/`hiᵈ` chains of `maxᵈ`/`minᵈ`, `termᵈ`, `Σᵛᵈ`, `Net.net≈interp`); `relu-uat-box-tree` (depth k + 1 for d < 2ᵏ, by `Net.Tree`'s balanced trees) and `relu-uat-box-log` (depth ⌈log₂(d+1)⌉ + 1); both through `box-theorem` |
+| `UAT.PL.Product` | Product hats on N-tuples of points (phase 4, step 5): `Σᵗ`, `W g V x = Πᵢ hat (V (g i)) (x i)`, their partition of unity and the interpolation error |
+| `UAT.Poly.Ryser` | Ryser's formula: the signed sum over s ∈ {0,1}ᴺ of Πᵢ Σⱼ s j Y i j is the permanent (surjections of [N] are permutations, by stdlib's pigeonhole) |
+| `UAT.Series` | Sums over families of indices (`IsSum`, `Σᶠ`, `isSumᶠ`, `Σ-Π`) and over permutations (`Σ-perm`), for N-tuples of vertices |
+| `UAT.SetD` | `relu-deep-setsᵈ : IsArchimedean → ∀ d N l u → DeepSetsᵈ-UAT d (suc ⌈log₂ (suc d)⌉ + 1) N l u`: deep sets for elements of Aᵈ, by product hats, Ryser's formula and one copy of `relu-deep-sets` for Πᵢ zᵢ |
+| `UAT.Graph.Base` | Graphs with real features: edge features `E v w ∈ Aᶜ`, node features in Aᵈ, `cat`, boxes of edges, relabelling, `Invariant`, `IsUniformlyContinuousᵀᵛ` |
+| `UAT.Net.Graph` | Message-passing networks `MPNN c d` (a deep set per round and output coordinate, a deep-set readout), `⟦_⟧ᵍ`, `⟦⟧ᵍ-invariant`, `clampˢ`; wide rounds `WideNet`, `MPNNʷ`, `toWide`, `⟦toWide⟧` |
+| `UAT.Graph.MPNN` | Message-passing targets `MP` (exact rounds of symmetric uniformly continuous updates, a symmetric readout), `MPNN-UAT`, and `relu-mpnn : IsArchimedean → ∀ c n lE uE d l u → MPNN-UAT c n lE uE d l u` (as many rounds; states clamped back into their boxes) |
+| `UAT.Graph.WL` | Colour refinement as a relation (exact, no hashing), `WL-step`, and the expressivity bound: MPNNs (`⟦⟧ᵍ-wl`) and message-passing targets (`mp-wl`) are constant on refinement classes. The converse is open (UAT.md §5) |
+| `UAT.Net.Transformer` | Transformers with mean-pooling attention: `Block` (attention matrix M, feed-forward `Deep D 1 D`), `TNet`, `⟦_⟧ᵗ`, `Mean`, `padᵗ`/`projᵗ`, `⟦⟧ᵗ-equivariant` |
+| `UAT.Transformer.Layout` | Reading and writing blocks of coordinates of the residual stream (`Sel`, `Wr`), fresh coordinates at the frontier |
+| `UAT.Transformer.Embed` | Deep networks applied to each token as transformer blocks with no attention (`embed`), exact |
+| `UAT.Transformer.Mark` | Marking a token: `markAff`, `marked`, `marked-sum` (Σⱼ φ (xⱼ, [i = j]) from Σⱼ φ (xⱼ, 0) and a correction at i) |
+| `UAT.Transformer.Chain` | One marked deep set as a chain of blocks (`chain`): φ per token, the mean by attention, ρ; exact |
+| `UAT.Transformer.Bounded` | `bounded-tuple`: a uniformly continuous function of tuples is bounded on the box (no extra hypothesis for the marking argument) |
+| `UAT.Transformer.Target` | `Equivariant n d₁ f`, `IsUCᵗ` (a modulus per output coordinate), the marked target `Fmark` and its symmetry and continuity |
+| `UAT.Transformer.Equivariant` | `relu-transformer-equivariant`: mean-attention transformers are universal in the sup norm for uniformly continuous equivariant targets on [l, u]ⁿ (any μ with n·μ ≈ 1) |
+| `UAT.Transformer.Positional` | `relu-transformer-pos`: with one-hot positional encodings, universal for all uniformly continuous targets (box well formed) |
+| `UAT.Transformer.Width` | Padding feed-forward networks to one hidden width (`padFF`, `wmax`, `padNet-≈`), as `NN.Transformer.blocks` needs |
+| `UAT.Act.Base` | General activations: `Shallow-UAT σ d l u`, `DeepUAT σ d D l u`, `⟦_⟧ᵈ⟨_⟩` (`⟦⟧ᵈ⟨relu⟩`), the hypotheses `ApproxReLU`, `NonPoly`, `Cong`; forward differences Δₕᵏ with linearity, translation and dilation |
+| `UAT.Act.Layer`, `UAT.Act.Transfer` | Each ReLU replaced by a shallow σ-network at the same depth (`tr-sem`); `deep-transfer`, `shallow-transfer`, `deep-uat-log`, and `approxReLU` |
+| `UAT.Act.ReLULike`, `UAT.Act.Sigmoidal`, `UAT.Act.Gated` | ReLU-like σ (`relu-like-approx`), leaky ReLU (`leaky-approx`), sigmoidal σ by staircases (`sigmoidal-uat`), gated x · g x (`gated-like`, `SymGate`) |
+| `UAT.Act.Sum`, `UAT.Act.RidgeSum`, `UAT.Act.Ridge`, `UAT.Act.Shallow` | Sums and ridge precomposition of shallow networks; sums of ridge powers (`RS`, `RS-Bernᴮ`); `pow-uat`, `ridge-uat` (dimension one ⇒ every box); `relu-uat-all`, `shallow-uat` and its ReLU-like, leaky and sigmoidal instances |
+| `UAT.Act.Diff`, `UAT.Act.DiffEst`, `UAT.Act.Smooth` | Differences of polynomials (`Lt-vanish`, `Sg-abs`, `Δ[]-expand`, `polar`); Δ[ k ] η f ≈ ηᵏ f⁽ᵏ⁾ by the mean-value inequality; `smooth-uat` for `SmoothNonPoly σ` |
+| `UAT.Act.Tower`, `UAT.Act.Smoothing`, `UAT.Act.SmoothApprox`, `UAT.Act.Substitute` | Towers of antiderivatives (Cauchy completeness), smoothing by their differences, substituting σ-networks for an activation; `smoothing-uat` |
+| `UAT.Act.Leshno` | `leshno : IsArchimedean → IsCauchyComplete → … → NonPoly σ ⇔ (∀ d l u → Shallow-UAT σ d l u)` for σ uniformly continuous on intervals; `leshno-⇐` needs only Archimedes |
+| `UAT.Act.Rescale`, `Logistic`, `Piecewise`, `SiLU`, `ELU`, `Softplus`, `ExpSmooth`, `SinSmooth` | Concrete activations, each `Shallow-UAT σ d l u` for every d, l, u: affine images (`rescale-uat`), logistic and tanh, hard sigmoid, SiLU and GELU, ELU, softplus, leaky ReLU, exp, sin, cos |
+| `UAT.Link.ActMLP`, `UAT.Link.ActDeep` | The links of phases 2 and 3 for any program activation f with reference semantics σ: `Act.mlp-link`, `mlp-universal`, `Act.deep-link`, `deep-universal`; `UAT.Link.MLP` and `Deep` are the relu instances |
+| `UAT.Link.ActRows` | The link lemma row by row (`module Rows`), for dense layers over any batch shape; `UAT.Link.ActDeep` is its instance at one row |
+| `UAT.Link.Activations` | The compiler's logistic, tanh, SiLU, hard sigmoid, leaky ReLU, ELU, softplus, exp, sin, cos have the abstract activations as semantics (`<name>-sem`), hence `<name>-uat-mlp` and `<name>-uat-deep` |
+| `UAT.Link.Set` | Every `SetNet`/`SetNetᵈ` is an `NN.Set` model with the same semantics (`setnet-link`); `relu-deep-sets-nn`, `relu-deep-setsᵈ-nn` |
+| `UAT.Link.Graph` | Every wide MPNN is an `NN.Graph` model (`graph-link`, `⟦⟧ᴳ-link`); `relu-mpnn-nn`, round count preserved; relabelling invariance of compiled rounds (`graph-relabel`) |
+| `UAT.Link.Transformer` | `NN.Transformer`'s blocks with W_Q = W_K = 0 compute `⟦_⟧ᵗ` (`attn-link`, `block-link`, `blocks-link`; every softmax weight is `μ₀`, `Mean-μ₀` for n > 0); `transformer-equivariant-nn`, `transformer-pos-nn` |
 | `Syntax.Prog.FreeMonad Σ` | Bridge theorem (2026-12-19): first-order `Prog` (`ret`, `call`, `share`) ≅ stdlib's `Cmds H ⋆ Ret B` (`toW`, `fromW`, inverse up to `_≈_`); `>=>` is its bind (`>=>-bind`), `ret` its return |
 | `Syntax.Prog.Term Σ` | Named-variable front end for `Prog` (2026-12-19): `Pg H Γ B` over contexts, written in do notation (`x ← readFrom …`, `value`, `for`, `while`, `if`, `withFile λ f → …`, `block`); `readAll`/`writeAll` for objects of tensors, one file each (`Names`); `compileᴾ` to `Prog`. `Syntax.Prog.Term.Sound`: `compile-soundᴾ` against the environment semantics `evalᴾ` |
 | `Semantics.Prog Σ R` | (M4) `⟦_⟧ᴾ` into `IO`; `exec`, and `execIn` from a world with input files; (scalars shown by a given `show` and read by a given `parse`, tensors as row-major `csv`, `while` on fuel), `exec` = `run` ∘ ⟦_⟧ᴾ; `pre-sem`, `seq-sem`, `keep-sem`, `bind-sem`, and the category laws of `>=>` up to ≈ᴾ |
@@ -2474,6 +2519,17 @@ can't import it.
 | `NN.Train` | (M6) `sgd` update on every float leaf; `Optimiser` (state, initial state, update) and `SGD`; `step`: one optimiser step from a loss via `grad` |
 | `NN.Classify` | Inference for a classifier (2026-12-19): a `Classifier` (network, parameter file names, prefixes) gives the `Prog` that reads the input and parameters and writes logits, softmax and predicted classes |
 | `NN.Loop` | The training loop as one combinator (2026-12-19): a `Task` (network, preprocessing, loss, optimiser, parameter file names, schedule) gives the whole training `Prog`: initialise or read, load the data once, shuffle per epoch, one step per batch, write the parameters |
+| `NN.Activation` | Pointwise activations as layer functions: `actᵗ f` applies a scalar body f at every entry; `NN.MLP.relu` is the case f = max 0 |
+| `NN.Stack` | Dense layers and stacks over any batch shape Z (`denseᶻ`, `denseˡ`, `stackᶻ`), with `denseᶻ-entry` and row equivariance (`RowEq`, `stackᶻ-rowEq₂`) |
+| `NN.Aggregate` | Summing over an axis, the one operator behind deep sets, message passing and attention: `aggregate`, `aggregate-entry`, `∑ᶠ-perm`, `aggregate-perm`, `weighted-perm` |
+| `NN.Set` | Deep sets ρ (Σᵢ φ xᵢ) as a layer (`deepSet`, `setNet`); `poolˢ-entry`, `deepSet-perm` (invariance under permuting the elements) |
+| `NN.Graph` | Message passing: a round (`roundˡ`) of φ on the n × n messages with a split first layer, Σ over w, ρ on the nodes; `_⋙_`, `onSnd`; `split-entry`, `sumMsg-entry` |
+| `NN.LayerNorm`, `NN.LayerNorm.Entry` | Layer normalisation over the last axis (ε = 10⁻⁵, §1.8); its entry law and row equivariance (`ln-perm`) |
+| `NN.Attention`, `.Weights`, `.Entry`, `.Equivariance`, `.Masked` | Multi-head self-attention as einsums; entry laws of the stages (`proj-entry`, `score-entry`, `mix-entry`, `out-entry`) and of the whole layer (`attn-entry`, `A-sum`); equivariance; masked attention's entry law |
+| `NN.Transformer`, `NN.Transformer.Equivariance` | Blocks (residual attention, residual feed-forward on the rows), `blocks`, `transformer` (learned positional encoding, then blocks); without positional encoding, blocks are row equivariant (`block-rowEq₂`, `blocks-rowEq₂`) |
+| `NN.Positive` | Order facts the attention and layer-norm laws need, from `LawfulReal`: positive literals, `√#0`, `rk#0`, `D#0`, `ε>0` |
+| `NN.Loss.Def` | The cross-entropy loss and softmax lie in the domain of the reverse-mode correctness theorem everywhere (`crossEntropy-Def`, `softmax-Def`) |
+| `NN.Random` | Counter-based pseudo-random numbers as pure programs (a key, a lowbias32 hash of the flat index); see §4 "Pseudo-random numbers" |
 | `Testing.Train` | (M6) minibatch SGD training of a two-layer MLP, an instance of `NN.Loop`: training set read once into memory, batches gathered by a per-epoch Feistel permutation (`NN.Random.permutationRow`, `gather`); initial parameters read or, given `seed`, generated in the program by the layers' initialisers (He, `NN.Random.he`); `small` (reference-checked), `mnist` (`make mnist-train`, He init, shuffle seed 0, 97.51%) |
 | `Testing.TrainCNN` | (M6) the same for `NN.CNN` (window reads differentiated by `scatterᵃ`); `small` (reference-checked, `train-cnn`), `mnist` (`make mnist-train-cnn`, He init, shuffle seed 0, 97.43%) |
 | `Testing.Perm` | Feistel permutations (`NN.Random.permutation`, `permutationRow`, `foldInᵀ`), `gather` and `scalarᵀ` against the oracle (`perm`), and the 60000-element permutations for the NumPy replay and statistics (`perm-big`); `make test-rng` |

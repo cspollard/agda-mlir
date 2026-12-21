@@ -20,6 +20,17 @@ through MLIR.
   fields), never Agda floats. Emitted code is correct only up to
   floating-point effects, and every known deviation is listed in
   [PLAN.md §1.8](PLAN.md).
+- **Universal approximation theorems** ([UAT.md](UAT.md)) are proved
+  for the networks the compiler builds, in their reference semantics:
+  MLPs and deep stacks (ReLU and the compiler's other activations;
+  abstractly, every non-polynomial activation, by a constructive proof
+  of Leshno, Lin, Pinkus and Schocken's theorem), deep sets
+  (`relu-deep-setsᵈ-nn`), message-passing networks on graphs with real
+  features (`relu-mpnn-nn`, and the colour-refinement bound), and
+  transformers, for equivariant targets and, with positional encodings,
+  all targets (`transformer-equivariant-nn`, `transformer-pos-nn`). The
+  approximation is uniform on boxes, with networks computed from the
+  target's modulus of continuity.
 - **Demonstrations:** MLP and CNN inference and training on MNIST,
   checked against NumPy. The emitted code is single-threaded and
   competitive with single-threaded NumPy/OpenBLAS.
@@ -72,7 +83,7 @@ program = compileᴾ do
 | [PLAN.md](PLAN.md) | Design (§1), milestones (§2), risks (§3), detailed work log and next steps (§4, including the authoring-ergonomics plan and an assessment of the project's reach, "Reach and impact"), status and module-by-module reference (§5) |
 | [ADPlan.md](ADPlan.md) | The plan for automatic differentiation as CHAD-style functors (forward `D⃗`, reverse `D⃖`) over a linear fibre language: design, stages 0–6, results and log (§7). §0 gives the current state (the restructure is finished, 2026-12-19) and the parked items with their triggers |
 | [DesignRoadmap.md](DesignRoadmap.md) | Review of the architecture, open design questions, the literature notes and spikes behind ADPlan.md |
-| [UAT.md](UAT.md) | The plan for universal approximation theorems (MLPs, deep sets, graph networks, transformers) in `src/UAT/`: conventions, hierarchy, statements, phases, literature, and the later spin-off |
+| [UAT.md](UAT.md) | Universal approximation theorems (MLPs, general activations, deep sets, graph networks, transformers) in `src/UAT/`: status and open items (§0), conventions, hierarchy, statements, phases as built, literature, and the later spin-off |
 | [Factorization.md](Factorization.md) | Which parts of the project could be separate libraries |
 | [UPSTREAM.md](UPSTREAM.md) | The ledger of lemmas staged for agda-reals (`src/Upstream/`), proposals, and lemmas dropped because agda-reals has them |
 | PLAN.md §1.8 | Every place where emitted code deviates from IEEE 754 or from what the proofs say. Must be kept current |
@@ -129,7 +140,7 @@ Before every commit the full checklist in
 | `src/AD/` | The default reverse mode `grad` is the emission of the transposed forward mode (`Lin/`, `Full/Lin/Emit`, `Select`; ADPlan.md), specified against `Model` and the `*/Semantics` modules and proved adjoint to the tangent map in `Full/Lin/EmitCorrect`. The proofs that the tangents are true derivatives and that `grad` computes the true gradient (`*/Deriv`, `Model/Deriv`; generic linear lemmas in `Linear.Deriv`); the forward-mode bundle functor (`Forward`). The earlier hand-written reverse mode was deleted on 2026-12-19 (ADPlan.md 3b.5) |
 | `src/NN/` | Layers (`Layer`), MLP, CNN, deep sets (`Set`, `Aggregate`, `Stack`), message passing (`Graph`), attention and transformer blocks (`Attention`, `LayerNorm`, `Transformer`), softmax, argmax, losses, optimisers (`Train`), the training loop (`Loop`), inference (`Classify`), random numbers |
 | `src/Surface/` | Surface syntax for tensor programs (`Linalg`, and `Full` over the whole signature) |
-| `src/UAT/` | Universal approximation theorems ([UAT.md](UAT.md)): the setting (`Base`), network models (`Net/`), the theorems (`PL/`, `ReLU/`), and the link to `NN` (`Link/`); imports only the standard library, agda-reals and `Upstream`, except `Link/` |
+| `src/UAT/` | Universal approximation theorems ([UAT.md](UAT.md)): the setting (`Base`, `Family`, `Series`), network models (`Net/`: shallow, deep, sets, graphs, transformers), piecewise-linear and polynomial approximation (`PL/`, `Poly/`), the theorems for ReLU (`ReLU/`), general activations (`Act/`), deep sets (`Set`, `SetD`), graphs (`Graph/`) and transformers (`Transformer/`), and the link to the compiled `NN` models (`Link/`); imports only the standard library, agda-reals and `Upstream`, except `Link/` |
 | `src/Upstream/` | Lemmas staged for agda-reals ([UPSTREAM.md](UPSTREAM.md)), in modules mirroring their targets; imports only the standard library and agda-reals |
 | `src/Testing/` | Test programs, oracles and generators used by the `make test-*` targets |
 | `src/Driver/Main.agda` | The generator executable (the only module that isn't `--safe`) |

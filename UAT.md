@@ -15,7 +15,10 @@ Before any change read [CLAUDE.md](CLAUDE.md) and
 - type-checking stays within 4 GB of heap, and every module checks in
   under 60 s.
 
-## 0. Where we are (2026-12-20)
+## 0. Where we are (2026-12-21)
+
+Every phase, 0–7, is done, each with its link to the compiled networks
+(`UAT.Link.*`). What remains open is listed under "Next steps" below.
 
 **Phase 0 is done.** It provides the setting, the network model and
 the first statement, all type-checked:
@@ -196,22 +199,22 @@ sin and cos, and with it `<name>-uat-mlp` (shallow, every dimension) and
 `<name>-uat-deep` (⌈log₂ (d + 1)⌉ + 1 hidden layers). GELU, Mish and the Gaussian
 have no program (no erf in the compiler).
 
-**Next steps, in order** (details in §4):
-1. *Open from phase 7* (§4): that a polynomial σ of degree k gives no
+**Next steps** (all open; details in §4 and §5):
+1. *The WL converse* (§5): every continuous target constant on
+   refinement classes is a limit of message-passing targets.
+2. *Open from phase 7* (§4): that a polynomial σ of degree k gives no
    universal networks at any fixed depth (step 8); Mish and the Gaussian
    (step 9); deep links at the other depths (d + 1 hidden layers) for the
    concrete activations, and GELU's program once the compiler has an erf
    (step 10).
-2. *Done 2026-12-20, with NN's set, graph and attention models* (PLAN.md §4,
-   "Set, graph and attention models"): phase 4, step 6 (`UAT.Link.Set`)
-   and phase 5, step 5 (`UAT.Link.Graph`, with a wide round network in
-   `UAT.Net.Graph`), and NN's transformer (`NN.Attention`,
-   `NN.Transformer`, with entry laws) for phase 6.
-3. *Phase 6: transformers* (§4; done 2026-12-20, steps 1-6): the uniform theorem,
-   with attention as mean pooling over a deep-sets construction, not Yun
-   et al.'s Lᵖ route.
-4. *Later: the WL converse* (§5): every continuous target constant on
-   refinement classes is a limit of message-passing targets.
+3. *Deep sets with latent dimension N* (`UAT.Poly.Symmetric`: power sums,
+   Newton's identities), and vector-valued outputs for the scalar
+   theorems (§1, "Scalar outputs"; graph rounds and transformers already
+   have them).
+4. *Transformers with small width*: contextual mappings (Yun et al.,
+   Kajitsuka and Sato) instead of mean pooling, and blocks with layer
+   norm or masked attention (§4, phase 6).
+5. *The spin-off* (§6).
 
 **Phase 7 is done (planned 2026-12-19; steps 1–10 done 2026-12-20): general
 activations** (§4). The full theorem of Leshno, Lin, Pinkus and Schocken, constructively: a
@@ -292,7 +295,7 @@ UAT
 │   │                    coordinate over (E v w, h w), a deep-set readout;
 │   │                    invariant by construction; clampˢ              (done)
 │   └── Transformer      TNet: residual mean-pooling attention and residual
-│                        token-wise ReLU layers, ⟦_⟧ᵗ, equivariant      (phase 6)
+│                        token-wise ReLU layers, ⟦_⟧ᵗ, equivariant       (done)
 ├── PL                   piecewise-linear functions
 │   ├── Interval         interpolation by ramps on a grid of step 1/[1+ M ];
 │   │                    the error bound                                   (done)
@@ -312,7 +315,7 @@ UAT
 │   ├── Ryser            Ryser's formula for the permanent; surjections
 │   │                    of [N] are permutations (pigeonhole)            (done)
 │   └── Symmetric        power sums, Newton's identities (later: latent N)
-├── Act                  general activations                                (phase 7)
+├── Act                  general activations                                (done)
 │   ├── Base             Shallow-UAT σ, DeepUAT σ, ⟦⟧ᵈ⟨σ⟩; the hypotheses
 │   │                    ApproxReLU, NonPoly; finite differences Δₕᵏ        (done)
 │   ├── Layer            a relu net with each relu replaced by a shallow
@@ -322,13 +325,22 @@ UAT
 │   ├── ReLULike         ∣σ − relu∣ ≤ C ⇒ σ(λx)/λ → relu, uniformly on A;
 │   │                    leaky ReLU gives relu exactly                     (done)
 │   ├── Sigmoidal        staircases: bounded σ with limits 0 and 1          (done)
-│   ├── Ridge            monomials as sums of ridge powers (β·x)ᵏ;
-│   │                    one hidden layer, 1-D ⇒ boxes
-│   ├── Smooth           σ⁽ᵏ⁾(bₖ) # 0 ⇒ xᵏ by finite differences in the weight (done,
-│   │                    with DiffEst: Δ[ k ] η f ≈ ηᵏ f⁽ᵏ⁾ by the mean-value inequality)
-│   ├── Smoothing        Riemann sums of σ against B-splines; continuous ⇒ smooth
-│   ├── Leshno           NonPoly σ ⇔ shallow σ-networks are universal
-│   └── Instances        logistic, tanh, softplus, SiLU, ELU, leaky ReLU
+│   ├── Gated            x · g x within a constant of relu (SiLU, GELU)     (done)
+│   ├── Sum, RidgeSum    sums and ridge precomposition of shallow nets;
+│   │                    sums of ridge powers c·(w·x + β)ᵏ                 (done)
+│   ├── Ridge            monomials from ridge powers; one hidden layer,
+│   │                    1-D ⇒ boxes (pow-uat, ridge-uat)                  (done)
+│   ├── Shallow          relu-uat-all, shallow-uat and its instances       (done)
+│   ├── Diff             differences of polynomials, polarization          (done)
+│   ├── DiffEst, Smooth  σ⁽ᵏ⁾(bₖ) # 0 ⇒ xᵏ by finite differences in the weight,
+│   │                    via the mean-value inequality (smooth-uat)        (done)
+│   ├── Tower, Smoothing, SmoothApprox, Substitute
+│   │                    continuous ⇒ smooth by differences of
+│   │                    antiderivatives (smoothing-uat)                   (done)
+│   ├── Leshno           NonPoly σ ⇔ shallow σ-networks are universal       (done)
+│   └── Rescale, Logistic, Piecewise, SiLU, ELU, Softplus, ExpSmooth, SinSmooth
+│                        logistic, tanh, hard sigmoid, SiLU, GELU, ELU,
+│                        softplus, leaky ReLU, exp, sin, cos               (done)
 ├── Series               sums over families of indices (subsets, maps,
 │                        N-tuples of vertices), sums over permutations   (done)
 ├── Set                  relu-deep-sets: deep sets universal for symmetric
@@ -342,9 +354,16 @@ UAT
 │   └── WL               colour refinement as a relation; MPNNs and the
 │                        targets are constant on its classes             (done)
 ├── Transformer
-│   ├── Embed            deep nets and deep sets as mean-attention transformers
-│   ├── Equivariant      relu-transformer-equivariant (marked deep sets)
-│   └── Positional       relu-transformer-pos (one-hot positions)          (phase 6)
+│   ├── Layout           reading and writing coordinates of the residual
+│   │                    stream                                           (done)
+│   ├── Embed            deep nets on each token as blocks, exact         (done)
+│   ├── Mark             marking a token: Σⱼ φ (xⱼ, [i = j])                (done)
+│   ├── Chain            a marked deep set as a chain of blocks, exact     (done)
+│   ├── Bounded          uniformly continuous ⇒ bounded on the box         (done)
+│   ├── Target           Equivariant, IsUCᵗ, the marked target             (done)
+│   ├── Equivariant      relu-transformer-equivariant (marked deep sets)   (done)
+│   ├── Positional       relu-transformer-pos (one-hot positions)          (done)
+│   └── Width            feed-forward nets padded to one hidden width      (done)
 └── Link                 the only part that imports the compiler
     ├── ActMLP           shallow σ-networks as NN.MLP with any program activation (done)
     ├── ActDeep          deep σ-networks as NN.Layer stacks, any program activation (done)
@@ -355,7 +374,7 @@ UAT
     ├── ActRows          the link lemma row by row, for any batch shape (done)
     ├── Set              SetNet, SetNetᵈ as NN.Set models (done)
     ├── Graph            MPNN as NN.Graph models, by wide rounds (done)
-    └── Transformer      phase 6
+    └── Transformer      TNets as NN.Transformer blocks, W_Q = W_K = 0 (done)
 ```
 
 The dependency rule is the spin-off boundary:
@@ -388,7 +407,7 @@ Each target is a `Set`, in the module named. Phase 0 has the first.
 | `histogram`: a uniformly continuous symmetric f of N elements of [l, u] is within 1/[1+ n ] of f (decodeᴴ (Σᵢ φᴴ xᵢ)), with φᴴ k y = σ k ((y − l)·S) the soft count of y ≤ l + k/S and decodeᴴ the order statistics read off the counts; latent dimension K + 1 ≈ S·(u − l), S = (1 + ω)(N + 1) | `UAT.PL.Histogram` (done) | 4 |
 | `relu-deep-sets`: `DeepSets-UAT 1 N l u` for l ≤ u, deep sets ρ(Σᵢ φ xᵢ) are universal for uniformly continuous symmetric targets on [l, u]ᴺ; φ exact (one hidden layer, 2(K + 1) units), ρ by `relu-uat-box-log` on the box [0, N]ᴷ⁺¹ of soft counts (depth 1 + ⌈log₂(K + 2)⌉) | `UAT.Set` (done) | 4 |
 | Every deep-sets network is symmetric (`⟦⟧ˢᵉᵗ-symmetric`) | `UAT.Net.Set` (done) | 4 |
-| Deep sets for elements in Aᵈ: f ≈ Σᵥ f(v) Πᵢ Hᵥᵢ(xᵢ) (product hats), rewritten by Ryser's formula as signed sums of products Πᵢ c(xᵢ) of scalar features, each by `relu-deep-sets` | `UAT.PL.Product`, `UAT.Poly.Ryser`, `UAT.SetD` | 4 |
+| Deep sets for elements in Aᵈ: f ≈ Σᵥ f(v) Πᵢ Hᵥᵢ(xᵢ) (product hats), rewritten by Ryser's formula as signed sums of products Πᵢ c(xᵢ) of scalar features, each by `relu-deep-sets` | `UAT.PL.Product`, `UAT.Poly.Ryser`, `UAT.SetD` (done) | 4 |
 | Deep-sets networks are `NN` models (φ on a batch of N elements, a sum over that axis, ρ), so the theorem holds for them | `UAT.Link.Set` (done) | 4 |
 | MPNNs are `NN.Graph` models (φ on the n × n messages, a sum over w, ρ on the nodes; a deep-set readout), so `relu-mpnn` holds for them | `UAT.Link.Graph` (done) | 5 |
 | Deep sets with latent dimension N (power sums, Newton's identities) | `UAT.Poly.Symmetric` | later |
@@ -396,13 +415,13 @@ Each target is a `Set`, in the module named. Phase 0 has the first.
 | Transfer: if shallow σ-networks approximate relu on every interval (`ApproxReLU σ`) and σ respects ≈, then `deep-transfer`: `DeepReLU-UAT d D ⇒ DeepUAT σ d D` (same depth, widths times the approximant's), `shallow-transfer`: `ReLU-UAT d ⇒ Shallow-UAT σ d`, and `deep-uat-log`; conversely `approxReLU`: `Shallow-UAT σ 1` on every interval gives `ApproxReLU σ` | `UAT.Act.Layer`, `UAT.Act.Transfer` (done) | 7 |
 | ReLU-like σ (∣σ x − relu x∣ ≤ C for all x: softplus, SiLU, GELU, ELU, Mish): σ(λx)/λ is within C/λ of relu everywhere (`relu-like-approx`); leaky ReLU gives relu exactly (`leaky-approx`); with Transfer, `relu-like-shallow-1`, `relu-like-deep-log` and the leaky versions | `UAT.Act.ReLULike` (done) | 7 |
 | Sigmoidal σ (bounded, within 1/[1+ n ] of 0 below −Yₙ and of 1 above Yₙ; no continuity needed): `sigmoidal-uat`: `Shallow-UAT σ 1 l u` by staircases (Cybenko's and Hornik's activations, Heaviside, hard sigmoid), and `sigmoidal-approx : ApproxReLU σ` | `UAT.Act.Sigmoidal` (done) | 7 |
-| Ridge: xᵅ = (1/k!) Σ_{β≤α} (−1)^{∣α−β∣} C(α,β) (β·x)ᵏ for ∣α∣ = k; with Bernstein on boxes, `Shallow-UAT σ 1 ⇒ Shallow-UAT σ d` for every d; so `ReLU-UAT d` for every d | `UAT.Act.Ridge` | 7 |
-| Leshno et al., constructive: for σ uniformly continuous on intervals, `NonPoly σ ⇔ ∀ d l u → Shallow-UAT σ d l u`, where `NonPoly σ` = for every k, some x₀ and h with Δₕᵏσ(x₀) # 0 | `UAT.Act.Leshno` | 7 |
+| Ridge: xᵅ = (1/k!) Σ_{β≤α} (−1)^{∣α−β∣} C(α,β) (β·x)ᵏ for ∣α∣ = k; with Bernstein on boxes, `Shallow-UAT σ 1 ⇒ Shallow-UAT σ d` for every d; so `ReLU-UAT d` for every d | `UAT.Act.Ridge`, `UAT.Act.Shallow` (done) | 7 |
+| Leshno et al., constructive: for σ uniformly continuous on intervals, `NonPoly σ ⇔ ∀ d l u → Shallow-UAT σ d l u`, where `NonPoly σ` = for every k, some x₀ and h with Δₕᵏσ(x₀) # 0 (the forward half needs `IsCauchyComplete`) | `UAT.Act.Leshno` (done) | 7 |
 | `relu-mpnn`: `MPNN-UAT c n lE uE d l u`, MPNNs are universal for message-passing targets (R rounds of symmetric uniformly continuous updates of (E v w, h w)_{w<n}, a symmetric readout) on n-node graphs with features in boxes, with R rounds | `UAT.Graph.MPNN` (done) | 5 |
 | `⟦⟧ᵍ-wl`, `mp-wl`: MPNNs and message-passing targets with R rounds are constant on R-round colour-refinement classes (exact, relational) | `UAT.Graph.WL` (done) | 5 |
 | The converse: continuous targets constant on refinement classes are limits of message-passing targets | `UAT.Graph.WL` | later |
-| Transformers (mean-pooling attention, Q = K = 0) are universal in the sup norm for uniformly continuous equivariant sequence-to-sequence targets (fixed length n); with positional encodings, for all such targets | `UAT.Transformer.{Equivariant, Positional}` | 6 |
-| The same for the compiled `NN.Transformer` models | `UAT.Link.Transformer` | 6 |
+| Transformers (mean-pooling attention, Q = K = 0) are universal in the sup norm for uniformly continuous equivariant sequence-to-sequence targets (fixed length n); with positional encodings, for all such targets | `UAT.Transformer.{Equivariant, Positional}` (done: `relu-transformer-equivariant`, `relu-transformer-pos`) | 6 |
+| The same for the compiled `NN.Transformer` models | `UAT.Link.Transformer` (done: `transformer-equivariant-nn`, `transformer-pos-nn`) | 6 |
 
 ## 4. Phases
 
@@ -780,7 +799,7 @@ new module `UAT.Graph.MPNN`, 2.2 s.
    `relu-mpnn-nn : ∀ c n lE uE d l u → MPNN-NN c n lE uE d l u` with
    the round count preserved.
 
-**Phase 6: transformers (planned 2026-12-20).** NN has attention now
+**Phase 6: transformers (planned 2026-12-20; done 2026-12-20, see "As built" below).** NN has attention now
 (`NN.Attention`, `NN.Transformer`; entry laws `NN.Attention.Entry.attn-entry`,
 `A-sum`; block equivariance `NN.Transformer.Equivariance.block-rowEq₂`).
 
@@ -849,7 +868,7 @@ Steps, in order:
    `out-entry` and `UAT.Link.ActRows` for the feed-forward part. Gives
    `transformer-equivariant-nn` and `transformer-pos-nn` for the compiled
    models (with fixed padding and projection, as `padᵈ` in UAT.Link.Graph).
-6. Docs: §0, §2, §3, the README rows; PLAN.md's work log.
+6. Docs: §0, §2, §3, the README rows; PLAN.md's work log (done 2026-12-21).
 
 *As built (2026-12-20).* Modules: `UAT.Net.Transformer` (`Block`, `TNet`,
 `⟦_⟧ᵗ`, `Mean`, `padᵗ`/`projᵗ`, `⟦⟧ᵗ-equivariant`), `UAT.Transformer.{Layout,
@@ -880,7 +899,7 @@ Deviations from the plan:
   `Mean-μ₀` needs n > 0. Hidden widths of the blocks are padded to a common
   w (`UAT.Transformer.Width`, `padNet-≈`).
 
-**Phase 7: general activations (planned 2026-12-19; steps 1–8 done 2026-12-20).** The goal is the
+**Phase 7: general activations (planned 2026-12-19; steps 1–10 done 2026-12-20).** The goal is the
 full one-hidden-layer theorem of Leshno, Lin, Pinkus and Schocken
 (§7.1): a continuous σ gives universal networks if and only if σ is
 not a polynomial. The classical proof is not constructive in three
