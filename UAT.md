@@ -199,9 +199,19 @@ sin and cos, and with it `<name>-uat-mlp` (shallow, every dimension) and
 `<name>-uat-deep` (⌈log₂ (d + 1)⌉ + 1 hidden layers). GELU, Mish and the Gaussian
 have no program (no erf in the compiler).
 
+**Phase 8 is done (2026-12-21): the WL converse.** The statement is
+settled and type-checked in `UAT.Graph.Converse`; the necessity half
+(`wl-modulus-mp`), R = 0 (`converse-0`), R > 0 given nets of the boxes
+(`converse-net`, `UAT.Graph.ConverseNet`) and the grid nets
+(`UAT.Graph.GridNet`) are proved, so `wl-converse` holds for every R
+(§4, phase 8).
+
 **Next steps** (all open; details in §4 and §5):
-1. *The WL converse* (§5): every continuous target constant on
-   refinement classes is a limit of message-passing targets.
+1. *The WL converse is done* (§4, phase 8): `wl-converse`
+   (`UAT.Graph.GridNet`) proves `WL-Converse` for every R, with no net
+   hypothesis. What could still be done: the same for the activations
+   of relu-mpnn (a target within the MPNN class, not only `MP`), and
+   the quantitative size of the target (§5).
 2. *Open from phase 7* (§4): that a polynomial σ of degree k gives no
    universal networks at any fixed depth (step 8); Mish and the Gaussian
    (step 9); deep links at the other depths (d + 1 hidden layers) for the
@@ -419,7 +429,9 @@ Each target is a `Set`, in the module named. Phase 0 has the first.
 | Leshno et al., constructive: for σ uniformly continuous on intervals, `NonPoly σ ⇔ ∀ d l u → Shallow-UAT σ d l u`, where `NonPoly σ` = for every k, some x₀ and h with Δₕᵏσ(x₀) # 0 (the forward half needs `IsCauchyComplete`) | `UAT.Act.Leshno` (done) | 7 |
 | `relu-mpnn`: `MPNN-UAT c n lE uE d l u`, MPNNs are universal for message-passing targets (R rounds of symmetric uniformly continuous updates of (E v w, h w)_{w<n}, a symmetric readout) on n-node graphs with features in boxes, with R rounds | `UAT.Graph.MPNN` (done) | 5 |
 | `⟦⟧ᵍ-wl`, `mp-wl`: MPNNs and message-passing targets with R rounds are constant on R-round colour-refinement classes (exact, relational) | `UAT.Graph.WL` (done) | 5 |
-| The converse: continuous targets constant on refinement classes are limits of message-passing targets | `UAT.Graph.WL` | later |
+| `WL-Converse c n lE uE d l u R`: every F with `WLModulus … R F` (a modulus ω: graphs in the boxes that agree up to 1/[1+ ω m ] after R rounds, with every comparison of features "within δ", have targets within 1/[1+ m ]) is within 1/[1+ m ] of a message-passing target with R rounds, on the boxes, for every m | `UAT.Graph.Converse` (statement; `wl-modulus-mp`: every message-passing target has a modulus; `modulus-wl`: a modulus gives constancy on exact classes; `converse-0`: R = 0) | 8 |
+| `converse-net`: `WL-Converse` for R = suc R′, given `Net` δ for every δ = 1/[1+ k ] (reference graphs in the boxes with a layout of their nodes, and every graph in the boxes within δ of one, in a double negation); the target is R′ + 1 rounds of matching distances to the reference nodes and a readout max over the reference graphs of F a − Λ · D_a | `UAT.Graph.ConverseNet` (done; with `UAT.Graph.{Perm, Match, Ref, RefRounds, RefMP}`) | 8 |
+| `wl-converse`: `WL-Converse c n lE uE d l u R` for every R, from `IsArchimedean`, lE ≤ uE and l ≤ u; the grid `Net` of every mesh 1/[1+ k ] (reference graphs: base-(K + 1) digits on a grid of the boxes, the layout idx a u = a·n + u with division and remainder proved without `NonZero`) | `UAT.Graph.GridNet` (with `UAT.Graph.{Digits, GridArr}`) | 8 (done) |
 | Transformers (mean-pooling attention, Q = K = 0) are universal in the sup norm for uniformly continuous equivariant sequence-to-sequence targets (fixed length n); with positional encodings, for all such targets | `UAT.Transformer.{Equivariant, Positional}` (done: `relu-transformer-equivariant`, `relu-transformer-pos`) | 6 |
 | The same for the compiled `NN.Transformer` models | `UAT.Link.Transformer` (done: `transformer-equivariant-nn`, `transformer-pos-nn`) | 6 |
 
@@ -1357,6 +1369,138 @@ converse in step 8 is for fixed depth); deep sets with latent dimension
 N (`UAT.Poly.Symmetric`: power sums p₁, …, p_N, Newton's identities,
 coefficients by phase 7's finite differences).
 
+**Phase 8: the WL converse.** *Statement settled and proved for every R, 2026-12-21.*
+Phase 5 proved that targets with R rounds are constant on R-round
+refinement classes (`mp-wl`). The converse needs a hypothesis that is
+usable constructively.
+
+*The statement* (`UAT.Graph.Converse`, quoted):
+```
+WL~ᴳ n c d R δ E E′ h h′     -- WLᴳ with "‖·‖∞ ≤ δ" in place of "≈", the same δ at every level,
+                             -- and without the component "also agreed at the previous level"
+WLModulus c n lE uE d l u R G =
+  Σ[ ω ∈ (ℕ → ℕ) ] ∀ m E E′ x x′ → E, E′ in the edge box → x, x′ in the state box →
+    WL~ᴳ n c d R 1/[1+ ω m ] E E′ x x′ → ∣ G E x - G E′ x′ ∣ ≤ 1/[1+ m ]
+WL-Converse c n lE uE d l u R =
+  ∀ G → WLModulus … R G → ∀ m → Σ[ T ∈ MP c n lE uE d l u ]
+    (roundsᵗ T ≡ R × ∀ E x in the boxes → ∣ G E x - ⟦ T ⟧ᵐᵖ E x ∣ ≤ 1/[1+ m ])
+```
+*Why this hypothesis.*
+- Plain constancy on exact classes is too weak to use: it gives no bound
+  from "nearly refinement-equivalent" to "nearly equal values", and a
+  uniform approximation needs exactly that. Classically, on compact
+  boxes, the two are equivalent (a sequence of δ-related pairs with
+  δ → 0 has a convergent subsequence, the bijections being finite).
+  Constructively the modulus is the "modulus of injectivity" that §5
+  asked for, stated as a hypothesis instead of derived.
+- It is the right strength: `wl-modulus-mp` shows every message-passing
+  target with R rounds satisfies it (induction on the target;
+  `step~`: one round turns agreement up to δ after r + 1 rounds into
+  agreement up to 1/[1+ e ] of the new states after r, with δ below
+  G's modulus at e and below 1/[1+ e ]; the bijection is the same at
+  every round, and G's symmetry absorbs the matching). So the
+  statement is sharp.
+- It implies the properties one expects (`modulus-wl`: constancy on
+  exact classes, as `WL⇒WL~` makes exact agreement agree up to every
+  δ; with π = id, uniform continuity; with a relabelling, invariance),
+  so none is assumed separately.
+- *No self component.* `WL`'s step also asks that v and v′ agreed at
+  the previous level. A round of a message-passing target sees only the
+  messages (E v w, h w), not v's own state, unless the edge features
+  mark the self loop. The refinement that message passing can compute
+  is the one without that component, and it is the one the converse
+  needs (the distances below carry no self term). It is coarser than
+  `WL`, so the hypothesis is stronger and `WL⇒WL~` still holds.
+- One δ at every level rather than δ_r per round: equivalent up to the
+  composition of moduli, and the induction is simpler. R rounds, not n:
+  refinement stabilises after at most n rounds, so R = n covers every
+  graph. A hash of colours on a grid is not used: it would make the
+  class of targets depend on the grid (phase 5).
+
+*The proof for R = suc R′* (`converse-net`), by distances to reference
+graphs; no inverse of a hash, so no injective multiset encoding.
+1. `UAT.Graph.Perm`: `goodB n f`, a Boolean test that f is a permutation
+   of [n] (into, injective, onto), with `goodB⇒IsPerm` (an inverse is
+   found by the bounded search that the test certifies) and
+   `IsPerm⇒goodB`, composition and inverse of `IsPerm`.
+2. `UAT.Graph.Match`: `matchD n t cost y`, the minimum over all maps
+   [n] → [n] (`Fun`: one entry at a time, no lists) of the largest cost
+   `cost j (y (f j))`, with maps failing `goodB` counting as t, and the
+   value clamped to t. Proved: `match-≤σ` (a permutation bounds it),
+   `match-≤t`, `0≤match`, `match-perm`/`match-sym` (symmetric in the
+   messages), `match-sound` (matchD < δ ≤ t gives a permutation with
+   every cost < δ), `match-lip` (costs within ε give distances within ε).
+   Also `maxᵗ`, `supᵗ`, `minᵗ` with their lemmas.
+3. `UAT.Graph.Ref`: layouts (`Layout n`: the coordinate idx a u of
+   node u of reference graph a, and a decoding), the costs
+   `cost¹` (first round: edge and node features against the reference
+   node's neighbours) and `cost²` (later rounds: edge feature, and the
+   state read at the neighbour's coordinate), both 1-Lipschitz.
+4. `UAT.Graph.RefRounds`: the rounds G¹, G² and the states
+   `st r E x`; `st-complete`: WL~ (r + 1) δ (Ea a) E … u v ⇒
+   st r E x v (idx a u) ≤ δ, and `st-sound`: that coordinate < δ ≤ 1 ⇒
+   WL~ (r + 1) δ … u v. So a state coordinate measures refinement up to
+   δ against a reference node.
+5. `UAT.Graph.RefMP`: G¹ and G² are message-passing rounds (`Gen`:
+   symmetric, uniformly continuous with modulus id, into [0, 1]ᵏ), the
+   target `Target.full R′ ρ` (round 1, R′ rounds, a readout ρ) with
+   `rounds-full` and `sem-full : ⟦ full ⟧ᵐᵖ E x ≡ ρ (st R′ E x)`.
+6. `UAT.Graph.ConverseNet`: `Net δ` (a layout, reference graphs in the
+   boxes, and `cover`: every graph in the boxes is, under ¬¬, within δ of
+   one node for node), the readout
+   ρ s = max_a (F(Ea a, xa a) − Λ · D_a s) with D_a the matching
+   distance of the final states to the reference nodes of a, a bound
+   Mn for F from a coarse net (`bounded`), and `converse-net`. The error
+   analysis: a reference term is at most F x + ε when D_a < δ_w (the
+   modulus applies) or when D_a > δ_h = δ_w/2 (then Λ·D_a ≥ 2Mn + 1
+   makes the term negative enough); and F x ≤ ρ + ε because the net
+   point a₀ near x has D_{a₀} ≤ δ_c (`Dg-complete`) and Λ·δ_c ≤ ε. Λ,
+   δ_h and the net's fineness are explicit natural-number moduli
+   (`_⊗_`). The case split between the two uses cotransitivity; the
+   cover is used under `¬¬-≤`.
+
+*Proved (the pieces).* `wl-modulus-mp`, `modulus-wl`, `WL⇒WL~`, `converse-0 : IsArchimedean
+→ … → (∀ i < d, l i ≤ u i) → ∀ E₀ in the box → WL-Converse c n lE uE d l u 0`
+(T = readoutᵗ (λ x → G E₀ (clampᵀ x)); the clamp makes the readout
+symmetric and uniformly continuous on all of Aⁿᵈ), and
+```
+converse-net : IsArchimedean → (∀ k → Net c n d lE uE l u 1/[1+ k ]) → ∀ R′ →
+               WL-Converse c n lE uE d l u (suc R′)
+```
+*The nets* (`UAT.Graph.{Digits, GridArr, GridNet}`; no hypothesis is left):
+- `Digits`: division and remainder by recursion on the dividend
+  (`dm d j = (j / suc d, j % suc d)`, `dmz` for any divisor), with
+  `dm-at` (`dm d (q·suc d + r) ≡ (q, r)`), `dm-ok`, `dmz-lt`; base
+  digits `dig`, `enc` (the number with given digits), `dig-enc` and
+  `enc-lt`. No `NonZero`.
+- `GridArr`: for an array f r i (rows r < R, columns i < C) with column
+  boxes [lo i, hi i], and ε = 1/[1+ k ], the grid points
+  `ref i m = (lo i + m·ε) ⊓ hi i` (in the box, by the clamp); `cell-close`
+  (a cell of width ε of (z − lo)/ε gives a grid point within ε, with
+  `∣x-t⊓u∣≤`); `widths` (a natural number bounding the widths, from
+  `IsArchimedean`); and `Arr.arr`: every array in the box is, under ¬¬,
+  within ε entrywise of the grid array of a digit string
+  a < (K + 1)^(R·C), K = W·(k + 1), by `Histogram.cells` over the
+  flattened entries (decoded with `dmz`).
+- `GridNet`: the layout `idx a u = a·n + u`, `dec = dmz n`; `net`: the
+  reference graph a has edge coordinate (v, w, i) the grid point of digit
+  (v·n + w)·c + i of a mod P and node coordinate (v, i) that of digit
+  v·d + i of a div P (P = (K_E + 1)^(n·n·c), N = (K_X + 1)^(n·d) · P),
+  and the cover is the two array covers with a = aX·P + aE.
+  `wl-converse : IsArchimedean → ∀ c n lE uE d l u → (∀ i < c, lE i ≤ uE i) →
+  (∀ i < d, l i ≤ u i) → ∀ R → WL-Converse c n lE uE d l u R`: R = 0 is
+  `converse-0` with the graph that is lE everywhere, R = suc R′ is
+  `converse-net` with `net`.
+- The number of reference graphs, and so the state dimension, is
+  (K + 1)^(n²c + nd): irrelevant to the theorem, prohibitive to run.
+
+*Other routes, not recommended.* (a) Stone–Weierstrass, as Azizian and
+Lelarge: needs the same separation, classically. (b) Factor F through
+the refinement map and approximate the factor: needs a continuous
+inverse of the multiset encoding with a modulus (power sums and
+Newton's identities, phase 4 "later"); more analysis, and no gain,
+since the distances already separate.
+
 ## 5. Risks and open questions
 
 - **Locating x on the grid** is not decidable. Every use must sit
@@ -1374,14 +1518,19 @@ coefficients by phase 7's finite differences).
   arguments, which with `⊔-lub` makes it the lattice join. IEEE
   `maximumf` returns one of its arguments (−0 and +0 are equal in a
   model), so it satisfies the law away from NaN (PLAN.md §1.8).
-- **The WL converse (open).** Azizian and Lelarge prove that MPNNs
-  are dense in the continuous functions constant on 1-WL classes by a
-  Stone–Weierstrass theorem for separating classes. Constructively,
-  a target constant on refinement classes factors through the
-  refinement map, but a modulus for the factor needs a modulus of
-  injectivity for the refinement map on the compact input set. One
-  route: injective continuous multiset encodings (power sums, phase 4
-  "later") with explicit inverse moduli.
+- **The WL converse (phase 8: done, `wl-converse`).** Azizian
+  and Lelarge prove that MPNNs are dense in the continuous functions
+  constant on 1-WL classes by a Stone–Weierstrass theorem for separating
+  classes. Constructively, a target constant on refinement classes
+  factors through the refinement map, but a modulus for the factor needs
+  a modulus of injectivity on the compact input set. Phase 8 takes that
+  modulus as the hypothesis (`WLModulus`), proves it necessary
+  (`wl-modulus-mp`), and proves R > 0 by distances to a finite net of
+  reference graphs (`converse-net`), which avoids injective multiset
+  encodings. The net is a grid of the boxes, enumerated by base-(K + 1)
+  digits (`UAT.Graph.GridNet`). Risk: none for the statement; the
+  state dimension is (K + 1)^Z · n, which is irrelevant to the theorem
+  and prohibitive to run.
 - **Activations must respect ≈ (phase 7).** `deep-transfer` asks
   `Cong σ`: the σ-network built from a ReLU network applies σ to
   arguments that are only ≈ to the ones in the proof. Every concrete

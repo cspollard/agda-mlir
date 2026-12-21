@@ -28,8 +28,8 @@
 --                               rounds (relu-mpnn), in an Archimedean
 --                               field (Within-all⇒≈)
 --
--- The converse (every continuous target constant on refinement classes
--- is a message-passing target, or a limit of them) is open: UAT.md §5.
+-- The converse (a target with a modulus for refinement is a limit of
+-- message-passing targets) is UAT.Graph.Converse: UAT.md §4, phase 8.
 ------------------------------------------------------------------------
 
 open import Algebra.Core using (Op₁; Op₂)

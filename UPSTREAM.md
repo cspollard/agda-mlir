@@ -101,6 +101,14 @@ the code. Factorization.md §2 and UAT.md §6 point here.
 | `⊔-unique` | `Upstream.Lattice.Properties` | `Data.Real.Abstract.Lattice.Properties` | `Semantics.Lawful.⊔≈∨` | an upper bound below every strict upper bound is the join |
 | `≤⊎>-¬¬` | `Upstream.Order.Properties` | `Data.Real.Abstract.Order.Properties` | `UAT.PL.Interval` | ¬¬ (x ≤ y ⊎ y < x), for any pseudo-order |
 | `¬¬-≤` | `Upstream.Order.Properties` | `Data.Real.Abstract.Order.Properties` | `UAT.PL.Interval` | a ≤ goal may use a ¬¬ hypothesis |
+| `≤-shift` | `Upstream.Field.Abs` | `Data.Real.Abstract.Field.Abs` | `UAT.Graph.Ref`, `UAT.Graph.ConverseNet` | ∣ x − y ∣ ≤ c ⇒ x ≤ y + c |
+| `≤-shift⁻¹` | `Upstream.Field.Abs` | `Data.Real.Abstract.Field.Abs` | `UAT.Graph.Ref` (`∣x-y∣≤⇐`) | x ≤ y + c ⇒ x − y ≤ c |
+| `∣x-y∣≤⇐` | `Upstream.Field.Abs` | `Data.Real.Abstract.Field.Abs` | `UAT.Graph.RefMP`, `UAT.Graph.ConverseNet` | x ≤ y + c and y ≤ x + c ⇒ ∣ x − y ∣ ≤ c |
+| `x≤x+y` | `Upstream.Field.Properties` | `Data.Real.Abstract.Field.Properties` | `UAT.Graph.Match`, `UAT.Graph.ConverseNet` | 0 ≤ y ⇒ x ≤ x + y |
+| `x-y≤x` | `Upstream.Field.Properties` | `Data.Real.Abstract.Field.Properties` | `UAT.Graph.ConverseNet` | 0 ≤ y ⇒ x − y ≤ x |
+| `x-y≤x-z+c` | `Upstream.Field.Properties` | `Data.Real.Abstract.Field.Properties` | `UAT.Graph.ConverseNet` | z ≤ y + c ⇒ x − y ≤ (x − z) + c |
+| `⊔-mono-≤` | `Upstream.Lattice.Properties` | `Data.Real.Abstract.Lattice.Properties` | `UAT.Graph.Match` | x ≤ y ⇒ u ≤ v ⇒ x ⊔ u ≤ y ⊔ v (agda-reals has it only for its Bishop reals) |
+| `⊓-mono-≤` | `Upstream.Lattice.Properties` | `Data.Real.Abstract.Lattice.Properties` | `UAT.Graph.Match` | likewise for ⊓ |
 
 `Upstream.Order.Properties` takes an `IsPseudoOrder`, while agda-reals'
 `Order.Properties` has no module parameter; on the way up its lemmas go

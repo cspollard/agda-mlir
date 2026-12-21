@@ -5,6 +5,7 @@
 -- (UPSTREAM.md).  Same parameter as the target module.
 --
 --   x≤y⇒x⊔y≈y, y≤x⇒x⊔y≈x, x≤y⇒x⊓y≈x, y≤x⇒x⊓y≈y
+--   ⊔-mono-≤, ⊓-mono-≤   monotone in both arguments
 --             a join (meet) of comparable elements is the larger
 --             (smaller) one
 --   ⊔-unique  an upper bound of x and y below every strict upper bound
@@ -38,3 +39,9 @@ y≤x⇒x⊓y≈y {x} {y} y≤x = ≤-antisym′ (x⊓y≤y x y) (⊓-glb y≤x 
 ⊔-unique {x} {y} {m} x≤m y≤m least = ≤-antisym′
   (λ j<m → irrefl Eq.refl (least (≤-<-trans (x≤x⊔y x y) j<m) (≤-<-trans (y≤x⊔y x y) j<m)))
   (⊔-lub x≤m y≤m)
+
+⊔-mono-≤ : ∀ {x y u v} → x ≤ y → u ≤ v → (x ⊔ u) ≤ (y ⊔ v)
+⊔-mono-≤ {x} {y} {u} {v} x≤y u≤v = ⊔-lub (≤-trans x≤y (x≤x⊔y y v)) (≤-trans u≤v (y≤x⊔y y v))
+
+⊓-mono-≤ : ∀ {x y u v} → x ≤ y → u ≤ v → (x ⊓ u) ≤ (y ⊓ v)
+⊓-mono-≤ {x} {y} {u} {v} x≤y u≤v = ⊓-glb (≤-trans (x⊓y≤x x u) x≤y) (≤-trans (x⊓y≤y x u) u≤v)

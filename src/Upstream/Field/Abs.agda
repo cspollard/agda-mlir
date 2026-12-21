@@ -13,6 +13,8 @@
 --   ∣x⊔u-y⊔u∣≤  likewise from below
 --   ∣x-clamp∣≤  clamping t into [l, u] ∋ x keeps it as close to x
 --   ∣-∣-tri     the triangle inequality for distances
+--   ≤-shift, ≤-shift⁻¹   ∣ x − y ∣ ≤ c ⇒ x ≤ y + c, and x ≤ y + c ⇒ x − y ≤ c
+--   ∣x-y∣≤⇐    x ≤ y + c and y ≤ x + c ⇒ ∣ x − y ∣ ≤ c
 --   #0⇒0<∣x∣    x # 0 ⇒ 0 < ∣ x ∣ (the converse of agda-reals' 0<∣x∣⇒#0)
 ------------------------------------------------------------------------
 
@@ -36,7 +38,7 @@ open IsOrderedHeytingField F
 open import Data.Real.Abstract.Field.Abs F L
   using (∣_∣; ∣+∣≤; ∣*∣≤; ∣∣≤-nonneg; ≤⇒0≤-; ∣∣≤-resp-≈; ∣∣≤-intro; ∣∣≤-upper; ∣∣≤-lower; 0≤bound;
          x≤∣x∣; -x≤∣x∣; -0≈0; ∣∣-cong; ∣x*y∣≈∣x∣*∣y∣; ∣x-y∣≈∣y-x∣)
-open import Data.Real.Abstract.Field.Properties F using (+-mono-≤; +-mono-≤ˡ; -‿anti-≤; -‿anti-<; square-nonneg)
+open import Data.Real.Abstract.Field.Properties F using (+-mono-≤; +-mono-≤ˡ; -‿anti-≤; -‿anti-<; square-nonneg; x-y+y≈x; +-reflects-≤)
 open import Upstream.Field.Properties F using (≤⇒-≤0)
 open import Upstream.Lattice.Properties L using (x≤y⇒x⊓y≈x; y≤x⇒x⊓y≈y; x≤y⇒x⊔y≈y; y≤x⇒x⊔y≈x)
 open import Upstream.Order.Properties isPseudoOrder using (≤⊎>-¬¬; ¬¬-≤)
@@ -137,3 +139,16 @@ convex {ρ} {p} {q} {ε} 0≤ρ ρ≤1 p≤ q≤ =
 
   neg : x < 0# → 0# < ∣ x ∣
   neg x<0 = <-≤-trans {0#} {(- x)} {∣ x ∣} (<-respˡ-≈ -0≈0 (-‿anti-< x<0)) (-x≤∣x∣ x)
+
+≤-shift : ∀ {x y c} → ∣ x - y ∣ ≤ c → x ≤ (y + c)
+≤-shift {x} {y} {c} h =
+  ≤-respˡ-≈ (x-y+y≈x x y) (≤-respʳ-≈ (+-comm c y) (+-mono-≤ y (∣∣≤-lower h)))
+
+≤-shift⁻¹ : ∀ {x y c} → x ≤ (y + c) → (x - y) ≤ c
+≤-shift⁻¹ {x} {y} {c} h =
+  +-reflects-≤ y (≤-respˡ-≈ (sym (x-y+y≈x x y)) (≤-respʳ-≈ (+-comm y c) h))
+
+∣x-y∣≤⇐ : ∀ {x y c} → x ≤ (y + c) → y ≤ (x + c) → ∣ x - y ∣ ≤ c
+∣x-y∣≤⇐ {x} {y} {c} p q =
+  ∣∣≤-intro (≤-shift⁻¹ p)
+            (≤-respˡ-≈ (solve 2 (λ X Y → (Y :- X) := :- (X :- Y)) refl x y) (≤-shift⁻¹ q))

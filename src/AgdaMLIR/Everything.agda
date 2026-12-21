@@ -219,6 +219,16 @@ import UAT.Graph.Base
 import UAT.Net.Graph
 import UAT.Graph.MPNN
 import UAT.Graph.WL
+import UAT.Graph.Converse
+import UAT.Graph.Perm
+import UAT.Graph.Match
+import UAT.Graph.Ref
+import UAT.Graph.RefRounds
+import UAT.Graph.RefMP
+import UAT.Graph.ConverseNet
+import UAT.Graph.Digits
+import UAT.Graph.GridArr
+import UAT.Graph.GridNet
 import UAT.Act.Base
 import UAT.Act.Layer
 import UAT.Act.Transfer

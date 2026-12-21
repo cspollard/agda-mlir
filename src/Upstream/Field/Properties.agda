@@ -12,6 +12,9 @@
 --   0<+⇒0<⊎0<  0 < x + y → 0 < x ∨ 0 < y   (cotransitivity)
 --   0<*0<      0 < x → 0 < y → 0 < x · y
 --   ⁻¹-anti-≤  0 < x → x ≤ y → y⁻¹ ≤ x⁻¹
+--   x≤x+y      0 ≤ y → x ≤ x + y
+--   x-y≤x      0 ≤ y → x − y ≤ x
+--   x-y≤x-z+c  z ≤ y + c → x − y ≤ (x − z) + c
 ------------------------------------------------------------------------
 
 open import Algebra.Core using (Op₁; Op₂)
@@ -23,11 +26,18 @@ module Upstream.Field.Properties
   {_+_ _*_ : Op₂ A} { -_ : Op₁ A} {0# 1# : A}
   (F : IsOrderedHeytingField _≈_ _#_ _+_ _*_ -_ 0# 1# _<_) where
 
+open import Algebra.Bundles using (CommutativeRing)
+open import Data.Integer.Base using (+_)
 open import Data.Sum.Base using (_⊎_; inj₁; inj₂; [_,_]′)
 
 open IsOrderedHeytingField F
+private
+  CR : CommutativeRing a ℓ
+  CR = record { isCommutativeRing = isCommutativeRing }
+
+open import Data.Real.Abstract.Solver.Ring CR
 open import Data.Real.Abstract.Field.Properties F
-  using (*-⁻¹-cancelʳ; ⁻¹-inverse; ⁻¹-inverseˡ; 0<⇒0<⁻¹; 0<⇒#0; _⁻¹[_]; +-mono-<-≤; +-mono-≤; +-mono-≤ˡ; *-mono-≤-nonneg; +-reflects-<; *-mono-<-pos)
+  using (x-y+y≈x; +-reflects-≤; *-⁻¹-cancelʳ; ⁻¹-inverse; ⁻¹-inverseˡ; 0<⇒0<⁻¹; 0<⇒#0; _⁻¹[_]; +-mono-<-≤; +-mono-≤; +-mono-≤ˡ; *-mono-≤-nonneg; +-reflects-<; *-mono-<-pos)
 
 0<+0≤ : ∀ {x y} → 0# < x → 0# ≤ y → 0# < (x + y)
 0<+0≤ p q = <-respˡ-≈ (+-identityˡ 0#) (+-mono-<-≤ p q)
@@ -77,3 +87,18 @@ x[1-x]≤1 {x} 0≤x x≤1 =
 
   bx≤1 : (iy * x) ≤ 1#
   bx≤1 = ≤-respˡ-≈ (*-comm x iy) (≤-respʳ-≈ (⁻¹-inverse q) (*-mono-≤-nonneg 0≤iy x≤y))
+
+x≤x+y : ∀ {x y} → 0# ≤ y → x ≤ (x + y)
+x≤x+y {x} {y} 0≤y = ≤-respˡ-≈ (+-identityʳ x) (+-mono-≤ˡ x 0≤y)
+
+x-y≤x : ∀ {x y} → 0# ≤ y → (x - y) ≤ x
+x-y≤x {x} {y} 0≤y =
+  ≤-respʳ-≈ (+-identityʳ x)
+    (+-mono-≤ˡ x (≤-respˡ-≈ (solve 1 (λ Y → (con (+ 0) :- Y) := (:- Y)) refl y) (≤⇒-≤0 0≤y)))
+
+x-y≤x-z+c : ∀ {x y z c} → z ≤ (y + c) → (x - y) ≤ ((x - z) + c)
+x-y≤x-z+c {x} {y} {z} {c} h =
+  +-reflects-≤ y
+    (≤-respˡ-≈ (sym (x-y+y≈x x y))
+      (≤-respʳ-≈ (solve 4 (λ x y z c → ((x :- z) :+ (y :+ c)) := (((x :- z) :+ c) :+ y)) refl x y z c)
+        (≤-respˡ-≈ (x-y+y≈x x z) (+-mono-≤ˡ (x - z) h))))
