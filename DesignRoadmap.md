@@ -209,9 +209,13 @@ on a branch.
    `AD.Forward.Linalg.Theory` proves it for `fusion` and `mfusion`, with
    the corollaries for `fuse`, `mfuse` and the emitted forward program
    (`D-≈`). Not done: the syntactic statement (`D f ≈ D g` in a theory
-   on the target, which would need pair-fusion axioms for `MapPair`),
-   the reverse mode (`Rᵉ`, on the full signature, which has no theory),
-   and fusion applied to the derivative itself.
+   on the target, which would need pair-fusion axioms for `MapPair`).
+   **Also done 2026-12-21: the full signature and reverse mode**
+   (`Signature.Full.Theory`, `AD.Full.Theory`): the same two axioms at
+   the linalg generators of Σ, and `grad-≈`: equal programs have
+   gradients that pair the same with every direction (by adjointness,
+   `rev-adjoint-Def`). Fusion applied to the derivative itself is not
+   run by any program (measurements in PLAN.md §4).
 
 ### Phase 4 in detail
 

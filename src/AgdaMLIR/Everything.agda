@@ -20,6 +20,8 @@ import AD.Forward.CorrectRel
 import AD.Forward.Linalg
 import AD.Forward.Linalg.Syntax
 import AD.Forward.Linalg.Theory
+import AD.Full.Theory
+import Signature.Full.Theory
 import AD.Forward.Tangent
 import AD.Forward.Body.Syntax
 import Syntax.Free.Category
