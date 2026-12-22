@@ -1117,7 +1117,9 @@ The other audit items are not planned: see "Future possibilities"
 below.
 
 **C. Trust, reproducibility and reach** ("Reach and impact" below):
-1. docs/TRUST.md (what is proven, what is trusted), then a paper;
+1. [docs/TRUST.md](docs/TRUST.md) (done 2026-12-22), then a paper;
+   the page records two gaps: no model of `LawfulReal` is constructed,
+   and no one theorem composes the gradient and codegen results;
 2. reproducible builds (Nix or a container) and CI that runs the
    emitted code (`test-io`, `test-grad`);
 3. a tutorial (unblocked: ergonomics is done);
@@ -2431,6 +2433,8 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 - CSE inside region bodies.
 
 ## 5. Status
+
+**2026-12-22 (§4, "Open work" C):** [docs/TRUST.md](docs/TRUST.md) states what is proven, what the theorems assume and what is trusted.
 
 **2026-12-22 (§4, "Open work" B):** `Syntax.Free.Share` no longer counts dead bindings as readers (gradient tests 347 → 342 `linalg.generic`); why the rest do not fuse is recorded under B.
 

@@ -77,6 +77,7 @@ program = compileᴾ do
 | Document | What it covers |
 |---|---|
 | [README.md](README.md) | Setup, make targets, layout (this file) |
+| [docs/TRUST.md](docs/TRUST.md) | What is proven, what the theorems assume, and what is trusted |
 | [docs/STYLE.md](docs/STYLE.md) | Agda style rules, resource limits, proof conventions, the pre-commit checklist |
 | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | How to measure, how the pipeline and schedule work, how to add a schedule rule, current numbers |
 | [docs/SIMPLIFY.md](docs/SIMPLIFY.md) | The simplifying dagger `_ᵀˢ`: every rewrite and fusion rule, what is deliberately not a rule, and how the proofs line up |

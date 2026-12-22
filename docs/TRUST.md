@@ -1,0 +1,108 @@
+# What is proven, and what is trusted
+
+In one sentence: the programs, their rewrites and their derivatives are
+proven correct over abstract scalars, up to and including the SSA blocks
+of pure programs; turning those blocks into text and then into a binary,
+running effects, and floating-point arithmetic are trusted and tested.
+
+## What is proven
+
+Everything here is machine-checked by `make check`. All modules are
+`--without-K --safe` except `Driver.Main`, so there are no postulates.
+
+"Reference semantics" means the interpretation of a program as an
+ordinary function (`Semantics.Reference`, with
+`Signature.Linalg.Reference` for tensor operations). It is the
+definition of what a program means.
+
+| Claim | Where |
+|---|---|
+| A named term compiles to a morphism that means what the term means | `Syntax.Term.Sound` (`compile-sound`) |
+| The same for effectful programs written with `do` | `Syntax.Prog.Term.Sound` |
+| The SSA block generated for a pure program, after common-subexpression elimination, computes the reference semantics | `Codegen.Correct` (`correct`), `Codegen.CSE` (`cse-correct`) |
+| The fusion passes return an equal program | `Signature.Linalg.Fuse` and `MapFuse` (`fuse-≈`, `mfuse-≈`), `Signature.Full.Theory` (also `fuseˢ-≈`) |
+| Equal programs have equal values, forward derivatives and gradient pairings | `AD.Full.Theory` |
+| The reverse derivative is the transpose of the forward one: ⟨r (x, b), v⟩ ≈ ⟨b, T f x v⟩ | `AD.Full.Lin.Domain` (`rev-adjoint-Def`) |
+| Fusing the derivative does not change what it pairs to | `AD.Full.Theory` (`dot-fuseˢ`) |
+| The forward derivative is the true derivative, so the reverse derivative computes the true gradient | `AD.Full.Deriv` (`deriv`, `reverse-deriv`, `gradient¹`) |
+| The same for the MNIST training loss, assuming only that each row of logits has a strict maximum | `NN.Loss.Deriv` (`loss-gradient`) |
+| An Adam step follows the published formulas, entry by entry | `NN.Adam` (`adam-entry`) |
+| The networks the compiler builds are universal approximators | [UAT.md](../UAT.md) |
+
+`grad`, the function training calls (`AD.Select`), is the reverse
+derivative `Rᵉ` followed by the fusion pass `fuseˢ`. No single theorem
+covers the whole chain from a program to its gradient's SSA block: it is
+`reverse-deriv`, then `dot-fuseˢ`, then `cse-correct`.
+
+### What the theorems assume
+
+- **A lawful model of the scalars.** The theorems hold for any scalars
+  satisfying `LawfulReal` (an ordered Heyting field with `exp`, `log`,
+  `√`, `max`; `Semantics.Lawful`). The derivative theorems also need
+  `LawfulDeriv` (Archimedean, trigonometric laws), and `LawfulTies`
+  (the behaviour of `max` and `≥` at ties). **This repository does not
+  construct such a model.** agda-reals has constructions of the reals
+  (Bishop reals among them), but nothing here shows that one of them
+  satisfies these records, so the claim that the assumptions can be met
+  rests on the mathematics and not on a checked instance.
+- **A domain.** `÷`, `log` and `√` need their arguments away from the
+  bad points, and `max` needs no tie, throughout the interval
+  considered. `rev-adjoint-Def` needs the program to be defined at the
+  point (`Def`).
+- **Float types only.** The pairing ⟨ , ⟩ is zero at integer and index
+  types, so the gradient theorems say nothing about them.
+- `grad` returns `nothing` for a program it cannot differentiate; the
+  theorems apply when it returns a result.
+
+## What is trusted
+
+### To believe the theorems
+
+- Agda's type checker, with `--safe --without-K`.
+- That the statements say what you want: the reference semantics, the
+  definition of derivative (agda-reals' `IsDerivative`), the domain
+  predicates and the law records. The definitions come from this
+  repository, agda-reals, the standard library and agda-categories.
+
+### To believe that a binary does what was proven
+
+None of the following is verified.
+
+| Step | What could go wrong | How it is checked |
+|---|---|---|
+| GHC and Agda's GHC backend build the generator; `Driver.Main` uses IO primitives | The generator does not run the Agda definitions faithfully | The tests below |
+| Each primitive prints its own MLIR (`Codegen.Emit`, `printLinalg` and the other printers in `Signature.*`) | The text does not mean what the primitive means. Nothing relates MLIR text to a semantics | The tests below |
+| The handler for effectful programs (`Codegen.Prog`): loops, branches, file I/O, printing | Effects happen in the wrong order or not at all. The handler has no correctness proof | `make test-io` compares output, files and exit code with the reference handler |
+| Raw MLIR generators (`Signature.Raw`) | Anything: unchecked by design | `make raw` |
+| MLIR passes, the transform schedule (`runtime/linalg.transform.mlir`), `opt`, `llc`, `clang`, the platform's libm | Miscompilation | The tests below |
+| The C runtime (`runtime/rt.c`), including its number parser | Data read or written wrongly | `make test-io`, the MNIST runs |
+| Floating point | The proofs are over abstract reals. Rounding, overflow, NaN and signed zeros are outside every theorem; `llc` also contracts `a·b + c` into a fused multiply-add | [PLAN.md §1.8](../PLAN.md) lists every known deviation |
+
+### Not proven at all
+
+- That the training loop (`NN.Loop.program`) is stochastic gradient
+  descent on the loss.
+- Anything about the random number generators: they have no laws, so
+  initialisation and shuffling are tested statistically and against a
+  NumPy replay.
+- Anything about forward-mode or reverse-mode differentiation through
+  the loops of an effectful program.
+- Performance.
+
+## What the tests cover
+
+The oracle (`Semantics.Float`) is the reference semantics run on Agda's
+floats. Agreement is within a tolerance, on the programs tested.
+
+| Target | Compares |
+|---|---|
+| `make test-random` | Random well-typed scalar programs, compiled, against the oracle |
+| `make test-linalg` | Tensor programs, compiled, against the oracle |
+| `make test-grad` | Gradients against finite differences (in the oracle), and compiled gradients against the oracle |
+| `make test-io` | Compiled effectful programs against the reference handler |
+| `make test-rng` | Generators and permutations against the oracle and NumPy |
+| `make mnist`, `make mnist-train*` | Inference and training against NumPy |
+
+CI (`.github/workflows/check.yml`) type-checks the tree and publishes the
+HTML. It does not compile or run any emitted code: the tests above run
+only where someone runs them.
