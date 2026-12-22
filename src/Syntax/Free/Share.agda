@@ -15,7 +15,7 @@
 -- using the cartesian laws only.  Identical bindings are merged as they
 -- are added (a derivative writes many values twice, which code
 -- generation would merge later anyway).  Who reads each binding is then
--- counted, and the list is rebuilt: as each binding is added, the rules of
+-- counted, not counting dead bindings, and the list is rebuilt: as each binding is added, the rules of
 -- Syntax.Free.Rewrite are offered  σ ∘ g,  where g is the arguments with
 -- one of them replaced by its definition, if that binding has only one
 -- reader (inlining a shared one would compute it again); each argument is
@@ -181,13 +181,14 @@ private
   reads ls (‵ l)   = λ ns → maybe′ (_∷ ns) ns (binding ls l)
   reads ls (a , b) = λ ns → reads ls a (reads ls b ns)
 
-  readsˡ : Lets Γ₀ Γ → List ℕ → List ℕ
-  readsˡ ε             ns = ns
-  readsˡ (bind ls _ w) ns = readsˡ ls (reads ls w ns)
-
   occurrences : ℕ → List ℕ → ℕ
   occurrences n []       = 0
   occurrences n (m ∷ ms) = if m ≡ᵇ n then suc (occurrences n ms) else occurrences n ms
+
+  readsˡ : Lets Γ₀ Γ → List ℕ → List ℕ
+  readsˡ ε             ns = ns
+  readsˡ (bind ls _ w) ns =
+    readsˡ ls (if occurrences (size ls) ns ≡ᵇ 0 then ns else reads ls w ns)
 
   once : List ℕ → ℕ → Bool
   once ns n = occurrences n ns ≤ᵇ 1

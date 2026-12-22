@@ -1096,11 +1096,17 @@ stopped code generation from sharing them, and MLP training went from
 2.5 s to 3.1 s), and seeing through bindings (the tree passes
 `fuse`/`mfuse` reach almost nothing in derivative code).
 
-Left: 62 single-reader map producers in the gradient tests still
-feed a map or a reduction (broadcasts, and maps in the max and
-softmax derivatives); not diagnosed.  Readers are counted before
-rewriting and dead bindings stay in the program, so a value that
-loses a reader by rewriting is not inlined; that may be the cause.
+Readers are counted over live bindings only (347 → 342).
+
+Left, diagnosed 2026-12-22: most single-reader producers that still do
+not fuse are sums over no axes.  Derivative code writes a `scatterᵃ`
+along the index map for a broadcast that did not broadcast, `sfusion`
+makes a `mapReduce` of it, and `mfusion` takes `map` producers only.
+Rewriting these back to the `map` takes the gradient tests to 295
+(measured), but the rule needs `x + 0 = x`, which abstract scalars give
+up to `≈`, while `AD.Full.Theory` compares values with `≡`.  Emitting no
+sum in `AD.Full.Lin.Eval` needs the same law.  Not done.  The printer
+already emits these without the addition, so MLIR's own fusion sees maps.
 
 Cost: generating the gradient test programs takes about 1.5 s.  Two
 things `Share` needs for that (30 s without them): a renaming of wires
@@ -2425,6 +2431,8 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 - CSE inside region bodies.
 
 ## 5. Status
+
+**2026-12-22 (§4, "Open work" B):** `Syntax.Free.Share` no longer counts dead bindings as readers (gradient tests 347 → 342 `linalg.generic`); why the rest do not fuse is recorded under B.
 
 **2026-12-21 (more fusion rules; §4, "Open work" B):** a producer at any argument, a `mapReduce` consumer, and projection `scatterᵃ` as a reduction, each proved to keep values and derivatives. `Share` now offers reduction rules the bare producer: before this, reduction fusion never fired inside `grad`. Gradient test programs: 610 `linalg.generic` unfused, 508 before, 347 now.
 
