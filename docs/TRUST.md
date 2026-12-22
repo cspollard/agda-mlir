@@ -27,6 +27,7 @@ definition of what a program means.
 | The forward derivative is the true derivative, so the reverse derivative computes the true gradient | `AD.Full.Deriv` (`deriv`, `reverse-deriv`, `gradient¹`) |
 | The same for the MNIST training loss, assuming only that each row of logits has a strict maximum | `NN.Loss.Deriv` (`loss-gradient`) |
 | All of the above for a loss at once: the SSA block generated for `grad` of the loss computes its true gradient | `AD.Full.EndToEnd` (`compiled-gradient`) |
+| For the two-layer MLP with that loss, which is what training differentiates: the block generated for `grad` computes the true gradient in inputs, targets and parameters, assuming no ReLU input is 0 and each row of logits has a strict maximum | `NN.MLP.Deriv` (`mlp-gradient`; `mlp-grad`: `grad` succeeds) |
 | The scalar assumptions below can be met (classically) | `Semantics.Model.Reals`, `Semantics.Model.Bishop` |
 | An Adam step follows the published formulas, entry by entry | `NN.Adam` (`adam-entry`) |
 | The networks the compiler builds are universal approximators | [UAT.md](../UAT.md) |
@@ -58,12 +59,19 @@ generated block computes. It is about the block, not the MLIR text.
   point (`Def`).
 - **One float type.** The pairing ⟨ , ⟩ is zero at every type except the
   chosen float type `s₀`, so the gradient theorems say nothing about
-  integers, indices or the other float type. The models provided are at
-  `f64`; MNIST training runs at `f32`.
-- **What the loss theorem covers.** `loss-gradient` is the gradient of
-  the cross-entropy with respect to logits and targets. No theorem yet
-  discharges the domain condition for a network composed with the loss,
-  which is what training differentiates.
+  integers, indices or the other float type. The models in
+  `Semantics.Model.Reals` take either float type as `s₀`, and
+  interpret it by the reals: `mlp-gradient` at `f32`, which training
+  runs in, is still a statement about real arithmetic.
+- **What the loss theorems cover.** `loss-gradient` is the gradient of
+  the cross-entropy with respect to logits and targets, and
+  `mlp-gradient` that of the two-layer MLP with the loss. Nothing
+  corresponding is stated for the CNN.
+- **The hypotheses of `mlp-gradient`** must hold throughout the interval
+  `[l, u]` of the path. No path satisfying them is exhibited. A strict
+  maximum must also lie above the model's −∞, which
+  `Semantics.Model.Reals` takes to be 0: there, the largest logit of
+  each row must be positive.
 - `grad` returns `nothing` for a program it cannot differentiate; the
   theorems apply when it returns a result.
 

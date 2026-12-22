@@ -118,6 +118,7 @@ import NN.Classify
 import NN.Layer
 import NN.Loop
 import NN.MLP
+import NN.MLP.Deriv
 import NN.Activation
 import NN.Stack
 import NN.Aggregate

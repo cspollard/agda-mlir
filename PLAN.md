@@ -1090,8 +1090,12 @@ Found by reading and small checks.
 2. Generated `.mlir`/`.ll` are `.PRECIOUS` with no `.DELETE_ON_ERROR`, so
    a failed step leaves a file that looks up to date; the generator does
    not depend on the Makefile or the submodule.
-3. The gradient theorems are not instantiated for a network composed with
-   the loss, and are modelled at `f64` only while training runs at `f32`.
+3. Done 2026-12-22 for the MLP: `NN.MLP.Deriv.mlp-gradient` is about
+   what training differentiates, and the models take `f32`.  Left:
+   (a) exhibit parameters satisfying its hypotheses, so that it is
+   known not to be vacuous; (b) the CNN; (c) the model's −∞ is 0, so
+   its max reductions are `max (0, row)` and the hypothesis asks for a
+   positive largest logit.
 4. `rt.c`: unchecked `malloc` and write errors, `strtoll` overflow
    ignored, trailing CSV data accepted; the number parser has no test.
 5. `relu-uat-mlp` is one-dimensional although `relu-uat-all` gives every
@@ -1104,9 +1108,9 @@ Found by reading and small checks.
    launch (inference: about 0.3 s, against 0.13 s and 0.17 s repeated).
    Time a second run, in `make numbers` at the latest.
 
-**Proposed order** (ahead of C.1's paper): 3 (it is the headline
-claim); then the paper.  "Keeping the documents current", steps 1–2,
-are done.
+**Proposed order** (ahead of C.1's paper): 3 (a) and (c), which bear
+on what the paper may claim; then the paper.  "Keeping the documents
+current", steps 1–2, are done.
 Gap 1 is deferred (decided 2026-12-22): there are no other developers
 yet, so type-checking on pull requests can wait.
 
@@ -2620,6 +2624,7 @@ can't import it.
 | `Testing.Random` | Seeded generator of random well-typed programs over `Arith ⊕ Defined Arith` at every scalar type (including calls and raw ops with specs), their MLIR, and the oracle's expected outputs (of the inlined program) |
 | `Examples.Poly` | `poly′ ≈ poly`, so their meanings are equal in every raw semiring and `emit poly′ ≈ emit poly`. Float tests: `⟦ poly ⟧ 3.0 ≡ 10.0`, and the generated block evaluated in Agda gives `10.0` |
 | `Driver.Main` | `agda-mlir-gen hello\|poly\|raw\|random N SEED\|expected N SEED`. Built with a baked-in 4GB heap cap |
+| `NN.MLP.Deriv` | `mlp-gradient`: the block `grad` generates for `NN.Loop.lossᴾ` of the two-layer MLP computes the true gradient, away from ReLU kinks and ties of the row maximum; `mlp-grad` |
 | `Linear.Shape` | (M3) `Shape` (`𝟘 𝟏 ι _⊗_ _⊕_`), `Pos`, `size` |
 | `Linear.Shape.Flat` | (M3) `dims : Shape → List ℕ`, row-major `toFin`/`fromFin`, and `encode`/`decode` with both round trips: `Pos S ≅ Tensor.Pos (dims S)` |
 | `Linear.Sum R` | (M3) `∑` over shapes and Kronecker `δ` in any semiring: congruence, zero, additivity, both distributivities, Fubini (`∑-comm`), sifting (`∑-δˡ`, `∑-δʳ`) |

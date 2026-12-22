@@ -45,7 +45,7 @@ module Semantics.Model.Reals
 
 open import Algebra.Bundles using (Semiring)
 open import Algebra.Structures using (IsCommutativeRing)
-open import Data.Bool.Base using (Bool; true; false)
+open import Data.Bool.Base using (Bool; true; false) renaming (T to True)
 open import Data.Empty using (⊥; ⊥-elim)
 open import Data.Fin.Base using (zero)
 open import Data.Product.Base using (proj₁; proj₂)
@@ -58,11 +58,13 @@ open import Relation.Nullary.Negation.Core using (¬_)
 open import Data.Real.Abstract.Lattice.Properties isPseudoOrderedLattice
   using (⊔-lub; ⊔-lub-<)
 
-open import Syntax.Ty using (Scalar; f64)
+open import Syntax.Ty using (Scalar; f32)
+open import Signature.Arith using (isFloat)
 open import Signature.Real using (RealOps; BitOps)
 open import Signature.Cmp using (CmpOps)
 open import Semantics.Lawful using (LawfulReal; LawfulDeriv; LawfulTies)
 import AD.Full.EndToEnd
+import NN.MLP.Deriv
 
 private
   module F = IsOrderedHeytingField isOrderedHeytingField
@@ -157,9 +159,10 @@ private
   asym : ∀ {x y} → x < y → ¬ (y < x)
   asym p q = F.irrefl F.refl (F.<-trans p q)
 
-law : LawfulReal Rs ops f64 ℓ₂
-law = record
-  { isFloatˢ = tt
+-- Every scalar type is the reals, so either float type can be s₀.
+law : ∀ s₀ → True (isFloat s₀) → LawfulReal Rs ops s₀ ℓ₂
+law s₀ fl₀ = record
+  { isFloatˢ = fl₀
   ; _#_ = _#_
   ; _<_ = _<_
   ; -_  = -_
@@ -187,8 +190,8 @@ law = record
   ; √-square = Q.√-square
   }
 
-dlaw : LawfulDeriv law
-dlaw = record
+dlaw : ∀ s₀ fl₀ → LawfulDeriv (law s₀ fl₀)
+dlaw _ _ = record
   { _∨_ = _⊔_
   ; _∧_ = _⊓_
   ; isLattice     = isPseudoOrderedLattice
@@ -197,8 +200,8 @@ dlaw = record
   ; √-cong        = Q.√-cong
   }
 
-ties : LawfulTies law
-ties = record
+ties : ∀ s₀ fl₀ → LawfulTies (law s₀ fl₀)
+ties _ _ = record
   { ⊔-lub = ⊔-lub-<
   ; ≥ᶜ-≈  = λ {x} {y} e → ite-no (x <? y) (F.irrefl e)
   ; ⊔-ubˡ = L.x≤x⊔y
@@ -206,7 +209,11 @@ ties = record
   }
 
 ------------------------------------------------------------------------
--- The end-to-end gradient theorem, in this model
+-- The end-to-end gradient theorem, in this model, at either float type;
+-- and the theorem about the MLP training loss (NN.MLP.Deriv).
 
-module Gradient (l u : ℝ) (l<u : l < u) =
-  AD.Full.EndToEnd Rs ops cops f64 law dlaw ties tt l u l<u
+module Gradient (s₀ : Scalar) (fl₀ : True (isFloat s₀)) (l u : ℝ) (l<u : l < u) =
+  AD.Full.EndToEnd Rs ops cops s₀ (law s₀ fl₀) (dlaw s₀ fl₀) (ties s₀ fl₀) fl₀ l u l<u
+
+module MLP (l u : ℝ) (l<u : l < u) =
+  NN.MLP.Deriv Rs ops cops f32 (law f32 tt) (dlaw f32 tt) (ties f32 tt) tt l u l<u

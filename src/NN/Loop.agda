@@ -72,6 +72,17 @@ module _ (s : Scalar) .(fl : True (isFloat s)) (b : ℕ) (Zx Zy : Prod) where
     X = Tsr (ι b ⊗ Zx) s
     Y = Tsr (ι b ⊗ Zy) s
 
+  -- What training differentiates: the loss of the network's prediction
+  -- on a batch of inputs and targets (NN.MLP.Deriv is about this).
+  lossᴾ : (net : Layer X Y) → X FL.⇒ X → Y × Y FL.⇒ Tsr 𝟏 s → (X × Y) × Par net ⇒ Tsr 𝟏 s
+  lossᴾ net prep loss = lin loss ∘ ⟨ lin (model net) ∘ ⟨ lin prep ∘ π₁ ∘ π₁ , π₂ ⟩ , π₂ ∘ π₁ ⟩
+    where lin : ∀ {A C} → A FL.⇒ C → A ⇒ C
+          lin = rename (λ g → inj₂ (inj₁ g))
+
+  -- The seed of its gradient.
+  one : 𝟙 ⇒ Tsr 𝟏 s
+  one = rename (λ g → inj₂ (inj₁ g)) (FL.gen (map s [] (B.gen (inj₁ (const s 1)))))
+
   record Task : Set where
     field
       net       : Layer X Y
@@ -108,12 +119,6 @@ module _ (s : Scalar) .(fl : True (isFloat s)) (b : ℕ) (Zx Zy : Prod) where
 
       r : ∀ {A C} → A F′.⇒ C → A ⇒ C
       r = RS.rename inj₂
-
-      lossᴾ : (X × Y) × P ⇒ Tsr 𝟏 s
-      lossᴾ = lin loss ∘ ⟨ lin (model net) ∘ ⟨ lin prep ∘ π₁ ∘ π₁ , π₂ ⟩ , π₂ ∘ π₁ ⟩
-
-      one : 𝟙 ⇒ Tsr 𝟏 s
-      one = lin (FL.gen (map s [] (B.gen (inj₁ (const s 1)))))
 
       -- The training set, in memory: nb·b rows.
       N′ : ℕ
@@ -154,4 +159,4 @@ module _ (s : Scalar) .(fl : True (isFloat s)) (b : ℕ) (Zx Zy : Prod) where
 
     -- The program, if the loss has a gradient.
     program : Maybe (Prog 0 𝟙 (S i32))
-    program = Maybe.map (λ st → compileᴾ (train st)) (step one lossᴾ optimiser)
+    program = Maybe.map (λ st → compileᴾ (train st)) (step one (lossᴾ net prep loss) optimiser)
