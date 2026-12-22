@@ -121,6 +121,15 @@ main = do
   puts stdout " (stop "
   print stdout x
   puts stdout ")\n"
+  -- Casts from and to i1: true is 1 (not -1) as an index, and a float
+  -- casts to i1 as its truncation modulo 2.
+  puts stdout "casts:"
+  print stdout (toI64 (op (inj₂ (cast i1 index)) (lit i32 1 <′ lit i32 2)))
+  for 4 ⟨⟩ λ i _ → do
+    puts stdout " "
+    print stdout (op (inj₂ (cast i1 i32)) (op (inj₂ (cast f32 i1)) (toF32 (toI64 i))))
+    skip
+  puts stdout "\n"
   -- Sum of squares of 0..9, logging each step to stderr.
   acc ← for 10 (lit i32 0) λ i acc → do
     puts stderr "step "

@@ -48,7 +48,7 @@ LINALG_PIPELINE := $(FUSE_PIPELINE) $(SCHEDULE_PIPELINE) \
   --convert-index-to-llvm --convert-func-to-llvm --convert-cf-to-llvm --convert-ub-to-llvm \
   --reconcile-unrealized-casts
 
-.PHONY: check upstream html htmlserve profile gen size-forward bench-forward test-forward hello poly raw test-random test-linalg test-io test-grad test-rng mnist mnist-train mnist-train-adam mnist-train-cnn bench clean
+.PHONY: test-harness check upstream html htmlserve profile gen size-forward bench-forward test-forward hello poly raw test-random test-linalg test-io test-grad test-rng mnist mnist-train mnist-train-adam mnist-train-cnn bench clean
 .PRECIOUS: $(BUILD)/%.mlir $(BUILD)/%.ll
 
 check: $(LIBS)
@@ -93,6 +93,10 @@ $(BUILD)/%.exe: $(BUILD)/%.ll runtime/rt.c
 hello poly raw: %: $(BUILD)/%.exe
 	./$<
 
+# The comparisons of the test scripts reject what they should.
+test-harness:
+	test/close_test.sh
+
 # M2 exit test: random programs verify and agree with the oracle.
 N    ?= 200
 SEED ?= 1
@@ -109,7 +113,8 @@ test-linalg: $(GEN)
 # M6: reverse-mode gradients agree with finite differences (oracle, f64).
 # The gradient programs, emitted to MLIR, agree with the oracle.
 test-grad: $(GEN)
-	@$(GEN) grad-check | tee $(BUILD)/grad.out
+	@$(GEN) grad-check > $(BUILD)/grad.out; s=$$?; cat $(BUILD)/grad.out; exit $$s
+	@grep -q '^ok' $(BUILD)/grad.out
 	@! grep -q -e FAIL -e 'no reverse' $(BUILD)/grad.out
 	MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) \
 	LINALG_PIPELINE="$(LINALG_PIPELINE)" test/grad.sh
@@ -127,7 +132,8 @@ bench-forward: $(GEN)
 # Forward-mode derivatives D f (AD.Forward.Linalg): in the oracle they agree
 # with central differences of the primal; emitted, with the oracle's D f.
 test-forward: $(GEN)
-	@$(GEN) forward-check | tee $(BUILD)/forward.out
+	@$(GEN) forward-check > $(BUILD)/forward.out; s=$$?; cat $(BUILD)/forward.out; exit $$s
+	@grep -q '^ok' $(BUILD)/forward.out
 	@! grep -q FAIL $(BUILD)/forward.out
 	MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) \
 	LINALG_PIPELINE="$(LINALG_PIPELINE)" test/forward.sh

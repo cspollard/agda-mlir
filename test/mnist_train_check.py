@@ -39,7 +39,7 @@ w1, w2 = he(np.float32, k1, (784, 128), 784), he(np.float32, k2, (128, 10), 128)
 b1, b2 = np.zeros((1, 128), np.float32), np.zeros((1, 10), np.float32)
 init = max(np.abs(L(f"init_{n}.csv") - a).max() for n, a in (("w1", w1), ("b1", b1), ("w2", w2), ("b2", b2)))
 print(f"init: He initialisation vs NumPy replay: max |diff| {init:.2e}")
-if init > 1e-6:
+if not (init <= 1e-6):
     sys.exit(1)
 nb = len(x) // batch
 prefix, opt = "", None
@@ -76,5 +76,5 @@ secs = float(re.search(r"([\d.]+) real", t).group(1))
 mb = int(re.search(r"(\d+)\s+maximum resident", t).group(1)) / 2**20
 print(f"train: {epochs} epochs in {secs:.1f}s, peak {mb:.0f} MB; parameters vs NumPy replay: "
       f"max |diff| {diff:.2e}, relative L2 {rel:.2e}; test accuracy {acc(prog):.2%} (NumPy replay {acc((w1, b1, w2, b2)):.2%})")
-if acc(prog) < 0.97 or (rel > 0.2 if opt else diff > 0.25):
+if not (acc(prog) >= 0.97 and (rel <= 0.2 if opt else diff <= 0.25)):
     sys.exit(1)

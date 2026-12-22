@@ -15,7 +15,9 @@
 --                    a block, and L blocks, row by row
 --   transformer-equivariant-nn, transformer-pos-nn
 --                    UAT.Transformer.Equivariant and Positional for the
---                    compiled models
+--                    compiled models; each also says that the width D
+--                    holds the d₁ outputs after the inputs, so the bound
+--                    is about entries that exist
 ------------------------------------------------------------------------
 
 open import Algebra.Bundles using (Semiring)
@@ -294,14 +296,14 @@ compiled-link n D w net X i e =
 -- NN.Transformer, one hidden width w for all of them, W_Q = W_K = 0.
 transformer-equivariant-nn :
   ∀ n d₀ d₁ (l u : Point) (f : Tuple → Tuple) → Equivariant n d₁ f → IsUCᵗ n d₀ d₁ l u f → ∀ m →
-  Σ[ D ∈ ℕ ] Σ[ L′ ∈ ℕ ] Σ[ w ∈ ℕ ] Σ[ θ ∈ ⟦ Par (NT.blocks s fl L′ n D 1 (ℕ.suc D) w) ⟧ₒ ]
+  Σ[ D ∈ ℕ ] Σ[ L′ ∈ ℕ ] Σ[ w ∈ ℕ ] Σ[ θ ∈ ⟦ Par (NT.blocks s fl L′ n D 1 (ℕ.suc D) w) ⟧ₒ ] (d₀ ℕ.+ d₁ ℕ.≤ D) ∧
     (∀ X → _∈ᵀ[_,_] {n} {d₀} X l u → ∀ (i : Fin n) (e : Fin D) c → c ℕ.< d₁ → toℕ e ≡ d₀ ℕ.+ c →
      ∣ ⟦ model (NT.blocks s fl L′ n D 1 (ℕ.suc D) w) ⟧ (fromTuple n D (padᵗ d₀ X) , θ) (i , e)
        - f X (toℕ i) c ∣ ≤ 1/[1+ m ])
 transformer-equivariant-nn n d₀ d₁ l u f eqv uc m =
-  D , length net , wmax net , blocksP n (wmax net) net , λ X X∈ i e c c<d₁ e≡ →
+  D , length net , wmax net , blocksP n (wmax net) net , proj₁ (proj₂ (proj₂ r)) , λ X X∈ i e c c<d₁ e≡ →
     ∣∣≤-resp-≈ (+-cong (sym (val X i e c e≡)) refl)
-      (proj₂ (proj₂ r) (μ₀ n (ℕ.suc D)) (Mean-μ₀ n (ℕ.suc D) i) X X∈ (toℕ i) (toℕ<n i) c c<d₁)
+      (proj₂ (proj₂ (proj₂ r)) (μ₀ n (ℕ.suc D)) (Mean-μ₀ n (ℕ.suc D) i) X X∈ (toℕ i) (toℕ<n i) c c<d₁)
   where
   r = relu-transformer-equivariant isArchimedean n d₀ d₁ l u f eqv uc m
   D = proj₁ r
@@ -391,15 +393,15 @@ transformer-link n D w net X d₀ i e =
 transformer-pos-nn :
   ∀ n d₀ d₁ (l u : Point) (Fn : Tuple → Tuple) → (∀ e → e ℕ.< d₀ → l e ≤ u e) →
   IsUCᵗ n d₀ d₁ l u Fn → ∀ m →
-  Σ[ D ∈ ℕ ] Σ[ L′ ∈ ℕ ] Σ[ w ∈ ℕ ] Σ[ θ ∈ ⟦ Par (NT.transformer s fl L′ n D 1 (ℕ.suc D) w) ⟧ₒ ]
+  Σ[ D ∈ ℕ ] Σ[ L′ ∈ ℕ ] Σ[ w ∈ ℕ ] Σ[ θ ∈ ⟦ Par (NT.transformer s fl L′ n D 1 (ℕ.suc D) w) ⟧ₒ ] ((d₀ ℕ.+ n) ℕ.+ d₁ ℕ.≤ D) ∧
     (∀ X → _∈ᵀ[_,_] {n} {d₀} X l u → ∀ (i : Fin n) (e : Fin D) c → c ℕ.< d₁ →
      toℕ e ≡ (d₀ ℕ.+ n) ℕ.+ c →
      ∣ ⟦ model (NT.transformer s fl L′ n D 1 (ℕ.suc D) w) ⟧ (fromTuple n D (padᵗ d₀ X) , θ) (i , e)
        - Fn X (toℕ i) c ∣ ≤ 1/[1+ m ])
 transformer-pos-nn n d₀ d₁ l u Fn wf uc m =
-  D , length net , wmax net , (posP n D d₀ , blocksP n (wmax net) net) , λ X X∈ i e c c<d₁ e≡ →
+  D , length net , wmax net , (posP n D d₀ , blocksP n (wmax net) net) , proj₁ (proj₂ (proj₂ r)) , λ X X∈ i e c c<d₁ e≡ →
     ∣∣≤-resp-≈ (+-cong (sym (val X i e c e≡)) refl)
-      (proj₂ (proj₂ r) (μ₀ n (ℕ.suc D)) (Mean-μ₀ n (ℕ.suc D) i) X X∈ (toℕ i) (toℕ<n i) c c<d₁)
+      (proj₂ (proj₂ (proj₂ r)) (μ₀ n (ℕ.suc D)) (Mean-μ₀ n (ℕ.suc D) i) X X∈ (toℕ i) (toℕ<n i) c c<d₁)
   where
   r = relu-transformer-pos isArchimedean n d₀ d₁ l u Fn wf uc m
   D = proj₁ r

@@ -84,7 +84,7 @@ chains from the weight update). Rule Z4 plus rule F is what removes the
 | # | Rule | Function |
 |---|---|---|
 | I′ | `⟨ a , b ⟩ ∘ g = ⟨ a ∘ g , b ∘ g ⟩` when `g` is cheap and both components are non-zero | `injP` |
-| U | `f ∘ idˡ = f` (in `compR`; the identity costs nothing once emitted, so this only tidies terms) |
+| U | `f ∘ idˡ = f` (in `compR`; the identity costs nothing once emitted, so this only tidies terms) | `compR` |
 | R | `f ∘ (h ∘ r) = (f ∘ h) ∘ r`, with `f ∘ h` simplified first, itself by R (not when the operand is an atom) | `compR`, `compRC` |
 
 `_∘ˢ_` calls `compR` where it used to call `compN`. It matters because the

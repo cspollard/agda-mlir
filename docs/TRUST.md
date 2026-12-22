@@ -56,8 +56,14 @@ generated block computes. It is about the block, not the MLIR text.
   bad points, and `max` needs no tie, throughout the interval
   considered. `rev-adjoint-Def` needs the program to be defined at the
   point (`Def`).
-- **Float types only.** The pairing ⟨ , ⟩ is zero at integer and index
-  types, so the gradient theorems say nothing about them.
+- **One float type.** The pairing ⟨ , ⟩ is zero at every type except the
+  chosen float type `s₀`, so the gradient theorems say nothing about
+  integers, indices or the other float type. The models provided are at
+  `f64`; MNIST training runs at `f32`.
+- **What the loss theorem covers.** `loss-gradient` is the gradient of
+  the cross-entropy with respect to logits and targets. No theorem yet
+  discharges the domain condition for a network composed with the loss,
+  which is what training differentiates.
 - `grad` returns `nothing` for a program it cannot differentiate; the
   theorems apply when it returns a result.
 
@@ -110,6 +116,9 @@ floats. Agreement is within a tolerance, on the programs tested.
 | `make test-rng` | Generators and permutations against the oracle and NumPy |
 | `make mnist`, `make mnist-train*` | Inference and training against NumPy |
 
-CI (`.github/workflows/check.yml`) type-checks the tree and publishes the
-HTML. It does not compile or run any emitted code: the tests above run
-only where someone runs them.
+CI type-checks the tree and publishes the HTML
+(`.github/workflows/check.yml`, on pushes to `main`), and builds the
+pinned container and runs `upstream`, `test-harness`, `test-linalg`,
+`test-grad`, `test-forward`, `test-io`, `test-rng` and `test-random`
+(`test.yml`). The MNIST targets and `make raw` run only where someone runs
+them, and pull requests do not type-check the proofs.

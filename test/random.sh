@@ -15,14 +15,12 @@ build/agda-mlir-gen expected "$N" "$SEED" > $B.expected
 "$MLIR_OPT" $B.mlir $PIPELINE | "$MLIR_TRANSLATE" --mlir-to-llvmir -o $B.ll
 "$CLANG" -Wno-override-module $B.ll runtime/rt.c -o $B.exe -lm
 ./$B.exe > $B.actual
-paste -d ' ' $B.expected $B.actual | awk -v n="$N" '
-  function abs(x) { return x < 0 ? -x : x }
+paste -d ' ' $B.expected $B.actual | awk -v n="$N" "$(cat test/close.awk)"'
   {
     ty = $1; want = $2; got = $3; bad = 0
     if (ty == "f32" || ty == "f64") {
       tol = (ty == "f32") ? 1e-5 : 1e-12
-      d = abs(want - got); m = abs(want) > 1 ? abs(want) : 1
-      if (d / m > tol) bad = 1
+      bad = differ(want, got, tol * (abs(want) > 1 ? abs(want) : 1))
     } else if (want != got) bad = 1
     if (bad) { fails++; printf "FAIL t%d (%s): expected %s, got %s\n", NR-1, ty, want, got }
   }

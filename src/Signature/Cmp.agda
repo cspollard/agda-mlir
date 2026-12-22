@@ -7,6 +7,11 @@
 --   lt s     : s × s → i1     (arith.cmpi slt / arith.cmpf olt)
 --   cast s t : s → t          (index_cast, ext/trunc, int↔float)
 --
+-- An i1 is a bit, 0 or 1: it widens without its sign (extui,
+-- index_castui, uitofp).  A float casts to i1 as its truncation
+-- modulo 2, through i64, since fptosi to a signed i1 holds only -1
+-- and 0.
+--
 -- Like RealOps, a model supplies them lawlessly (CmpOps), together
 -- with how to read an i1 as a Bool (needed to branch).
 ------------------------------------------------------------------------
@@ -46,6 +51,7 @@ private
 
 castOp : Scalar → Scalar → Maybe String
 castOp index t     = if isInt t then just "arith.index_cast" else nothing
+castOp i1    index = just "arith.index_castui"
 castOp s     index = if isInt s then just "arith.index_cast" else nothing
 castOp f32   f64   = just "arith.extf"
 castOp f64   f32   = just "arith.truncf"
@@ -102,8 +108,12 @@ printCmp : PrintGen Cmp
 printCmp (lt s) (‵ x , ‵ y) (‵ r) =
   (r ++ " = " ++ (if isFloat s then "arith.cmpf olt, " else "arith.cmpi slt, ")
      ++ x ++ ", " ++ y ++ " : " ++ showScalar s) ∷ []
-printCmp (cast s t) (‵ x) (‵ r) = line (castOp s t)
+printCmp (cast s t) (‵ x) (‵ r) = line (isFloat s) t (castOp s t)
   where
-    line : Maybe String → List String
-    line (just o) = (r ++ " = " ++ o ++ " " ++ x ++ " : " ++ showScalar s ++ " to " ++ showScalar t) ∷ []
-    line nothing  = []
+    op₁ : String → String → String → String → String → String
+    op₁ o v a from to = v ++ " = " ++ o ++ " " ++ a ++ " : " ++ from ++ " to " ++ to
+    line : Bool → Scalar → Maybe String → List String
+    line true i1 (just o) =
+      op₁ o (r ++ "_i64") x (showScalar s) "i64" ∷ op₁ "arith.trunci" r (r ++ "_i64") "i64" "i1" ∷ []
+    line _    _  (just o) = op₁ o r x (showScalar s) (showScalar t) ∷ []
+    line _    _  nothing  = []

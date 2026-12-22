@@ -17,7 +17,7 @@ Before any change read [CLAUDE.md](CLAUDE.md) and
 
 ## 0. Where we are (2026-12-21)
 
-Every phase, 0–7, is done, each with its link to the compiled networks
+Every phase, 0–8, is done, each with its link to the compiled networks
 (`UAT.Link.*`). What remains open is listed under "Next steps" below.
 
 **Phase 0 is done.** It provides the setting, the network model and
@@ -104,7 +104,7 @@ on rounds with `relu-deep-setsᵈ` at each, the states clamped back into
 their boxes. `UAT.Graph.WL` defines colour refinement as a relation
 (exact, no hashing) and proves the expressivity bound: MPNNs, and so
 all message-passing targets, are constant on refinement classes
-(`⟦⟧ᵍ-wl`, `mp-wl`). The converse is open (§5).
+(`⟦⟧ᵍ-wl`, `mp-wl`). The converse is phase 8 (below), done 2026-12-21.
 
 **Phase 6 is done (2026-12-20).** Transformers with mean-pooling attention
 (W_Q = W_K = 0) are universal in the sup norm: `UAT.Transformer.Equivariant`
@@ -207,10 +207,8 @@ settled and type-checked in `UAT.Graph.Converse`; the necessity half
 (§4, phase 8).
 
 **Next steps** (all open; details in §4 and §5):
-1. *The WL converse is done* (§4, phase 8): `wl-converse`
-   (`UAT.Graph.GridNet`) proves `WL-Converse` for every R, with no net
-   hypothesis. What could still be done: the same for the activations
-   of relu-mpnn (a target within the MPNN class, not only `MP`), and
+1. *WL converse, sharpenings* (the converse itself is done: §4, phase 8,
+   `wl-converse`): a target within the MPNN class, not only `MP`, and
    the quantitative size of the target (§5).
 2. *Open from phase 7* (§4): that a polynomial σ of degree k gives no
    universal networks at any fixed depth (step 8); Mish and the Gaussian
@@ -761,7 +759,7 @@ changed when the statement was settled:
   injective, hashes. Refinement itself is a relation with exact
   equality of features, so no grid enters anywhere. The relation to
   "constant on refinement classes" is the expressivity bound (proved)
-  and its converse (open, §5).
+  and its converse (phase 8).
 - *Edge features, not a Boolean adjacency.* A graph is E v w ∈ Aᶜ for
   all pairs; the adjacency with a self bit is the case c = 2, and a
   sum over all w of φ (E v w, h w) is then a neighbour sum, a global

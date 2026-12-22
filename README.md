@@ -23,8 +23,9 @@ through MLIR.
 - **Universal approximation theorems** ([UAT.md](UAT.md)) are proved
   for the networks the compiler builds, in their reference semantics:
   MLPs and deep stacks (ReLU and the compiler's other activations;
-  abstractly, every non-polynomial activation, by a constructive proof
-  of Leshno, Lin, Pinkus and Schocken's theorem), deep sets
+  abstractly, every non-polynomial activation that is
+  uniformly continuous on each interval, over a Cauchy-complete field,
+  by a constructive proof of Leshno, Lin, Pinkus and Schocken's theorem), deep sets
   (`relu-deep-setsᵈ-nn`), message-passing networks on graphs with real
   features (`relu-mpnn-nn`, and the colour-refinement bound), and
   transformers, for equivariant targets and, with positional encodings,
@@ -128,7 +129,9 @@ the 23 release series, not to a patch version.
 | `make upstream` | Check UPSTREAM.md against `src/Upstream/`: the import rule, every staged lemma listed and every row defined, none already in agda-reals |
 | `make profile` | Type-check from scratch with per-module times (each must be under 60 s) |
 | `make gen` | Build the code generator `build/agda-mlir-gen` (GHC backend) |
+| `make html`, `make htmlserve` | Type-check with HTML output in `build/html`; serve it on port 8888 |
 | `make hello poly raw` | Smoke tests: print `hello`, `10`, `10` |
+| `make test-harness` | The comparisons of the test scripts reject `NaN`, mismatched infinities and non-numbers |
 | `make test-random [N=… SEED=…]` | Random well-typed programs: verify and agree with the oracle |
 | `make test-linalg` | Tensor programs (`linalg.generic`) agree with the oracle, including the activation functions of `Surface.Derived` at ±5 and ±100, and the set, graph, layer-norm, attention and transformer-block models; the schedule leaves window scatters alone |
 | `make test-grad` | Reverse-mode gradients (including layer norm, attention and a transformer block) agree with finite differences and, emitted, with the oracle (`grad` is the emission of the transposed forward mode, `AD.Full.Lin.Emit`; the earlier hand-written reverse mode `Rᵒ` was deleted 2026-12-19; it was about 6–7% faster on training: ADPlan.md Stage 3b) |

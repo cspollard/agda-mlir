@@ -35,5 +35,5 @@ agree = (pred == want.argmax(1)).mean()
 acc = (pred == labels).mean()
 print(f"{net}: run {secs:.2f}s, peak {mb:.0f} MB; logits vs NumPy: max |diff| {err:.2e}, "
       f"predictions agree on {agree:.2%}; test accuracy {acc:.2%}")
-if err > 1e-3 or agree < 1:
+if not (err <= 1e-3) or agree < 1:
     sys.exit(1)

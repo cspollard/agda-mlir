@@ -11,7 +11,8 @@ CHAD-style functor" and after).
 
 Text written before 2026-12-19 names the hand-written reverse mode
 (`AD.Reverse`, `AD.Body`, `AD.Full` and their `Correct` modules), deleted
-that day.  §7, "Retiring the old reverse mode", maps them to their
+that day.  Read §1–§6 as the design as proposed and §7–§8 as a log; only
+§0 is kept current.  §7, "Retiring the old reverse mode", maps them to their
 replacements (`AD.Model`, `AD.*.Semantics`, `AD.Model.Deriv`).  That text
 is kept as written.
 
@@ -20,11 +21,14 @@ Before any change read [CLAUDE.md](CLAUDE.md), [docs/STYLE.md](docs/STYLE.md)
 `--without-K --safe`, ≤ 4 GB heap, < 60 s per module) and
 [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
-## 0. Where we are and the path forward (2026-12-19)
+## 0. Where we are and the path forward (updated 2026-12-22)
 
 **State.**  `grad` is `Rᵉ`, the emission of the transposed forward mode
-(`AD.Full.Lin.Emit`).  It is proved adjoint to the tangent map `T`
-(`rev-adjointᵉ`, `AD.Full.Lin.EmitCorrect`).  The tests and MNIST gates pass
+(`AD.Full.Lin.Emit`), followed by the fusion pass `fuseˢ` (`AD.Select`).
+`Rᵉ` is proved adjoint to the tangent map `T` (`rev-adjointᵉ`,
+`AD.Full.Lin.EmitCorrect`), fusion keeps the pairing (`dot-fuseˢ`,
+`AD.Full.Theory`), and `compiled-gradient` (`AD.Full.EndToEnd`) states
+the result for the generated SSA block.  The tests and MNIST gates pass
 (97.51%, 97.43%), about 6–7% slower than the hand-written `Rᵒ` on training.
 `Rᵒ` and its proofs were deleted on 2026-12-19 (step 2).
 
@@ -47,8 +51,8 @@ now stated for `Rᵉ`, the code `grad` emits (step 1).
 | 6 | point-dependent fibres (sums, guards) | parked |
 
 **Finish line (reached 2026-12-19).**  The AD restructure ended when these
-four steps were done; all four are.  Work returns to the project-level
-priority in PLAN.md §4 (authoring ergonomics next).  The items below are
+four steps were done; all four are.  Work returned to the project-level
+priorities; the current list is PLAN.md §4, "Open work".  The items below are
 parked, each with its trigger.
 
 1. *Derivative theorems for `Rᵉ`* (the part of Stage 5 that 3b.5 needs).
@@ -800,9 +804,9 @@ are restated for `D⃖` and hold.
 
 Status (2026-12-19): the pairing theorem for `Rᵉ` exists
 (`rev-adjointᵉ`, 3b.6), which is the `OK` half of what `reverse-deriv`
-used.  Left for the restatement: relate `DefL (tan f) x` (the domain of
-the linear part) to `M.Def f x` and to `DI f q`, and state the theorem
-for `Rᵉ f ≡ just r` (3b.5's table says in what order).
+used.  The restatement is done since: `Def-tan` and `rev-adjoint-Def`
+(`AD.Full.Lin.Domain`) and the theorems of `AD.Full.Deriv` (§7, "Domain
+lemma" and "Restatement for `Rᵉ`").
 
 ### Stage 6 (later): fibres that depend on the point
 
@@ -1702,7 +1706,8 @@ linear generators supply a transpose.
    generator; now `D`'s rule defaults to `zip ∘ E (σ , Dσ) ∘ unzip`, and
    only kernel families override it (Stage 0c, point 5).
 
-**Still open.**
+**Open at the time of the review** (the last two were settled by stages
+0 and 3):
 - *Efficient CHAD* (arXiv 2307.05738, unverified) addresses the
   asymptotic cost of reverse mode for gather and indexing; read it before
   Stage 3.

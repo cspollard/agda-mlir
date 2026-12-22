@@ -35,7 +35,7 @@ module UAT.Transformer.Positional
 
 open import Data.Nat.Base as ℕ using (ℕ; zero; suc)
 import Data.Nat.Properties as ℕP
-open import Data.Product.Base using (Σ-syntax; _,_; proj₁; proj₂)
+open import Data.Product.Base using (Σ-syntax; _,_; _×_; proj₁; proj₂)
 open import Data.Sum.Base as Sum using (inj₁; inj₂)
 open import Data.Empty using (⊥-elim)
 open import Relation.Nullary.Decidable.Core using (Dec; yes; no)
@@ -255,14 +255,14 @@ posT-uc arch n d₀ d₁ l u F′ wf uc = record { ω = ωP ; est = estP }
 relu-transformer-pos :
   IsArchimedean → ∀ n d₀ d₁ (l u : Point) (F′ : Tuple → Tuple) →
   (∀ e → e ℕ.< d₀ → l e ≤ u e) → IsUCᵗ n d₀ d₁ l u F′ → ∀ m →
-  Σ[ D ∈ ℕ ] Σ[ net ∈ TNet D ]
+  Σ[ D ∈ ℕ ] Σ[ net ∈ TNet D ] ((d₀ ℕ.+ n) ℕ.+ d₁ ℕ.≤ D) ×
     (∀ μ → Mean n μ → ∀ X → _∈ᵀ[_,_] {n} {d₀} X l u →
      ∀ i → i ℕ.< n → ∀ c → c ℕ.< d₁ →
      ∣ projᵗ (d₀ ℕ.+ n) (⟦ net ⟧ᵗ μ n (padᵗ (d₀ ℕ.+ n) (posEnc d₀ X))) i c - F′ X i c ∣ ≤ 1/[1+ m ])
 relu-transformer-pos arch n d₀ d₁ l u F′ wf uc m =
-  proj₁ r , proj₁ (proj₂ r) , λ μ hμ X X∈ i i<n c c<d₁ →
+  proj₁ r , proj₁ (proj₂ r) , proj₁ (proj₂ (proj₂ r)) , λ μ hμ X X∈ i i<n c c<d₁ →
     ∣∣≤-resp-≈ (+-cong refl (-‿cong (posT-pos arch n d₀ d₁ l u F′ wf uc X X∈ i i<n c c<d₁)))
-      (proj₂ (proj₂ r) μ hμ (posEnc d₀ X) (posEnc∈ n d₀ l u X X∈) i i<n c c<d₁)
+      (proj₂ (proj₂ (proj₂ r)) μ hμ (posEnc d₀ X) (posEnc∈ n d₀ l u X X∈) i i<n c c<d₁)
   where
   r = relu-transformer-equivariant arch n (d₀ ℕ.+ n) d₁ (boxL d₀ l) (boxU d₀ u) (posT d₀ n l u F′)
         (posT-equivariant arch n d₀ d₁ l u F′ wf uc) (posT-uc arch n d₀ d₁ l u F′ wf uc) m

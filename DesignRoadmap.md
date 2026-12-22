@@ -1,5 +1,13 @@
 # Design roadmap: using categorical semantics and logic more fully
 
+**Historical document (noted 2026-12-22).** The audit and the plans here
+were written before the equational-theories work and the AD restructure.
+"Gaps", "Suggested order" and "What we have" describe the code as it was,
+and name modules that no longer exist. Current state and open work are in
+[PLAN.md](PLAN.md) §4 and [ADPlan.md](ADPlan.md) §0. The literature notes
+and spike results are kept as a record. Splitting them out is planned
+(PLAN.md §4, "Keeping the documents current").
+
 An audit of where the library under-uses its categorical foundation,
 and what to do about it. The aim of the library is high-level,
 powerful abstractions that compile to fast code, so the test for each
@@ -27,6 +35,12 @@ be split out.
 - **Linear algebra.** `Linear.Lin` is a category with biproducts.
 
 ## Gaps, in priority order
+
+*Status 2026-12-22 (the text below is the original audit, kept as written):
+item 1 is done; item 3's functors into `Σ_C L` / `Σ_C L^op` are done
+(ADPlan.md), loops are not; item 5 is done (`Syntax.Free.Rewrite`,
+`Share`). Items 2, 4 and 6 are in PLAN.md §4, "Future possibilities".
+The same applies to "Suggested order" below.*
 
 ### 1. The theory of a signature is not first-class
 
@@ -115,8 +129,8 @@ be split out.
 
 ## Plan for item 1: equational theories, incrementally
 
-Status: phases 1 to 3 are done (commits `dca8f6a`, `fc08a24`, `be5121f`);
-phase 4a is done (`fb7a95b`, on `dev/factorize-model`); 4a′ is done in the working tree. The design held up; the notes are under each phase.
+Status (2026-12-22): phases 1–3, 4a, 4a′, 5 and 6 are done and on `main`;
+4b is deferred. The design held up; the notes are under each phase.
 
 ### Design
 
@@ -309,7 +323,7 @@ work out, and I used a direct induction instead.
 - *Open.* `Interpret.Over` (Sets, `≡`) and `Pointwise.Respects` (`≋`) are
   two forms of one induction; see 4a′.
 
-**4a′: a relational layer over the one Sets interpretation (done, uncommitted).**
+**4a′: a relational layer over the one Sets interpretation (done).**
 - *Idea.* The coherence problem is between two interpretations that
   each compute their own objects. Avoid the second one: keep the single
   `Sets` interpretation and put the setoid structure on it as a

@@ -100,8 +100,8 @@ expands it.
   `-with-rtsopts=-M4G`).
 - **Every module must type-check in under 60 s.** Check with
   `make profile`, which builds from scratch. Today the whole project
-  takes about 150 s (2026-12-20; peak resident 2.5 GB) and the slowest module
-  (`UAT.SetD`) about 8.6 s.
+  takes about 265 s (2026-12-22; peak resident 2.6 GB) and the slowest module
+  (`UAT.Link.Transformer`) about 17 s.
   Split a module that approaches the limit.
 - **Measure small first.** Before running anything large (a long test
   run, a big generated program, a benchmark), measure time and peak
@@ -170,9 +170,11 @@ in PLAN.md:
 ```
 make check
 make upstream                # UPSTREAM.md agrees with src/Upstream
+make test-harness            # the test comparisons reject NaN
 make profile                 # every module < 60 s
 make test-linalg
 make test-grad
+make test-forward
 make test-io
 make test-random N=50 SEED=31
 make test-rng

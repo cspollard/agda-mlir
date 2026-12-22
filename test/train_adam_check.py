@@ -35,5 +35,5 @@ for e in range(EPOCHS):
 prog = [L(f"{n}.csv") for n in ("w1", "b1", "w2", "b2")]
 diff = max(np.abs(a - b).max() for a, b in zip(prog, params))
 print(f"{os.path.basename(d)}: parameters vs NumPy replay: max |diff| {diff:.2e}")
-if diff > 1e-9:
+if not (diff <= 1e-9):
     sys.exit(1)

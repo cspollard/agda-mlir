@@ -121,8 +121,9 @@ isCheap g = size g ≤ᵇ cheapSize
 --   ⟨ a , b ⟩ + ⟨ c , d ⟩ = ⟨ a + c , b + d ⟩
 --   [ f , 0ˡ ] = f ∘ π₁            [ 0ˡ , g ] = g ∘ π₂
 --
--- A pairing is never pushed into a composite whole (that would copy
--- the argument), only a pairing with a zero component is.  `compN` and
+-- A pairing is pushed into its argument only if the argument is cheap
+-- (at most `cheapSize` nodes, so the copy is bounded) or a component is
+-- zero.  `compN` and
 -- `plusN` (the non-zero cases) never drop a zero by themselves; the
 -- zero views are checked first.
 

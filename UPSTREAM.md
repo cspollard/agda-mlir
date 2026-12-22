@@ -122,7 +122,7 @@ Not staged: each needs a decision, or more than moving code.
   agda-reals' continuity is one-dimensional. Prove the box version
   agrees with agda-reals' at d = 1 first (UAT.md §5), then propose it
   for `Data.Real.Abstract.Continuity`.
-- **Piecewise-linear interpolation and, later, Bernstein polynomials**
+- **Piecewise-linear interpolation and Bernstein polynomials**
   (`UAT.PL`, `UAT.Poly`): a possible `Data.Real.Abstract.Approximation`
   (UAT.md §6), decided when UAT is spun off.
 - **Derivative rules** (`AD.Body.Deriv.Prim`): add, mul, quotient, sqrt,

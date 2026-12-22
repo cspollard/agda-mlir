@@ -14,6 +14,7 @@
 
 module Testing.Grad where
 
+open import Agda.Builtin.Float using (primFloatIsNaN)
 open import Data.Bool.Base using (Bool; true; false; if_then_else_)
 open import Data.Fin.Base using (Fin; toℕ)
 open import Data.Float.Base as Fl using (Float; _<ᵇ_)
@@ -252,8 +253,9 @@ one = L (map f64 [] (B.gen (inj₁ (const f64 1))))
 abs : Float → Float
 abs x = if x <ᵇ 0.0 then Fl.-_ x else x
 
+-- NaN wins, so that a NaN error at any coordinate fails the case.
 maxF : Float → Float → Float
-maxF x y = if x <ᵇ y then y else x
+maxF x y = if primFloatIsNaN x then x else if primFloatIsNaN y then y else if x <ᵇ y then y else x
 
 h : Float
 h = 1.0e-6

@@ -36,4 +36,4 @@ jobs:
       - name: Run the emitted programs
         run: >
           docker run --rm agda-mlir
-          make upstream test-linalg test-grad test-io test-rng test-random N=50 SEED=31
+          make upstream test-harness test-linalg test-grad test-forward test-io test-rng test-random N=50 SEED=31

@@ -82,11 +82,11 @@ open import Data.Real.Abstract.Solver.Ring CR
 relu-transformer-equivariant :
   IsArchimedean → ∀ n d₀ d₁ (l u : Point) (f : Tuple → Tuple) →
   Equivariant n d₁ f → IsUCᵗ n d₀ d₁ l u f → ∀ m →
-  Σ[ D ∈ ℕ ] Σ[ net ∈ TNet D ]
+  Σ[ D ∈ ℕ ] Σ[ net ∈ TNet D ] (d₀ ℕ.+ d₁ ℕ.≤ D) ×
     (∀ μ → Mean n μ → ∀ X → _∈ᵀ[_,_] {n} {d₀} X l u →
      ∀ i → i ℕ.< n → ∀ c → c ℕ.< d₁ →
      ∣ projᵗ d₀ (⟦ net ⟧ᵗ μ n (padᵗ d₀ X)) i c - f X i c ∣ ≤ 1/[1+ m ])
-relu-transformer-equivariant arch n d₀ d₁ l u f eqv uc m = fr d₁ , allT (fr d₁) d₁ , main
+relu-transformer-equivariant arch n d₀ d₁ l u f eqv uc m = fr d₁ , allT (fr d₁) d₁ , fr0≤ d₁ , main
   where
   m′ : ℕ
   m′ = m ⊗ 1

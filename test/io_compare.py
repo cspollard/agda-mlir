@@ -5,6 +5,7 @@
 # print identically); numeric tokens to a relative tolerance (floats
 # are computed in double precision by the oracle), others exactly.
 import re, sys
+from io_close import same
 
 expected_path, out_path, err_path, code = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
 
@@ -26,15 +27,6 @@ def text(k):
 
 def tokens(s):
     return [t for t in re.split(r"([,\s])", s) if t and not t.isspace()]
-
-def same(a, b):
-    if a == b:
-        return True
-    try:
-        x, y = float(a), float(b)
-    except ValueError:
-        return False
-    return abs(x - y) <= 1e-6 * max(abs(x), abs(y)) + 1e-30
 
 fails = 0
 def check(name, want, got):

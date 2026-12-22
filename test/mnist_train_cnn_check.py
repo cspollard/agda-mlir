@@ -34,7 +34,7 @@ init = (he(np.float32, k1, (9, F), 9), np.zeros(F, np.float32),
 if len(sys.argv) <= 8:
     dev = max(np.abs(L(f"init_{n}.csv").reshape(a.shape) - a).max() for n, a in zip(("k", "kb", "w", "wb"), init))
     print(f"init: He initialisation vs NumPy replay: max |diff| {dev:.2e}")
-    if dev > 1e-6:
+    if not (dev <= 1e-6):
         sys.exit(1)
 
 def replay():
@@ -82,5 +82,5 @@ secs = float(re.search(r"([\d.]+) real", t).group(1))
 mb = int(re.search(r"(\d+)\s+maximum resident", t).group(1)) / 2**20
 print(f"train: {epochs} epochs in {secs:.1f}s, peak {mb:.0f} MB; parameters vs NumPy replay: "
       f"max |diff| {diff:.2e}; test accuracy {acc(prog):.2%} (NumPy replay {acc(want):.2%})")
-if acc(prog) < 0.97 or diff > PARAM_TOL:
+if not (acc(prog) >= 0.97 and diff <= PARAM_TOL):
     sys.exit(1)

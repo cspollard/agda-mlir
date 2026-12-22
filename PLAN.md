@@ -58,10 +58,9 @@ The stdlib pieces used here are all `--safe --cubical-compatible`:
   interpretation below is an instance of this one theorem, so proving
   functoriality once covers all of them.
 - Surface syntax (point-free combinators, do-style with named variables,
-  later reflection) elaborates into `𝓕 Σ`. A normaliser to an SSA-like
-  linear normal form (a list of generator applications over a typed context)
-  serves both as the decision procedure for `_≈_` on the fragment where it
-  holds and as the input to codegen.
+  later reflection) elaborates into `𝓕 Σ`. Codegen is the functor `emit`
+  into SSA blocks (`Codegen.Functor`). There is no decision procedure for
+  `_≈_`; `Syntax.Free.Share` flattens programs into bindings for rewriting.
 
 Performance note: client programs import only the syntax and surface
 modules. The agda-categories instances and proofs live in modules that client
@@ -83,9 +82,7 @@ programs don't need to type-check.
   postulated laws.
 - Theorems quantify over lawful `Semiring` / `CommutativeRing` /
   `HeytingField`.
-- This keeps postulates out of the proof tree. `agda-float-real`'s
-  `assume`-based `CommutativeRing ℝ` is fine as a convenience in tests but
-  should not be imported by any `--safe` proof module.
+- This keeps postulates out of the proof tree. `agda-float-real` is not used.
 - Naturality in the scalar structure is the precise sense in which a program
   is "the same program at every numeric type". Forward-mode AD correctness
   falls out of it.
@@ -153,17 +150,17 @@ programs don't need to type-check.
 Raw MLIR is a **generator** like any other, which makes its status precise.
 
 ```agda
-record RawOp (ins outs : List Ty) : Set where
-  field mlir : String              -- placeholders {i0} … {o0} … get fresh SSA names
-        ref  : Maybe (Ref ins outs) -- optional reference semantics (parametric in R)
+record Raw (A B : Obj) : Set where
+  constructor raw
+  field mlir : String   -- placeholders {i0} … {o0} … get fresh SSA names
 ```
 
 - Every functor out of `𝓕 Σ` must interpret every generator. The universal
   property therefore forces the honest choice:
   - `emit` always works.
-  - `⟦_⟧ᴿ` (and anything proven via it) is available exactly for programs whose
-    raw generators supply a `ref`. Programs without one are typed against a
-    smaller signature for codegen only.
+  - `⟦_⟧ᴿ` (and anything proven via it) is available only when a raw op has a
+    specification: `Signature.Defined`'s `raw mlir body`, whose meaning is
+    `body`.
 - `rawTop : String → TopDecl` handles module-level declarations.
 - Inside the string nothing is checked. The boundary is typed, and
   `mlir-opt --verify-each` in CI catches mistakes in the string. The number of
@@ -173,8 +170,9 @@ record RawOp (ins outs : List Ty) : Set where
 
 - Text emission with a pinned LLVM/MLIR version. Consider the generic op form
   for stability.
-- A C runtime shim (`rt_open`, `rt_write`, `rt_close`, `rt_print_f32_tensor`,
-  `rt_read_f32_file`, …) linked with `mlir_c_runner_utils`.
+- A C runtime shim (`runtime/rt.c`: `rt_open`, `rt_close`, `rt_puts`, the
+  scalar printers, the number reader, `memrefCopy`); MLIR's runner
+  libraries are not linked.
 - The driver is an Agda `main` built with the GHC backend. Only the driver and
   FFI modules are non-`--safe`.
 
@@ -247,7 +245,17 @@ adds one should add an entry.
   `BitOps.clampᵇ`, so no theorem says anything about out-of-range (or
   in-range) indices. The values gathered are copied exactly.
 
+- A float-to-integer cast (`Signature.Cmp.cast`, `arith.fptosi`) truncates
+  toward zero; for NaN, ±∞ or a value outside the integer type MLIR's
+  result is poison. The semantics (lawless `CmpOps`) says nothing about it.
+  A cast to `i1` is the truncation modulo 2 through `i64` (so the range is
+  that of `i64`), as the oracle computes it.
+
 *Automatic differentiation.*
+- The derivative of `select (c , x , y)` is `m·dx + (dy − m·dy)` with
+  `m` the 0/1 mask of `c` (likewise the cotangents): both branches'
+  derivatives are computed, so an infinite or NaN derivative in the
+  branch not taken gives NaN (0 · ∞). `max` has the same property.
 - At ties, `max`'s derivative is a choice: every maximiser gets the
   cotangent (`[x ≥ y]`), as is `ge`'s derivative 0.
 - A window read's cotangent (`scatterᵃ`) is accumulated in the order of
@@ -257,23 +265,19 @@ adds one should add an entry.
   reductions do (an all-zero ReLU window passes it to all four
   positions); the NumPy-trained inference CNN's script splits ties
   instead, the training replay follows the rule.
-- Symbolic zeros (the hand-written `Rᵒ`, `grad` until 2026-12-19, deleted the same day): a zero cotangent is
-  not propagated through rules, so computations such as `0 · y` are
+- Symbolic zeros: in `grad`, a zero cotangent is
+  not propagated, so computations such as `0 · y` are
   skipped. They are 0 for finite `y` but NaN in IEEE for `y = ±∞` or
   NaN, so where IEEE gradients would be NaN ours may be finite.
   Removing `x + 0` itself is exact except for `x = −0` (IEEE gives
   `+0`). On MNIST, compiled without contraction, training is
   float-identical to the version with explicit zeros (same parameters
-  as before, 97.54%).
-  The same deviation applies to its replacement, the default `grad`
-  (ADPlan.md Stage 3b): `Syntax.Lin.Simplify` drops the literal `0ˡ`
+  as before, 97.54%; measured with the earlier reverse mode, deleted
+  2026-12-19). `Syntax.Lin.Simplify` drops the literal `0ˡ`
   from the transpose of the tangent (`0ˡ ∘ f`, `f ∘ 0ˡ`, `f + 0ˡ`,
   `⟨ 0ˡ , 0ˡ ⟩`, `[ 0ˡ , 0ˡ ]`), which is the same skipped `0 · y`;
   its fusion rules (`⟨ a , 0ˡ ⟩ + ⟨ 0ˡ , b ⟩ = ⟨ a , b ⟩`, `[ f , 0ˡ ] =
   f ∘ π₁`, ...) drop the same `x + 0`, exact except at `x = −0`.
-  The emission built on it (`AD.Full.Lin.Emit`, `grad` through `AD.Select`)
-  has been `grad` since 2026-12-19 (ADPlan.md, 3b.4), so this deviation
-  applies to `grad`, as it did to `Rᵒ`.
 - For scalar bodies the forward derivative `T` is proven to be the
   true derivative (`AD.Body.Deriv`, 2026-12-13): along any
   differentiable path, on an interval where the domain conditions hold
@@ -381,21 +385,15 @@ as follows. exp, ln, sin, cos are libm (above); `max` and `min` are exact
   (it does not fold `x + 0`).
 - Code is compiled with `llc -fp-contract=fast` (`test/cc.sh`): `a·b + c`
   becomes a fused multiply-add with one rounding. This changes results
-  in the last bits; for MNIST training it moves the final parameters
-  by up to 0.19 from the NumPy replay and accuracy from 97.54% to
-  97.45% (with symbolic zeros, more mul/add pairs fuse; without
-  contraction the result matches NumPy's to 7e-2 and 97.54%).
+  in the last bits, which training amplifies (measured 2026-12-12:
+  accuracy 97.54% without contraction and 97.45% with it, final
+  parameters up to 0.19 from the NumPy replay).
 - Fusion, tiling and vectorisation (`runtime/linalg.transform.mlir`)
   may change the order of floating-point additions. (The matmul,
   convolution and dense-layer tilings keep each reduction in its
   original order, accumulating into a register tile; for them only
   fused multiply-adds, above, change results.)
 - `-mcpu=native`: executables are tuned to the host.
-
-- The derivative of `select (c , x , y)` is `m·dx + (dy − m·dy)` with
-  `m` the 0/1 mask of `c` (likewise the cotangents): both branches'
-  derivatives are computed, so an infinite or NaN derivative in the
-  branch not taken gives NaN (0 · ∞). `max` has the same property.
 
 *Testing.*
 - The oracle (`Semantics.Float`) computes f32 programs in double
@@ -1024,8 +1022,8 @@ pre-activation crosses 0 on [l, u]; the CNN's max pooling: `StrictMax`
 per window; the matmuls and convolutions need nothing), and the
 shift-invariance argument above.
 
-Next (M6 follow-ups): tie `max`
-and `ge` to the order (away from ties, derivatives as expected); speed (88 s then: CSV parsing and
+Follow-ups since done: `max` and `ge` are tied to the order away from ties
+(`LawfulReal`), with derivative theorems; speed (88 s then: CSV parsing and
 unvectorised loops; since M7 single-core work, 4.3 s, see "Performance
 (M7, single core)"; gradients with respect to data are computed and left
 to MLIR's dead-code removal).
@@ -1055,15 +1053,86 @@ to MLIR's dead-code removal).
 
 | Risk | Mitigation |
 |---|---|
-| Setoid-heavy agda-categories slows type-checking | Client programs import only syntax and surface modules. Instances and proofs live in `Proofs/`. Build with `--no-main` checks per module |
+| Setoid-heavy agda-categories slows type-checking | Client programs import only syntax and surface modules. Instances and proofs live in separate modules; `make profile` checks every module's time |
 | `_≈_` on `𝓕 Σ` hard to decide | A normal form for the cartesian fragment. Never decide `≈` at run time; it is only for proofs |
 | Free-category terms awkward to write | do-style surface with named variables, elaborated to `𝓕 Σ`. Reflection later |
 | Codegen functoriality up to α is fiddly | Use de Bruijn/levels internally, with names only at print time, so α-equivalence becomes equality where possible |
 | Floats aren't a semiring | Raw bundles for `Float`; laws only over abstract structures; no postulates under `--safe` |
 | Indexed free monad ergonomics | Thin smart constructors per command; do-notation-like syntax without instances (no `Effect.Monad` instances: explicit binds from a record, or a surface syntax with named variables; see §4, ergonomics) |
-| MLIR churn | Pin LLVM, use the generic op form, golden tests, one `Pipeline` module |
+| MLIR churn | Pin LLVM (23.x), one pipeline (`LINALG_PIPELINE` in the Makefile), tests against the oracle |
 
 ## 4. Immediate next steps
+
+### Audit 2026-12-22 (findings and proposed order, to review)
+
+Found by reading and small checks.
+
+**Fixed 2026-12-22**
+- `transformer-equivariant-nn` and `transformer-pos-nn` were satisfiable
+  with model width 0. They, and `relu-transformer-*`, now also state
+  `d₀ + d₁ ≤ D` (positional: `d₀ + n + d₁ ≤ D`).
+- `cast i1 → index` sign-extended (true gave −1) and `cast float → i1`
+  was undefined for 1.0 (`Signature.Cmp`); `test-io` covers both.
+- The tolerance comparisons accepted `NaN` (`test/close.awk`,
+  `test/io_close.py`, the MNIST checkers, `maxF` in `Testing.Grad`);
+  `make test-harness` checks that they reject it.
+- `test-grad` and `test-forward` passed if the generator crashed.
+- The comment on pairings in `Syntax.Lin.Simplify`.
+- The benchmark table in [docs/PERFORMANCE.md](docs/PERFORMANCE.md)
+  (re-measured, on a loaded machine), and the outdated sections of
+  Factorization.md (rewritten) and DesignRoadmap.md and ADPlan.md
+  (marked historical).
+
+**Open: gaps**
+1. Pull requests do not type-check the proofs (`check.yml` runs on
+   `main` only; `test.yml` builds only the generator). `make raw` is not
+   in CI. No passing run of `test.yml` is recorded.
+2. Generated `.mlir`/`.ll` are `.PRECIOUS` with no `.DELETE_ON_ERROR`, so
+   a failed step leaves a file that looks up to date; the generator does
+   not depend on the Makefile or the submodule.
+3. The gradient theorems are not instantiated for a network composed with
+   the loss, and are modelled at `f64` only while training runs at `f32`.
+4. `rt.c`: unchecked `malloc` and write errors, `strtoll` overflow
+   ignored, trailing CSV data accepted; the number parser has no test.
+5. `relu-uat-mlp` is one-dimensional although `relu-uat-all` gives every
+   d.
+6. `test/io_compare.py` compares integers to a relative tolerance too.
+7. `make bench-forward` ratios rose from 1.6–2.7× (2026-12-19) to
+   1.7–3.3×: every time fell, the primals by more. Cause not looked
+   into; matmul and the MLP, at 3.2–3.3×, are the ones to check.
+8. The MNIST targets print the time of a freshly built binary's first
+   launch (inference: about 0.3 s, against 0.13 s and 0.17 s repeated).
+   Time a second run, in `make numbers` at the latest.
+
+**Proposed order** (ahead of C.1's paper): 1 with a recorded green CI
+run; "Keeping the documents current", steps 1–2; then 3 (it is the
+headline claim); then the paper.
+
+### Keeping the documents current (proposed 2026-12-22, to review)
+
+The audit found stale status lines, names of deleted modules, missing
+make targets and old timings. Checks that are fast and deterministic can
+run on every commit; measurements cannot.
+
+1. **`make docs-check`** (seconds, no Agda): relative links and anchors
+   resolve; every backticked module name in README, TRUST, STYLE,
+   PERFORMANCE and §5 exists under `src/`; every `make` target they name
+   exists, and every `.PHONY` target is in README; `make upstream`.
+   Historical documents and the work log are exempt.
+2. **Run it** from a versioned hook (`.githooks/pre-commit`, enabled once
+   with `git config core.hooksPath .githooks`) and in CI on pull
+   requests.
+3. **Generate the measured numbers** instead of typing them: `make
+   numbers` runs `profile`, the MNIST targets and `bench-forward` and
+   rewrites marked blocks in PERFORMANCE.md and STYLE.md, with date,
+   commit and machine. Run it by hand (it takes minutes and depends on
+   the machine), not from the hook; `docs-check` can warn when `runtime/`,
+   `src/Codegen` or the pipeline changed after the stamped commit.
+4. **Split the log from the plan**: move the work log to `docs/LOG.md`
+   and keep design, §1.8, open work and status here; archive the
+   historical parts of DesignRoadmap.md and ADPlan.md. Source comments
+   cite §1.8 and "Set, graph and attention models", so keep or update
+   those anchors. The smaller the current documents, the less goes stale.
 
 ### Open work (consolidated 2026-12-21)
 
@@ -1122,8 +1191,8 @@ below.
    `AD.Full.EndToEnd`, `Semantics.Model.Bishop`), the model assuming
    that `<` is decidable;
 2. reproducible builds and CI that runs the emitted code: a
-   `Dockerfile` and `.github/workflows/test.yml` (written 2026-12-22,
-   not yet run: no container tool on the development machine);
+   `Dockerfile` and `.github/workflows/test.yml` (committed 2026-12-22;
+   whether a run has passed is not yet recorded: check GitHub Actions);
 3. a tutorial (unblocked: ergonomics is done);
 5. multi-core, then GPU and interop (M7);
 6. deeper theorems (the training loop means iterated SGD/Adam on the
@@ -1143,8 +1212,8 @@ steps"; phases 0–8 are done):
 
 **Smaller items**, interleaved: `block` as the monad's bind and names in
 context-generic helpers (ergonomics step 2); an effectful block
-semantics for the codegen handler; convolution tiling, threads and the
-small ops between matmuls ("Performance (M7, single core)"); offering
+semantics for the codegen handler; threads, the small ops between matmuls
+and CNN training's remaining scalar loops ("Performance (M7, single core)"); offering
 `src/Upstream/` to agda-reals ([UPSTREAM.md](UPSTREAM.md)). Parked AD
 items and their triggers: [ADPlan.md](ADPlan.md) §0. Set aside: dropout.
 
@@ -1243,9 +1312,10 @@ bring it back):
    uniformly continuous equivariant targets (`relu-transformer-equivariant`)
    and, with one-hot positional encodings, for all such targets
    (`relu-transformer-pos`); `UAT.Link.Transformer` carries both to
-   `NN.Transformer`. Every phase (0–7) is done; what is open is listed in
-   UAT.md §0 (the WL converse, polynomial σ at fixed depth, Mish and the
-   Gaussian, latent dimension N for deep sets).
+   `NN.Transformer`. Phases 0–8 are done (phase 8, the WL converse,
+   2026-12-21); what is open is listed in UAT.md §0 (polynomial σ at fixed
+   depth, Mish and the Gaussian, latent dimension N for deep sets, small
+   transformers).
 Dropout is set aside.
 
 Earlier items, still open where marked:
@@ -1271,8 +1341,8 @@ Earlier items, still open where marked:
    training on shuffled batches from an in-memory training set). Set
    aside: dropout; deferred: gather speed, its reverse rule, prime N.
 6. Performance: single-core work is done (see "Performance (M7, single
-   core)": MNIST training 94 s to 2.9 s). Next, as listed there:
-   convolution tiling, threads above a size threshold, the small ops
+   core)": MNIST training 94 s to 2.9 s; convolutions are tiled). Next, as
+   listed there: threads above a size threshold, the small ops
    between matmuls (reading the training data once is done, with
    shuffling).
 
@@ -1818,7 +1888,9 @@ message passing ("Set, graph and attention models" below). Phase 6 has
 transformers with mean-pooling attention (`UAT.Net.Transformer`,
 `UAT.Transformer.*`): universal for uniformly continuous equivariant targets
 and, with one-hot positions, for all such targets, carried to `NN.Transformer`
-by `UAT.Link.Transformer`.
+by `UAT.Link.Transformer`. Phase 8 proves the WL converse
+(`UAT.Graph.Converse`, `ConverseNet`, `GridNet.wl-converse`), given a
+modulus for colour refinement.
 
 ### Pseudo-random numbers (RNG)
 
@@ -2370,6 +2442,10 @@ needs no proof. Peak memory at n = 1024: 18 MB.
 | 512 | 2.4 | 67.7 | 85.4 | 249.6 |
 | 1024 | 2.1 | 72.3 | 100.6 | 196.7 |
 
+Run again 2026-12-22 (loaded machine): vector 74–84 GF/s for n = 64 to
+1024, loops 2.0–4.2 GF/s, so the vector column above is out of date. The
+comparison with OpenBLAS below was not redone.
+
 Single-threaded, the vectorised code reaches 70–85% of OpenBLAS at
 n ≥ 512 and about 55–70% at n = 128–256; it beats NumPy at n = 64 (call
 overhead). The scalar loops are 10–35× slower. Notes:
@@ -2425,10 +2501,9 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 
 ### Later (M3 follow-ups)
 
-- Map-into-map fusion at any input position (not only the first), and
-  iterated to a fixed point so chains of maps collapse in one call.
-  Currently `mfuse` fuses a producer into the consumer's first input,
-  one level per pass.
+- Fusion at any argument is done on the full signature
+  (`Signature.Full.Theory`, 2026-12-21); `mfuse` over `Linalg` alone still
+  takes only the first input, one level per pass.
 - A cost model for fusion: fusing recomputes a producer's entries at
   every use, which can lose when the producer is expensive and read
   many times.
@@ -2668,7 +2743,7 @@ can't import it.
 | `AD.Body.Lin`, `.Adjoint`, `.Tangent`, `.Forward`, `.Correct` | (ADPlan Stage 2) scalar linear generators (`mulL`, `mulR`, `divR`, `negl`, `subl`) with transposes and `adjΛ`; `Dᴸ` of the 17 body generators; `D⃗`; the theorem `⟦ D f ⟧ (zip x v) ≡ zip (⟦ f ⟧ x) (⟦ ev (tan f) ⟧ (x , v))` |
 | `AD.Linalg.Lin`, `.Tangent`, `.Forward`, `.Correct` | (ADPlan Stage 2) linear generators `lmap`, `lreduce`, `lscatter`, `lmask`; `Dᴸ` of the Linalg generators; `D⃗`; `D≡E`: `D-correct` plus `T-rel`, the relation of `T f` to the semantic evaluation of `tan f` (entry by entry, up to integer tangents) |
 | `Linear.Einsum.Adjoint` | (M6) gather and scatter are adjoint: `⟨ a , scatterᶠ φ w ⟩ ≈ Σ_z a (φ z) · w z` for any function φ (index maps: `adjˡ`/`adjʳ`; affine maps with windows: via φ = `⟦ f ⟧ᵃ`) |
-| `Testing.Grad` | (M6) gradients vs central finite differences in the f64 oracle (16 losses, including sqrt/sin/cos, including convolutions, pools and the CNN), and the emitted gradient programs vs the oracle (`make test-grad`) |
+| `Testing.Grad` | (M6) gradients vs central finite differences in the f64 oracle (21 losses, including sqrt/sin/cos, including convolutions, pools and the CNN), and the emitted gradient programs vs the oracle (`make test-grad`) |
 | `NN.Loss` | (M6) batch-mean softmax cross-entropy with a stable log-sum-exp |
 | `NN.Train` | (M6) `sgd` update on every float leaf; `Optimiser` (state, initial state, update) and `SGD`; `step`: one optimiser step from a loss via `grad` |
 | `NN.Classify` | Inference for a classifier (2026-12-19): a `Classifier` (network, parameter file names, prefixes) gives the `Prog` that reads the input and parameters and writes logits, softmax and predicted classes |
@@ -2689,6 +2764,17 @@ can't import it.
 | `Testing.Perm` | Feistel permutations (`NN.Random.permutation`, `permutationRow`, `foldInᵀ`), `gather` and `scalarᵀ` against the oracle (`perm`), and the 60000-element permutations for the NumPy replay and statistics (`perm-big`); `make test-rng` |
 | `Examples.MatMul` | (M3) `refl` tests: matmul's affine maps and a concrete product over ℕ |
 | `Linear.Reindex R` | (M3) `Idx` (position maps), `f*` and `f_!` as functors `Pull : Idx^op → Lin` and `Push : Idx → Lin`, `f_! ≈ (f*)ᵀ`, and `f*` is a gather |
+| `Syntax.Free.Core`, `.Quotient`, `.Relation`, `.Rewrite`, `.Share` | The syntax without equations; `≈` quotiented by a theory; a logical relation over the Sets interpretation; the rewrite engine (`pass`, `pass-≈`); rewriting through shared values (`share-≈`) |
+| `Signature.Linalg.Theory`, `.Theory.Sound`, `.MapFuse.Base`, `Signature.Full.Theory` | The fusion axioms, their soundness, the index maps they use; `fuse`, `mfuse`, `fuseˢ` over the full signature |
+| `Surface.Body`, `.Tensor`, `.Full`, `.Derived` | Scalar bodies; tensor operations generic in the signature; the full-signature instance; derived scalar functions |
+| `Semantics.Tensor`, `Semantics.Model.Reals`, `.Bishop` | Tensors as Naperian functors; a model of the law records (assumes `<` decidable), and it on Bishop's reals |
+| `AD.Forward` and submodules | The bundle functor `D`, its correctness, and that `T` respects a theory |
+| `AD.Lin.Reverse`, `AD.Linalg.Lin.*`, `AD.Body.Lin.*`, `AD.Full.Lin.*` | (ADPlan stages 3, 3b) transposes, evaluation of linear terms back to primal programs, domains, and the emission `grad` uses |
+| `AD.Full.Theory`, `AD.Full.EndToEnd` | Rewrites keep values, derivatives and gradients (`dot-fuseˢ`, `grad-≈`); `compiled-gradient` |
+| `Syntax.Lin.CategoryOp`, `.Simplify`, `.Subst`, `.SubstSem` | `Σ_C L^op`; the simplifying dagger ([docs/SIMPLIFY.md](docs/SIMPLIFY.md)); embedding linear terms along signature maps |
+| `NN.Adam` | Adam and AdamW as optimisers, with `adam-entry` |
+| `Testing.Forward`, `.ForwardBench`, `.Bench`, `.RNG` | Forward-mode tests and benchmarks, the matmul benchmark, RNG tests |
+| `AgdaMLIR.Everything`, `.Models` | What `make check` checks (`Models` in a run of its own) |
 
 Uniqueness in `⟦⟧-unique` is stated as follows: any structure-preserving
 assignment of morphisms, on the same object map, is `≈` to `⟦_⟧`.

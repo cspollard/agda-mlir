@@ -9,7 +9,7 @@ of each change, with its measurements, is in PLAN.md §4
 
 1. **Correctness first, then speed, inside the verified layer where
    possible.** Rewrites at the categorical level (fusion `fuse`/`mfuse`,
-   CSE, symbolic zeros in AD) are proven. Rewrites below it (the MLIR
+   CSE, fusion of derivative code `fuseˢ`, symbolic zeros in AD) are proven. Rewrites below it (the MLIR
    pipeline, the transform schedule, LLVM) are not, so they are kept
    simple and tested against the oracle.
 2. **Do not reorder floating-point reductions silently.** Tiling and
@@ -141,25 +141,35 @@ item 6).
 
 ## Current numbers
 
-Measured 2026-12-13 on an Apple M2 Pro, single thread, LLVM 23.1.7.
+Measured 2026-12-22 on an Apple M2 Pro, single thread, LLVM 23.1.7, with
+other work running on the machine (load average 9 to 17 on 10 cores), so
+read differences of a few percent as noise. Times are repeated runs of
+the built executable. The first launch of a freshly built binary is
+slower, and that first launch is what the `make` targets print
+(about 0.3 s for either inference run).
 
 | Run | Time | Peak memory | Accuracy |
 |---|---|---|---|
-| `make mnist`, MLP inference (10000 images) | 0.15 s | 38 MB | 96.84% |
-| `make mnist`, CNN inference | 0.19 s | 291 MB | 96.88% |
-| `make mnist-train`, MLP, 5 epochs (`Rᵉ`, `grad` since 2026-12-19) | 2.3 s | 192 MB | 97.51% |
-| `make mnist-train-cnn`, CNN, 5 epochs (`Rᵉ`) | 8.7 s | 207 MB | 97.43% |
-| `make mnist-train`, with `Rᵒ` (as measured 2026-12-13; deleted 2026-12-19) | 2.1 s | 190 MB | 97.55% |
-| `make mnist-train-cnn`, with `Rᵒ` (deleted 2026-12-19) | 8.1 s | 202 MB | 97.42% |
+| `make mnist`, MLP inference (10000 images) | 0.13 s | 38 MB | 96.84% |
+| `make mnist`, CNN inference | 0.17 s | 291 MB | 96.88% |
+| `make mnist-train`, MLP, 5 epochs | 2.4 s | 192 MB | 97.51% |
+| `make mnist-train-adam`, the same MLP with AdamW | 3.3 s | 200 MB | 97.49% |
+| `make mnist-train-cnn`, CNN, 5 epochs | 9.2 s | 209 MB | 97.43% |
 
-Forward-mode derivatives (`make bench-forward`, measured 2026-12-19; the
-shipped rules, variant C), ms per call against the primal: elementwise
-3.51 / 2.19 (1.61×), matmul 12.57 / 5.09 (2.47×), row max 0.80 / 0.30
-(2.72×), softmax 2.79 / 1.71 (1.63×), MLP logits 17.32 / 7.12 (2.43×).
-All three variants are in ADPlan.md §7, "Closing Stage 2".
+The hand-written reverse mode `Rᵒ`, deleted 2026-12-19, trained the MLP in
+2.1 s and the CNN in 8.1 s (measured 2026-12-13).
 
-For comparison, NumPy (OpenBLAS) runs the MLP training loop in 1.5 s
-of compute on one thread and 16 s with its default threads. The CNN's
+Forward-mode derivatives (`make bench-forward`, the shipped rules, variant
+C), ms per call against the primal: elementwise 2.89 / 1.31 (2.21×), matmul
+10.64 / 3.31 (3.22×), row max 0.46 / 0.15 (3.01×), softmax 1.98 / 1.14
+(1.74×), MLP logits 16.73 / 5.09 (3.29×). These ratios are higher than on
+2026-12-19 (1.6× to 2.7×) although every time is lower: the primals sped up
+more than the derivatives (PLAN.md §4). All three variants, as measured
+then, are in ADPlan.md §7, "Closing Stage 2".
+
+For comparison (measured 2026-12-13, not repeated since), NumPy (OpenBLAS)
+runs the MLP training loop in 1.5 s of
+compute on one thread and 16 s with its default threads. The CNN's
 291 MB is mostly the 216 MB convolution output for 10000 images; the
 training runs' memory is the training set, kept in memory (shuffled
 batches need random access).
