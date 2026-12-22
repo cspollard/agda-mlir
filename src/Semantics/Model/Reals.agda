@@ -64,6 +64,7 @@ open import Signature.Real using (RealOps; BitOps)
 open import Signature.Cmp using (CmpOps)
 open import Semantics.Lawful using (LawfulReal; LawfulDeriv; LawfulTies)
 import AD.Full.EndToEnd
+import NN.CNN.Deriv
 import NN.MLP.Deriv
 
 private
@@ -217,3 +218,6 @@ module Gradient (s₀ : Scalar) (fl₀ : True (isFloat s₀)) (l u : ℝ) (l<u :
 
 module MLP (l u : ℝ) (l<u : l < u) =
   NN.MLP.Deriv Rs ops cops f32 (law f32 tt) (dlaw f32 tt) (ties f32 tt) tt l u l<u
+
+module CNN (l u : ℝ) (l<u : l < u) =
+  NN.CNN.Deriv Rs ops cops f32 (law f32 tt) (dlaw f32 tt) (ties f32 tt) tt l u l<u

@@ -139,6 +139,8 @@ import NN.Argmax
 import Testing.Oracle
 import Testing.MLP
 import NN.CNN
+import NN.CNN.Deriv
+import NN.CNN.Witness
 import Testing.CNN
 import Testing.Argmax
 import Signature.Full

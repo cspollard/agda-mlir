@@ -1090,12 +1090,21 @@ Found by reading and small checks.
 2. Generated `.mlir`/`.ll` are `.PRECIOUS` with no `.DELETE_ON_ERROR`, so
    a failed step leaves a file that looks up to date; the generator does
    not depend on the Makefile or the submodule.
-3. Done 2026-12-22 for the MLP: `NN.MLP.Deriv.mlp-gradient` is about
-   what training differentiates, and the models take `f32`; its
-   hypotheses are met by zero weights and suitable biases
-   (`witness-gradient`), so it is not vacuous.  Left: (b) the CNN; (c) the model's −∞ is 0, so
-   its max reductions are `max (0, row)` and the hypothesis asks for a
-   positive largest logit.
+3. Done 2026-12-22 for the MLP and the CNN:
+   `NN.MLP.Deriv.mlp-gradient` and `NN.CNN.Deriv.cnn-gradient` are about
+   what training differentiates, and the models take `f32`; neither is
+   vacuous (`witness-gradient`, in `NN.MLP.Deriv` and `NN.CNN.Witness`).
+   Left: (a) the CNN's hypotheses fail on images with blank patches
+   (ties in pooling windows), and there the gradient is also wrong: a
+   max reduction gives every maximiser the whole cotangent, so a tied
+   window of nonzero equal values counts its derivative once per
+   entry (§1.8).  Sharing the cotangent among maximisers would fix it
+   and allow a theorem that covers such ties; (b) the model's −∞ is 0, so its max reductions
+   are `max (0, row)` and the hypothesis asks for a positive largest
+   logit.
+   A theorem about a large program must name what a caller has to write
+   (`Compiles`, `E2E.IsGradient`): spelled out in another module, the
+   same types made Agda evaluate the compiler, past 200 s.
 4. `rt.c`: unchecked `malloc` and write errors, `strtoll` overflow
    ignored, trailing CSV data accepted; the number parser has no test.
 5. `relu-uat-mlp` is one-dimensional although `relu-uat-all` gives every
@@ -2625,6 +2634,8 @@ can't import it.
 | `Examples.Poly` | `poly′ ≈ poly`, so their meanings are equal in every raw semiring and `emit poly′ ≈ emit poly`. Float tests: `⟦ poly ⟧ 3.0 ≡ 10.0`, and the generated block evaluated in Agda gives `10.0` |
 | `Driver.Main` | `agda-mlir-gen hello\|poly\|raw\|random N SEED\|expected N SEED`. Built with a baked-in 4GB heap cap |
 | `NN.MLP.Deriv` | `mlp-gradient`: the block `grad` generates for `NN.Loop.lossᴾ` of the two-layer MLP computes the true gradient, away from ReLU kinks and ties of the row maximum; `mlp-grad`; `witness-gradient`, the hypotheses can be met |
+| `NN.CNN.Deriv` | `cnn-gradient`: the same for the CNN, on images divided by 255, away from ReLU kinks and ties of the pooling windows and of the row maximum; `cnn-grad` |
+| `NN.CNN.Witness` | `witness-gradient`: the hypotheses of `cnn-gradient` can be met (apart from the theorem because of checking time) |
 | `Linear.Shape` | (M3) `Shape` (`𝟘 𝟏 ι _⊗_ _⊕_`), `Pos`, `size` |
 | `Linear.Shape.Flat` | (M3) `dims : Shape → List ℕ`, row-major `toFin`/`fromFin`, and `encode`/`decode` with both round trips: `Pos S ≅ Tensor.Pos (dims S)` |
 | `Linear.Sum R` | (M3) `∑` over shapes and Kronecker `δ` in any semiring: congruence, zero, additivity, both distributivities, Fubini (`∑-comm`), sifting (`∑-δˡ`, `∑-δʳ`) |

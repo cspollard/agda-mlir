@@ -151,16 +151,21 @@ module _ (b′ n h m′ : ℕ) where
   mlp-grad : True (is-just (grad one loss))
   mlp-grad = ⋆
 
+  -- g is the compiler's gradient of the loss.  Named, like
+  -- E2E.IsGradient, so that a caller states it as written here: spelled
+  -- out in another module, Agda evaluates the compiler to match it.
+  Compiles : Inputs F.⇒ Inputs → Set _
+  Compiles g = grad one loss ≡ just g
+
   private
     one≈ : ⟦ one ⟧ _ ⋆ ≈ 1#
     one≈ = trans (+-congˡ (+-identityʳ _)) (+-identityʳ _)
 
   -- The block the compiler generates for the gradient computes the
   -- true gradient of the training loss.
-  mlp-gradient : ∀ {g} → grad one loss ≡ just g →
+  mlp-gradient : ∀ {g} → Compiles g →
                  ∀ q q′ → D Inputs q q′ → NoKink q → StrictRows q →
-                 BD.Der (λ t → ⟦ loss ⟧ (q t) ⋆)
-                        (λ t → dot Inputs (E2E.computes g (q t)) (q′ t))
+                 E2E.IsGradient loss g q q′
   mlp-gradient eg q q′ dq nk sm =
     E2E.compiled-gradient one loss eg one≈ q q′ dq (loss-DI q nk sm)
 
@@ -230,12 +235,10 @@ module _ (b′ n h m′ : ℕ) where
     (dx , dy) , (constant W₁ , constant b₁) , (constant W₂ , constant b₂)
 
   -- The theorem applied there: it is not vacuous.
-  witness-gradient : ∀ {g} → grad one loss ≡ just g →
+  witness-gradient : ∀ {g} → Compiles g →
                      ∀ x x′ y y′ → D (Batch b n s₀) x x′ → D (Batch b m s₀) y y′ →
-                     BD.Der (λ t → ⟦ loss ⟧ (witness-path x y t) ⋆)
-                            (λ t → dot Inputs (E2E.computes g (witness-path x y t))
-                                     ((x′ t , y′ t) , ((λ _ → 0#) , (λ _ → 0#)) ,
-                                                      ((λ _ → 0#) , (λ _ → 0#))))
+                     E2E.IsGradient loss g (witness-path x y)
+                       (λ t → (x′ t , y′ t) , ((λ _ → 0#) , (λ _ → 0#)) , ((λ _ → 0#) , (λ _ → 0#)))
   witness-gradient eg x x′ y y′ dx dy =
     mlp-gradient eg (witness-path x y) _ (witness-D x x′ y y′ dx dy)
                  (witness-noKink x y) (witness-strict x y)

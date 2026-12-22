@@ -108,11 +108,16 @@ private
              mapᴹ h (m >>= λ x → just (k x)) ≡ just z → ∃ λ x → m ≡ just x ∧ₚ z ≡ h (k x)
   just-inv h (just x) k refl = x , refl , refl
 
+-- Along q, g computes the gradient of f: t ↦ f (q t) has derivative
+-- t ↦ ⟨ computes g (q t) , q′ t ⟩.  Named so that a theorem about a
+-- large f can state this without Agda unfolding f to check it.
+IsGradient : ∀ {A} → A ⇒ ‵ tensor I.𝟏 s₀ → A ⇒ A → (q q′ : _ → ⟦ A ⟧ₒ) → Set _
+IsGradient {A} f g q q′ = Der (λ t → ⟦ f ⟧ (q t) ⋆) (λ t → dot A (computes g (q t)) (q′ t))
+
 -- The compiled gradient of a loss is its true gradient.
 compiled-gradient : ∀ {A} (one : 𝟙 ⇒ ‵ tensor I.𝟏 s₀) (f : A ⇒ ‵ tensor I.𝟏 s₀) {g} →
                     grad one f ≡ just g → ⟦ one ⟧ _ ⋆ ≈ 1# →
-                    ∀ q q′ → D A q q′ → DI f q →
-                    Der (λ t → ⟦ f ⟧ (q t) ⋆) (λ t → dot A (computes g (q t)) (q′ t))
+                    ∀ q q′ → D A q q′ → DI f q → IsGradient f g q q′
 compiled-gradient {A} one f {g} eg one≈ q q′ dq di =
   derivative-resp-f′ (λ t t∈ → sym (compiled-pairs one f (proj₁ (proj₂ found)) (proj₂ (proj₂ found))
                                       one≈ (q t) (q′ t) (domain f q di t t∈)))

@@ -61,6 +61,7 @@ open import Signature.Linalg using (Linalg; module Reference; maxᶜ)
 open import Signature.Full using (Σ)
 open import Semantics.Lawful using (LawfulReal; LawfulDeriv; LawfulTies)
 import Syntax.Free Linalg as FL
+import Syntax.Free Σ as F
 open import Syntax.Free.Subst Linalg Σ using (rename)
 open import NN.Loss using (crossEntropy; Batch)
 import NN.Loss.Def
@@ -211,6 +212,13 @@ module _ {c ℓ ℓ₂} (Rs : Scalar → Semiring c ℓ)
               DI (lin (crossEntropy s₀ fl₀ (suc b′) (suc m′))) (λ t → z t , y t)
     loss-DI z y sm =
       (((_ , _) , _) , ((_ , ((_ , _) , at sm)) , ((_ , ((((_ , (_ , _)) , (_ , _)) , (λ _ → ((_ , (_ , _)) , (((_ , _) , _) , ((((_ , _) , _) , _) , _))))) , _)) , ((_ , ((((_ , (_ , (_ , _))) , ((_ , (_ , _)) , _)) , (λ _ → ((_ , (_ , _)) , (((_ , _) , _) , (((_ , _) , _) , _))))) , _)) , ((_ , (((_ , _) , ((_ , (_ , _)) , (_ , _))) , (λ i → ((_ , ((_ , _) , ((_ , _) , _))) , ((((_ , _) , (_ , _)) , (_ , _)) , ((((((_ , (_ , _)) , di₁ (logPos z sm i)) , (_ , _)) , _) , _) , _)))))) , (((_ , _) , _) , (λ _ → (_ , ((_ , _) , ((_ , (_ , _)) , di₁ litApart))))))))))
+
+    -- The same after any program p computing the logits.  p is a
+    -- variable here, so a network is never unfolded to apply this.
+    loss∘-DI : ∀ {A} (p y : A F.⇒ Batch (suc b′) (suc m′) s₀) q → DI p q → DI y q →
+               StrictMax π₁ⁱ (λ t → ⟦ p ⟧ (q t)) →
+               DI (lin (crossEntropy s₀ fl₀ (suc b′) (suc m′)) F.∘ F.⟨ p , y ⟩) q
+    loss∘-DI p y q dp dy sm = (dp , dy) , loss-DI (λ t → ⟦ p ⟧ (q t)) (λ t → ⟦ y ⟧ (q t)) sm
 
     -- The gradient of the loss is the true gradient.
     loss-gradient : ∀ {r} → Rᵉ (lin (crossEntropy s₀ fl₀ (suc b′) (suc m′))) ≡ just r →

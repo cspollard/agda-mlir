@@ -28,6 +28,7 @@ definition of what a program means.
 | The same for the MNIST training loss, assuming only that each row of logits has a strict maximum | `NN.Loss.Deriv` (`loss-gradient`) |
 | All of the above for a loss at once: the SSA block generated for `grad` of the loss computes its true gradient | `AD.Full.EndToEnd` (`compiled-gradient`) |
 | For the two-layer MLP with that loss, which is what training differentiates: the block generated for `grad` computes the true gradient in inputs, targets and parameters, assuming no ReLU input is 0 and each row of logits has a strict maximum | `NN.MLP.Deriv` (`mlp-gradient`; `mlp-grad`: `grad` succeeds) |
+| The same for the CNN with that loss, on images divided by 255, assuming no ReLU input is 0, each pooling window and each row of logits has a strict maximum | `NN.CNN.Deriv` (`cnn-gradient`; `cnn-grad`: `grad` succeeds) |
 | The scalar assumptions below can be met (classically) | `Semantics.Model.Reals`, `Semantics.Model.Bishop` |
 | An Adam step follows the published formulas, entry by entry | `NN.Adam` (`adam-entry`) |
 | The networks the compiler builds are universal approximators | [UAT.md](../UAT.md) |
@@ -61,12 +62,13 @@ generated block computes. It is about the block, not the MLIR text.
   chosen float type `s₀`, so the gradient theorems say nothing about
   integers, indices or the other float type. The models in
   `Semantics.Model.Reals` take either float type as `s₀`, and
-  interpret it by the reals: `mlp-gradient` at `f32`, which training
-  runs in, is still a statement about real arithmetic.
+  interpret it by the reals: `mlp-gradient` and `cnn-gradient` at `f32`,
+  which training runs in, is still a statement about real arithmetic.
 - **What the loss theorems cover.** `loss-gradient` is the gradient of
-  the cross-entropy with respect to logits and targets, and
-  `mlp-gradient` that of the two-layer MLP with the loss. Nothing
-  corresponding is stated for the CNN.
+  the cross-entropy with respect to logits and targets, `mlp-gradient`
+  that of the two-layer MLP with the loss, and `cnn-gradient` that of
+  the CNN of `NN.CNN` with the loss. Nothing is stated for the
+  transformer.
 - **The hypotheses of `mlp-gradient`** must hold throughout the interval
   `[l, u]` of the path. They can be met in every model: with zero
   weights and suitable biases they hold along every path of inputs and
@@ -75,6 +77,19 @@ generated block computes. It is about the block, not the MLIR text.
   maximum must also lie above the model's −∞, which
   `Semantics.Model.Reals` takes to be 0: there, the largest logit of
   each row must be positive.
+- **The hypotheses of `cnn-gradient` usually fail on real images.**
+  After the ReLU, a 2×2 window of negative inputs is four zeros, and a
+  blank patch of an image gives four equal values: either is a tie, so
+  the window has no strict maximum. MNIST digits have blank borders, so
+  the theorem says nothing about the gradient at a typical MNIST batch.
+  The hypotheses can be met (`NN.CNN.Witness`, `witness-gradient`, on an
+  image of isolated bright pixels), so it is not vacuous.
+- **At ties the gradient can be wrong, not only unproven.** A max
+  reduction gives the whole cotangent to every maximiser (PLAN.md §1.8).
+  In an all-zero ReLU window each entry has derivative 0, so the result
+  is still right. A window over a blank patch under a positive
+  convolution bias holds four equal, nonzero values: its contribution to
+  the gradient of the bias is four times the true derivative.
 - `grad` returns `nothing` for a program it cannot differentiate; the
   theorems apply when it returns a result.
 

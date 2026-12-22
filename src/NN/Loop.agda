@@ -72,12 +72,15 @@ module _ (s : Scalar) .(fl : True (isFloat s)) (b : ℕ) (Zx Zy : Prod) where
     X = Tsr (ι b ⊗ Zx) s
     Y = Tsr (ι b ⊗ Zy) s
 
-  -- What training differentiates: the loss of the network's prediction
-  -- on a batch of inputs and targets (NN.MLP.Deriv is about this).
+  -- The network's prediction on a batch of inputs, preprocessed.
+  predᴾ : (net : Layer X Y) → X FL.⇒ X → (X × Y) × Par net ⇒ Y
+  predᴾ net prep = rename (λ g → inj₂ (inj₁ g)) (model net)
+    ∘ ⟨ rename (λ g → inj₂ (inj₁ g)) prep ∘ π₁ ∘ π₁ , π₂ ⟩
+
+  -- What training differentiates: the loss of the prediction against the
+  -- targets (NN.MLP.Deriv and NN.CNN.Deriv are about this).
   lossᴾ : (net : Layer X Y) → X FL.⇒ X → Y × Y FL.⇒ Tsr 𝟏 s → (X × Y) × Par net ⇒ Tsr 𝟏 s
-  lossᴾ net prep loss = lin loss ∘ ⟨ lin (model net) ∘ ⟨ lin prep ∘ π₁ ∘ π₁ , π₂ ⟩ , π₂ ∘ π₁ ⟩
-    where lin : ∀ {A C} → A FL.⇒ C → A ⇒ C
-          lin = rename (λ g → inj₂ (inj₁ g))
+  lossᴾ net prep loss = rename (λ g → inj₂ (inj₁ g)) loss ∘ ⟨ predᴾ net prep , π₂ ∘ π₁ ⟩
 
   -- The seed of its gradient.
   one : 𝟙 ⇒ Tsr 𝟏 s
