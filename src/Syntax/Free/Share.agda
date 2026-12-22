@@ -12,13 +12,16 @@
 --   yᵢ = σᵢ (wires)          σᵢ a generator, wires projections of the
 --                            input and of the earlier y's
 --
--- using the cartesian laws only.  A first pass merges identical bindings
--- (a derivative writes many values twice, which code generation would
--- merge later anyway), a second counts who reads each binding, and in
--- the third, when a binding is added, the rules of
+-- using the cartesian laws only.  Identical bindings are merged as they
+-- are added (a derivative writes many values twice, which code
+-- generation would merge later anyway).  Who reads each binding is then
+-- counted, and the list is rebuilt: as each binding is added, the rules of
 -- Syntax.Free.Rewrite are offered  σ ∘ g,  where g is the arguments with
--- the first one replaced by its definition, if that binding has only one
--- reader (inlining a shared one would compute it again).  So one rule
+-- one of them replaced by its definition, if that binding has only one
+-- reader (inlining a shared one would compute it again); each argument is
+-- tried in turn.  A rule that takes one value is also offered  σ ∘ τ
+-- alone, where τ made that value, and the inputs of τ are put back
+-- after the right hand side.  So one rule
 -- serves both engines.  The producer's binding stays, as dead code.
 --
 --   share fuel r f   : flatten f, merging duplicates and rewriting with r
@@ -35,7 +38,7 @@ open import Syntax.DecEq using (Dec₂; Het₂; uip-T; strip)
 module Syntax.Free.Share (S : Sig) (Th : Core.Theory S) (eqᴳ : Dec₂ S) where
 
 open import Data.Bool.Base using (Bool; true; false; if_then_else_)
-open import Data.List.Base using (List; []; _∷_)
+open import Data.List.Base using (List; []; _∷_; _++_) renaming (map to mapᴸ)
 open import Data.Maybe.Base using (Maybe; just; nothing; maybe′; _<∣>_)
 open import Data.Nat.Base using (ℕ; zero; suc; _≡ᵇ_; _≤ᵇ_)
 open import Data.Product.Base using (∃; _,_; proj₁; proj₂)
@@ -190,22 +193,51 @@ private
   once ns n = occurrences n ns ≤ᵇ 1
 
 private
-  leaf₁ : (ls : Lets Γ₀ Γ) (l : Leaf Γ t) → Bool → Def ls l → Unfolded ls (‵ l)
-  leaf₁ ls l true  (defined σ h p) = unfolded (gen σ ∘ h) p
-  leaf₁ ls l _     _               = unfolded (wire l) ≈-refl
-
   left₁ : {ls : Lets Γ₀ Γ} {a : Wires Γ A} (b : Wires Γ B) → Unfolded ls a → Unfolded ls (a , b)
   left₁ b (unfolded g p) =
     unfolded ⟨ g , tup b ⟩ (pair-∘ ⨾ pair p ≈-refl ⨾ ≈-sym pair-∘)
 
--- allowed: which bindings may be inlined
-unfold : (ℕ → Bool) → (ls : Lets Γ₀ Γ) (w : Wires Γ A) → Unfolded ls w
-unfold allowed ls ⟨⟩      = unfolded ! ≈-refl
-unfold allowed ls (‵ l)   = leaf₁ ls l (maybe′ allowed false (binding ls l)) (def ls l)
-unfold allowed ls (a , b) = left₁ b (unfold allowed ls a)
+private
+  single : (ls : Lets Γ₀ Γ) (l : Leaf Γ t) → Bool → Def ls l → List (Unfolded ls (‵ l))
+  single ls l true  (defined σ h p) = unfolded (gen σ ∘ h) p ∷ []
+  single ls l _     _               = []
+
+  right₁ : {ls : Lets Γ₀ Γ} (a : Wires Γ A) {b : Wires Γ B} → Unfolded ls b → Unfolded ls (a , b)
+  right₁ a (unfolded g p) =
+    unfolded ⟨ tup a , g ⟩ (pair-∘ ⨾ pair ≈-refl p ⨾ ≈-sym pair-∘)
+
+-- The arguments with one of them unfolded, for each that may be: the
+-- rules are offered these in turn.  allowed: which bindings may be
+-- inlined.
+unfoldings : (ℕ → Bool) → (ls : Lets Γ₀ Γ) (w : Wires Γ A) → List (Unfolded ls w)
+unfoldings allowed ls ⟨⟩      = []
+unfoldings allowed ls (‵ l)   = single ls l (maybe′ allowed false (binding ls l)) (def ls l)
+unfoldings allowed ls (a , b) =
+  mapᴸ (left₁ b) (unfoldings allowed ls a) ++ mapᴸ (right₁ a) (unfoldings allowed ls b)
 
 ------------------------------------------------------------------------
 -- Extending a binding list
+
+-- How a context grew: by the bindings added after it.  Data, not a
+-- function on leaves, so that doing nothing costs nothing: composed
+-- functions would keep a step for every projection flattened, and every
+-- lookup would walk them all.
+data Grown (Γ : Obj) : Obj → Set where
+  same-ctx : Grown Γ Γ
+  grow     : ∀ {Γ′ B} → Grown Γ Γ′ → Grown Γ (Γ′ × B)
+
+moved : Grown Γ Γ′ → Ren Γ Γ′
+moved same-ctx l = l
+moved (grow g) l = left (moved g l)
+
+_then′_ : Grown Γ Γ′ → Grown Γ′ Γ″ → Grown Γ Γ″
+g then′ same-ctx = g
+g then′ grow h   = grow (g then′ h)
+
+moved-then : (g : Grown Γ Γ′) (h : Grown Γ′ Γ″) (l : Leaf Γ t) →
+             moved (g then′ h) l ≡ moved h (moved g l)
+moved-then g same-ctx l = refl
+moved-then g (grow h) l = cong left (moved-then g h l)
 
 -- ls extended so that the wires `out` compute `spec`.
 record Out (ls : Lets Γ₀ Γ) (B : Obj) (spec : Γ₀ ⇒ B) : Set where
@@ -214,9 +246,9 @@ record Out (ls : Lets Γ₀ Γ) (B : Obj) (spec : Γ₀ ⇒ B) : Set where
     {ctx} : Obj
     lets  : Lets Γ₀ ctx
     wires : Wires ctx B
-    ren   : Ren Γ ctx
+    ren   : Grown Γ ctx
     wires-≈ : tup wires ∘ ⟦ lets ⟧ ≈ spec
-    ren-≈   : ∀ {t} (l : Leaf Γ t) → wire (ren l) ∘ ⟦ lets ⟧ ≈ wire l ∘ ⟦ ls ⟧
+    ren-≈   : ∀ {t} (l : Leaf Γ t) → wire (moved ren l) ∘ ⟦ lets ⟧ ≈ wire l ∘ ⟦ ls ⟧
 
 open Out
 
@@ -246,7 +278,7 @@ Emit = ∀ {Γ₀ Γ A B} (ls : Lets Γ₀ Γ) (σ : S A B) (w : Wires Γ A) →
 -- Add it as it is.
 push : Emit
 push ls σ w =
-  evaluated (out (bind ls σ w) (tabulate right) left
+  evaluated (out (bind ls σ w) (tabulate right) (grow same-ctx)
                  (▸ (tup-tab _ right π₂ (λ l → ≈-refl)) ⨾ new ls σ w ⨾ assoc)
                  (λ l → old (wire l) ls σ w))
 
@@ -334,7 +366,7 @@ private
 private
   reuse : (ls : Lets Γ₀ Γ) (σ : S A B) (w : Wires Γ A) → Maybe (Hit ls σ w) → Eval (gen σ) ls w
   reuse ls σ w nothing        = push ls σ w
-  reuse ls σ w (just (o , p)) = evaluated (out ls o (λ l → l) p (λ l → ≈-refl))
+  reuse ls σ w (just (o , p)) = evaluated (out ls o same-ctx p (λ l → ≈-refl))
 
 -- Add it unless it is there already.
 merge : Emit
@@ -343,29 +375,38 @@ merge ls σ w = reuse ls σ w (find ls σ w)
 module Flatten (emit : Emit) where
 
   private
+    -- the two extensions, one after the other
+    after-≈ : {ls : Lets Γ₀ Γ} {ls′ : Lets Γ₀ Γ′} {ls″ : Lets Γ₀ Γ″}
+              (g : Grown Γ Γ′) (h : Grown Γ′ Γ″) →
+              (∀ {t} (l : Leaf Γ t) → wire (moved g l) ∘ ⟦ ls′ ⟧ ≈ wire l ∘ ⟦ ls ⟧) →
+              (∀ {t} (l : Leaf Γ′ t) → wire (moved h l) ∘ ⟦ ls″ ⟧ ≈ wire l ∘ ⟦ ls′ ⟧) →
+              ∀ {t} (l : Leaf Γ t) → wire (moved (g then′ h) l) ∘ ⟦ ls″ ⟧ ≈ wire l ∘ ⟦ ls ⟧
+    after-≈ {ls″ = ls″} g h p q l =
+      subst (λ m → wire m ∘ ⟦ ls″ ⟧ ≈ _) (sym (moved-then g h l)) (q (moved g l) ⨾ p l)
+
     -- after f, then g
     seq₂ : {f : A ⇒ B} {g : B ⇒ C} {ls : Lets Γ₀ Γ} {w : Wires Γ A}
            (r : Eval f ls w) → Eval g (lets (get r)) (wires (get r)) → Eval (g ∘ f) ls w
     seq₂ (evaluated r) (evaluated s) =
-      evaluated (out (lets s) (wires s) (λ l → ren s (ren r l))
+      evaluated (out (lets s) (wires s) (ren r then′ ren s)
                      (wires-≈ s ⨾ ◂ (wires-≈ r) ⨾ ≈-sym assoc)
-                     (λ l → ren-≈ s (ren r l) ⨾ ren-≈ r l))
+                     (after-≈ (ren r) (ren s) (ren-≈ r) (ren-≈ s)))
 
     -- after f, then g on the same input
     par₂ : {f : C ⇒ A} {g : C ⇒ B} {ls : Lets Γ₀ Γ} {w : Wires Γ C}
-           (r : Eval f ls w) → Eval g (lets (get r)) (mapAll (ren (get r)) w) →
+           (r : Eval f ls w) → Eval g (lets (get r)) (mapAll (moved (ren (get r))) w) →
            Eval ⟨ f , g ⟩ ls w
     par₂ {w = w} (evaluated r) (evaluated s) =
-      evaluated (out (lets s) (mapAll (ren s) (wires r) , wires s) (λ l → ren s (ren r l))
+      evaluated (out (lets s) (mapAll (moved (ren s)) (wires r) , wires s) (ren r then′ ren s)
                      (pair-∘ ⨾
-                      pair (tup-ren (ren s) (ren-≈ s) (wires r) ⨾ wires-≈ r)
-                           (wires-≈ s ⨾ ◂ (tup-ren (ren r) (ren-≈ r) w)) ⨾
+                      pair (tup-ren (moved (ren s)) (ren-≈ s) (wires r) ⨾ wires-≈ r)
+                           (wires-≈ s ⨾ ◂ (tup-ren (moved (ren r)) (ren-≈ r) w)) ⨾
                       ≈-sym pair-∘)
-                     (λ l → ren-≈ s (ren r l) ⨾ ren-≈ r l))
+                     (after-≈ (ren r) (ren s) (ren-≈ r) (ren-≈ s)))
 
     same : {f : A ⇒ B} {ls : Lets Γ₀ Γ} {w : Wires Γ A} (v : Wires Γ B) →
            tup v ∘ ⟦ ls ⟧ ≈ f ∘ (tup w ∘ ⟦ ls ⟧) → Eval f ls w
-    same {ls = ls} v p = evaluated (out ls v (λ l → l) p (λ l → ≈-refl))
+    same {ls = ls} v p = evaluated (out ls v same-ctx p (λ l → ≈-refl))
 
     -- what is left to do, for any binding list (so that the result so
     -- far is bound once)
@@ -378,7 +419,7 @@ module Flatten (emit : Emit) where
 
     also : {f : C ⇒ A} {g : C ⇒ B} {ls : Lets Γ₀ Γ} {w : Wires Γ C} →
            Eval f ls w → Rest g → Eval ⟨ f , g ⟩ ls w
-    also {w = w} r k = par₂ r (k (lets (get r)) (mapAll (ren (get r)) w))
+    also {w = w} r k = par₂ r (k (lets (get r)) (mapAll (moved (ren (get r))) w))
 
   eval : (f : A ⇒ B) (ls : Lets Γ₀ Γ) (w : Wires Γ A) → Eval f ls w
   eval id        ls w       = same w (≈-sym identityˡ)
@@ -403,47 +444,103 @@ module _ (r : Rule) where
                      (wires-≈ s ⨾ ◂ (▸ (tup-tab Γ (λ l → l) id (λ l → ≈-sym identityʳ)) ⨾ identityˡ) ⨾ p)
                      (ren-≈ s))
 
-    -- on a match, flatten the right hand side with `next`
+    -- the right hand side of a rule that matches f ∘ g
+    Found : ∀ {A B C} (f : B ⇒ C) (g : A ⇒ B) → Set
+    Found {A} {B} {C} f g = Maybe (∃ λ (h : A ⇒ C) → f ∘ g ≈ h)
+
+    offer : (f : B ⇒ C) (g : A ⇒ B) → Found f g
+    offer f g = maybe′ (λ (h , ax) → just (h , Q.axiom ax)) nothing (r f g)
+
+    -- A consumer of one value is written next to its producer alone, not
+    -- next to the producer applied to its arguments; offer that too.
+    beneath : (f : B ⇒ C) (g : A ⇒ B) → Found f g
+    beneath f (gen τ ∘ h) =
+      maybe′ (λ (k , p) → just (k ∘ h , (≈-sym assoc ⨾ ▸ p))) nothing (offer f (gen τ))
+    beneath f _           = nothing
+
+    -- on a match, flatten the right hand side with `next`; without
+    -- one, do `other`
     matched : (next : Emit) (ls : Lets Γ₀ Γ) (σ : S A B) (w : Wires Γ A) (g : Unfolded ls w) →
-              Maybe (∃ (Th (gen σ ∘ term g))) → Eval (gen σ) ls w
-    matched next ls σ w g              nothing         = push ls σ w
-    matched next ls σ w (unfolded g p) (just (h , ax)) =
-      finish h (▸ (≈-sym (Q.axiom ax)) ⨾ assoc ⨾ ◂ p)
+              Eval (gen σ) ls w → Found (gen σ) (term g) → Eval (gen σ) ls w
+    matched next ls σ w g              other nothing        = other
+    matched next ls σ w (unfolded g p) other (just (h , q)) =
+      finish h (▸ (≈-sym q) ⨾ assoc ⨾ ◂ p)
              (Flatten.eval next h ls (tabulate (λ l → l)))
 
-    tryRule : (next : Emit) (ls : Lets Γ₀ Γ) (σ : S A B) (w : Wires Γ A) (g : Unfolded ls w) →
+    attempt : (next : Emit) (ls : Lets Γ₀ Γ) (σ : S A B) (w : Wires Γ A) → List (Unfolded ls w) →
               Eval (gen σ) ls w
-    tryRule next ls σ w g = matched next ls σ w g (r (gen σ) (term g))
+    attempt next ls σ w []       = push ls σ w
+    attempt next ls σ w (g ∷ gs) =
+      matched next ls σ w g (attempt next ls σ w gs)
+              (offer (gen σ) (term g) <∣> beneath (gen σ) (term g))
 
     rewriting : (ℕ → Bool) → ℕ → Emit
     rewriting allowed zero       ls σ w = push ls σ w
     rewriting allowed (suc fuel) ls σ w =
-      tryRule (rewriting allowed fuel) ls σ w (unfold allowed ls w)
+      attempt (rewriting allowed fuel) ls σ w (unfoldings allowed ls w)
 
-    close : (f : A ⇒ B) → Eval f (ε {A}) (tabulate (λ l → l)) → ∃ λ h → h ≈ f
-    close {A = A} f (evaluated s) =
-      tup (wires s) ∘ ⟦ lets s ⟧ ,
-      (wires-≈ s ⨾ ◂ (identityʳ ⨾ tup-tab A (λ l → l) id (λ l → ≈-sym identityʳ)) ⨾ identityʳ)
+    -- A binding list rebuilt binding by binding with another emit, and
+    -- where its wires went.  (Walking the list costs what it holds;
+    -- flattening the program it denotes would walk every projection.)
+    record Replayed (ls : Lets Γ₀ Γ) : Set where
+      constructor replayed
+      field
+        {ctx′} : Obj
+        list  : Lets Γ₀ ctx′
+        env   : Wires ctx′ Γ
+        env-≈ : tup env ∘ ⟦ list ⟧ ≈ ⟦ ls ⟧
 
-    -- the readers in the flattened, unrewritten program
-    readers : {f : A ⇒ B} → Eval f (ε {A}) (tabulate (λ l → l)) → List ℕ
-    readers (evaluated s) = readsˡ (lets s) (reads (lets s) (wires s) [])
+    open Replayed
 
-    runWith : List ℕ → ℕ → (f : A ⇒ B) → ∃ λ h → h ≈ f
-    runWith ns fuel f = close f (Flatten.eval (rewriting (once ns) fuel) f ε (tabulate (λ l → l)))
+    wire-sub : (env : Wires Γ′ Γ) (l : Leaf Γ t) → wire (lookup env l) ≈ wire l ∘ tup env
+    wire-sub (‵ x)   here      = ≈-sym identityˡ
+    wire-sub (a , b) (left l)  = wire-sub a l ⨾ ≈-sym (assoc ⨾ ◂ project₁)
+    wire-sub (a , b) (right l) = wire-sub b l ⨾ ≈-sym (assoc ⨾ ◂ project₂)
 
-    merged : (f : A ⇒ B) → ∃ λ h → h ≈ f
-    merged f = close f (Flatten.eval merge f ε (tabulate (λ l → l)))
+    tup-sub : (env : Wires Γ′ Γ) (w : Wires Γ A) → tup (mapAll (lookup env) w) ≈ tup w ∘ tup env
+    tup-sub env ⟨⟩      = ≈-trans (≈-sym (!-unique _)) (!-unique _)
+    tup-sub env (‵ l)   = wire-sub env l
+    tup-sub env (a , b) = pair (tup-sub env a) (tup-sub env b) ⨾ ≈-sym pair-∘
 
-    after : {f g : A ⇒ B} → g ≈ f → ∃ (λ h → h ≈ g) → ∃ λ h → h ≈ f
-    after p (h , q) = h , (q ⨾ p)
+    -- the old wires w, read in the new list
+    sub-≈ : {ls : Lets Γ₀ Γ} (r : Replayed ls) (w : Wires Γ A) →
+            tup (mapAll (lookup (env r)) w) ∘ ⟦ list r ⟧ ≈ tup w ∘ ⟦ ls ⟧
+    sub-≈ r w = ▸ (tup-sub (env r) w) ⨾ assoc ⨾ ◂ (env-≈ r)
 
-    rewritten : ℕ → {f : A ⇒ B} → ∃ (λ h → h ≈ f) → ∃ λ h → h ≈ f
-    rewritten fuel (g , p) =
-      after p (runWith (readers (Flatten.eval push g ε (tabulate (λ l → l)))) fuel g)
+    step : {ls : Lets Γ₀ Γ} (σ : S A B) (w : Wires Γ A) (r : Replayed ls) →
+           Eval (gen σ) (list r) (mapAll (lookup (env r)) w) → Replayed (bind ls σ w)
+    step {ls = ls} σ w r (evaluated e) =
+      replayed (lets e) (mapAll (moved (ren e)) (env r) , wires e)
+        (pair-∘ ⨾
+         pair (tup-ren (moved (ren e)) (ren-≈ e) (env r) ⨾ env-≈ r ⨾ ≈-sym identityˡ)
+              (wires-≈ e ⨾ ◂ (sub-≈ r w) ⨾ ≈-sym assoc) ⨾
+         ≈-sym pair-∘)
+
+    replay : Emit → (ls : Lets Γ₀ Γ) → Replayed ls
+    replay next ε = replayed ε (tabulate (λ l → l))
+                      (identityʳ ⨾ tup-tab _ (λ l → l) id (λ l → ≈-sym identityʳ))
+    replay next (bind ls σ w) = after (replay next ls)
+      where
+      after : Replayed ls → Replayed (bind ls σ w)
+      after r = step σ w r (next (list r) σ (mapAll (lookup (env r)) w))
+
+    close : (f : A ⇒ B) (m : Out (ε {A}) B (f ∘ (tup (tabulate (λ l → l)) ∘ id))) →
+            Replayed (lets m) → ∃ λ h → h ≈ f
+    close {A = A} f m r =
+      tup (mapAll (lookup (env r)) (wires m)) ∘ ⟦ list r ⟧ ,
+      (sub-≈ r (wires m) ⨾ wires-≈ m ⨾
+       ◂ (identityʳ ⨾ tup-tab A (λ l → l) id (λ l → ≈-sym identityʳ)) ⨾ identityʳ)
+
+    -- who reads what in a flattened program
+    readers : {spec : Γ₀ ⇒ B} → Out (ε {Γ₀}) B spec → List ℕ
+    readers m = readsˡ (lets m) (reads (lets m) (wires m) [])
+
+    rewritten : ℕ → (f : A ⇒ B) → Eval f (ε {A}) (tabulate (λ l → l)) → ∃ λ h → h ≈ f
+    rewritten fuel f (evaluated m) =
+      close f m (replay (rewriting (once (readers m)) fuel) (lets m))
 
     run : ℕ → (f : A ⇒ B) → ∃ λ h → h ≈ f
-    run fuel f = rewritten fuel (merged f)
+    run fuel f = rewritten fuel f (Flatten.eval merge f ε (tabulate (λ l → l)))
 
   share : ℕ → A ⇒ B → A ⇒ B
   share fuel f = proj₁ (run fuel f)

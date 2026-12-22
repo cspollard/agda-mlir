@@ -1083,25 +1083,29 @@ forward and reverse mode (2026-12-21: `Syntax.Free.Rewrite`,
 `AD.Full.Theory`). **Fusing derivative code: on since 2026-12-21.**
 `grad` runs `fuseˢ` (`Syntax.Free.Share`): it flattens the derivative
 into bindings, merges identical ones (values the derivative writes
-twice), and offers `mfusion` and `fusion` each binding with its first
-argument's definition, when that value has one reader; `share-≈` proves
-the result equal to the input, and `dot-fuseˢ` that it pairs the same.
-Measured: on the first twenty gradient test programs, 610
-`linalg.generic` after CSE become 508 (MLIR's own fusion reaches 261);
-MNIST training speed and accuracy are unchanged. Two things it needs:
-merging first (without it, fusing one of two copies of a value stopped
-code generation from sharing them, and MLP training went from 2.5 s to
-3.1 s), and seeing through bindings (the tree passes `fuse`/`mfuse`
-reach almost nothing in derivative code).
+twice), and offers the rules each binding with the definition of one
+of its arguments, when that value has one reader; `share-≈` proves the
+result equal to the input, and `dot-fuseˢ` that it pairs the same.
+The rules: a map into any argument of a map or `mapReduce`
+(`mfusion`, `rfusion`), and a `reduce` or a projection `scatterᵃ`
+(how derivative code writes sums) after a map (`fusion`, `sfusion`).
+Measured: on the gradient test programs 610 `linalg.generic` become
+347; MNIST training speed and accuracy are unchanged.  Two things it
+needs: merging first (without it, fusing one of two copies of a value
+stopped code generation from sharing them, and MLP training went from
+2.5 s to 3.1 s), and seeing through bindings (the tree passes
+`fuse`/`mfuse` reach almost nothing in derivative code).
 
-Still to do on derivative fusion, in order of the single-use pairs left
-in the gradient tests:
-- a producer read by a later argument, not the first (needs `mfusion`
-  at any position);
-- a map feeding a `mapReduce` (needs a new axiom);
-- single-use pairs the current rules decline (side conditions of
-  `fusion`, a consumer map that is not a projection): look before
-  adding rules.
+Left: 62 single-reader map producers in the gradient tests still
+feed a map or a reduction (broadcasts, and maps in the max and
+softmax derivatives); not diagnosed.  Readers are counted before
+rewriting and dead bindings stay in the program, so a value that
+loses a reader by rewriting is not inlined; that may be the cause.
+
+Cost: generating the gradient test programs takes about 1.5 s.  Two
+things `Share` needs for that (30 s without them): a renaming of wires
+is data, not a composition of functions, and the rewriting pass walks
+the merged binding list instead of flattening the program it denotes.
 
 The other audit items are not planned: see "Future possibilities"
 below.
@@ -2421,6 +2425,8 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 - CSE inside region bodies.
 
 ## 5. Status
+
+**2026-12-21 (more fusion rules; §4, "Open work" B):** a producer at any argument, a `mapReduce` consumer, and projection `scatterᵃ` as a reduction, each proved to keep values and derivatives. `Share` now offers reduction rules the bare producer: before this, reduction fusion never fired inside `grad`. Gradient test programs: 610 `linalg.generic` unfused, 508 before, 347 now.
 
 **2026-12-21 (fused derivatives, `select`; §4, "Open work" B):** `grad` now fuses its output through shared values (`Syntax.Free.Share`, `fuseˢ`; identical bindings merged first), proved equal to the unfused derivative; MNIST accuracies and speed unchanged. New scalar op `select (c , x , y)` (`arith.select`, x where c ≠ 0), with its forward and reverse derivative and the theorem that it is the derivative where c keeps a sign or is 0; a Huber-loss case in `test-grad` (742 entries of 21 programs). The rest of B moved to "Future possibilities".
 

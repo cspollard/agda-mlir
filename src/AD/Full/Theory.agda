@@ -41,8 +41,9 @@ open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl; sym; 
   renaming (subst₂ to ≡-subst₂)
 
 import Linear.Index as I
-open import Linear.Index using (P)
-open import Linear.Index.Affine using (⟦_⟧ᵃ)
+open import Linear.Index using (P; ⌜_⌝)
+open import Linear.Sum.Base using (∑-cong≡; δ)
+open import Linear.Index.Affine using (⟦_⟧ᵃ; _⇒ᵃ_; Proj)
 import Linear.Einsum.Base
 open import Syntax.Ty hiding (fst; snd)
 open import Syntax.DecEq using (_≟ˢ_)
@@ -71,7 +72,7 @@ open import AD.Full.Semantics Rs ops cops s₀ law using (⟦_⟧ᴳ; Tᴳ; modu
 open import Signature.Linalg.Pointwise Raw ops
   using (Rᵗ; Rᵗ-eq; gen-resp; combine-resp; gatherAll-resp)
 import Signature.Linalg.Pointwise Raw ops as LP
-open import Signature.Linalg.Theory.Sound Raw ops using (mfusion-sound; gather-precomp; gather-L; gather-R)
+open import Signature.Linalg.Theory.Sound Raw ops using (gather-precomp; gather-L; gather-R)
 import Syntax.Free.Relation Σ ⟦_⟧ᵀ as Rel
 open Rel.Equality Rᵗ Rᵗ-eq using (Eq; ≋-refl; ≋-sym; ≋-trans)
 import AD.Forward.Tangent {Σ} ⟦_⟧ᵀ as Tan
@@ -212,18 +213,8 @@ append-eq : ∀ s Gs Fs w → ⟦ appendᶠ s Gs Fs ⟧ w ≡ LinR.⟦ append s 
 append-eq s []       Fs w = refl
 append-eq s (G ∷ Gs) Fs ((a , as) , bs) = cong (a ,_) (append-eq s Gs Fs (as , bs))
 
-sound : ∀ {f g : A ⇒ C} → FullTh f g → ∀ {x y} → Eq A x y → Eq C (⟦ f ⟧ x) (⟦ g ⟧ y)
-sound (fusion s k fs g b {v} {w}) ex = linResp (mapReduce s k fs g b {w}) ex
-sound {C = C} (mfusion {s} {Gs = Gs} {Fs} f (p , e) fs b₂ gs b₁ h rest) {x} {y} ex =
-  ≋-trans C (resp (unfusedᶠ s f fs b₂ gs b₁ h rest) ex)
-    (λ z → trans (sym (mfusion-sound s f p e fs b₂ gs b₁ π₁ˡ π₂ˡ (⟦ h ⟧ y , ⟦ rest ⟧ y) z))
-                 (cong (λ u → gatherFused u z) (sym (append-eq s Gs Fs (⟦ h ⟧ y , ⟦ rest ⟧ y)))))
-  where
-  open import Syntax.Free Linalg using () renaming (π₁ to π₁ˡ; π₂ to π₂ˡ)
-  gatherFused = λ u → LinR.⟦ map s (precomp gs p ++ᵐ fs) (b₂ B.∘ B.⟨ b₁ B.∘ L s Gs Fs , R s Gs Fs ⟩) ⟧ᴳ u
-
 ------------------------------------------------------------------------
--- The axioms hold for tangents (as AD.Forward.Linalg.Theory)
+-- Derivatives of the fused inputs (as AD.Forward.Linalg.Theory)
 
 T-L : ∀ s Gs Fs x v → BS.M.T (L s Gs Fs) x v ≡ BodyR.⟦ L s Gs Fs ⟧ v
 T-L s []       Fs x v = refl
@@ -238,31 +229,150 @@ T-append s []       Fs x v = refl
 T-append s (G ∷ Gs) Fs ((_ , xs) , ys) ((v , vs) , ws) =
   cong (v ,_) (T-append s Gs Fs (xs , ys) (vs , ws))
 
+------------------------------------------------------------------------
+-- A producer at one argument of a consumer (mfusion, rfusion)
+
+-- A tensor tuple, one of its entries, and the others.
+data Plugged {X s Z₁ Ts} : ∀ {Ss Fs} → Around X s Z₁ Ts Ss Fs →
+                           ⟦ Ins Ss s ⟧ₒ → ⟦ Tsr Z₁ s ⟧ₒ → ⟦ Ins Fs s ⟧ₒ → Set c where
+  here  : ∀ {t os} → Plugged here (t , os) t os
+  there : ∀ {Z Ss Fs y} {a : Around X s Z₁ Ts Ss Fs} {u : ⟦ Tsr Z s ⟧ₒ} {us t os} →
+          Plugged a us t os → Plugged (there y a) (u , us) t (u , os)
+
+plugged-val : ∀ {s Z₁ Ts Ss Fs} (a : Around A s Z₁ Ts Ss Fs) p rest w →
+              Plugged a (⟦ plug a p rest ⟧ w) (⟦ p ⟧ w) (⟦ others a rest ⟧ w)
+plugged-val here        p rest w = here
+plugged-val (there y a) p rest w = there (plugged-val a p rest w)
+
+plugged-T : ∀ {s Z₁ Ts Ss Fs} (a : Around A s Z₁ Ts Ss Fs) p rest x v →
+            Plugged a (T (plug a p rest) x v) (T p x v) (T (others a rest) x v)
+plugged-T here        p rest x v = here
+plugged-T (there y a) p rest x v = there (plugged-T a p rest x v)
+
+-- The same insertion on a body's scalar arguments.
+insᵛ : ∀ {s Z₁ Ts Ss Fs} (a : Around A s Z₁ Ts Ss Fs) →
+       ⟦ S s ⟧ₒ → ⟦ Args Fs s ⟧ₒ → ⟦ Args Ss s ⟧ₒ
+insᵛ here        u r       = u , r
+insᵛ (there _ a) u (m , r) = m , insᵛ a u r
+
+plugᴮ-val : ∀ {s Z₁ Ts Ss Fs Y} (a : Around A s Z₁ Ts Ss Fs) (U : Y B.⇒ S s) (R′ : Y B.⇒ Args Fs s) q →
+            BodyR.⟦ plugᴮ a U R′ ⟧ q ≡ insᵛ a (BodyR.⟦ U ⟧ q) (BodyR.⟦ R′ ⟧ q)
+plugᴮ-val here        U R′ q = refl
+plugᴮ-val (there y a) U R′ q = cong (_ ,_) (plugᴮ-val a U (B.π₂ B.∘ R′) q)
+
+plugᴮ-T : ∀ {s Z₁ Ts Ss Fs Y} (a : Around A s Z₁ Ts Ss Fs) (U : Y B.⇒ S s) (R′ : Y B.⇒ Args Fs s) q dq →
+          BS.M.T (plugᴮ a U R′) q dq ≡ insᵛ a (BS.M.T U q dq) (BS.M.T R′ q dq)
+plugᴮ-T here        U R′ q dq = refl
+plugᴮ-T (there y a) U R′ q dq = cong (_ ,_) (plugᴮ-T a U (B.π₂ B.∘ R′) q dq)
+
+-- Reading the consumer's arguments: the produced one at f z.
+gather-plugged : ∀ {s Z₁ Z₂ Ts Ss Fs} {a : Around A s Z₁ Ts Ss Fs} {us t os}
+                 (f : Z₂ ⇒ᵃ Z₁) (fs : Maps Z₂ Fs) → Plugged a us t os → ∀ z →
+                 insᵛ a (t (⟦ f ⟧ᵃ z)) (gatherAll fs os z) ≡ gatherAll (insᵐ a f fs) us z
+gather-plugged f fs       here      z = refl
+gather-plugged f (m ∷ fs) (there p) z = cong (_ ,_) (gather-plugged f fs p z)
+
+module Fused {s Z₁ Z₂ X Gs Ts Ss Fs} (a : Around X s Z₁ Ts Ss Fs) (f : Z₂ ⇒ᵃ Z₁) (pr : Proj f)
+             (fs : Maps Z₂ Fs) (gs : Maps Z₁ Gs) (b₁ : Args Gs s B.⇒ S s)
+             (h : X ⇒ Ins Gs s) (rest : X ⇒ Ins Ts s) where
+
+  private
+    p    = proj₁ pr
+    maps = precomp gs p ++ᵐ fs
+    made = gen (lin (map s gs b₁)) ∘ h
+    U    = b₁ B.∘ L s Gs Fs
+    R′   = R s Gs Fs
+
+    -- the producer's arguments are read at f z
+    at-f : ∀ (u : ⟦ Ins Gs s ⟧ₒ) z → gatherAll (precomp gs p) u z ≡ gatherAll gs u (⟦ f ⟧ᵃ z)
+    at-f u z = trans (gather-precomp gs p u z) (cong (gatherAll gs u) (proj₂ pr z))
+
+    pick : ∀ u u′ z → gatherAll maps (⟦ appendᶠ s Gs Fs ⟧ (u , u′)) z
+                      ≡ gatherAll maps (LinR.⟦ append s Gs Fs ⟧ (u , u′)) z
+    pick u u′ z = cong (λ w → gatherAll maps w z) (append-eq s Gs Fs (u , u′))
+
+    eL : ∀ u u′ z → BodyR.⟦ L s Gs Fs ⟧ (gatherAll maps (⟦ appendᶠ s Gs Fs ⟧ (u , u′)) z)
+                    ≡ gatherAll gs u (⟦ f ⟧ᵃ z)
+    eL u u′ z = trans (cong BodyR.⟦ L s Gs Fs ⟧ (pick u u′ z))
+                      (trans (gather-L (precomp gs p) fs u u′ z) (at-f u z))
+
+    eR : ∀ u u′ z → BodyR.⟦ R′ ⟧ (gatherAll maps (⟦ appendᶠ s Gs Fs ⟧ (u , u′)) z)
+                    ≡ gatherAll fs u′ z
+    eR u u′ z = trans (cong BodyR.⟦ R′ ⟧ (pick u u′ z)) (gather-R (precomp gs p) fs u u′ z)
+
+    args : ⟦ X ⟧ₒ → P Z₂ → ⟦ Args (Gs ++ Fs) s ⟧ₒ
+    args y z = gatherAll maps (⟦ fusedⁱ a h rest ⟧ y) z
+
+  -- the values the consumer's body reads
+  val : ∀ y z → BodyR.⟦ plugᴮ a U R′ ⟧ (args y z)
+                ≡ gatherAll (insᵐ a f fs) (⟦ plug a made rest ⟧ y) z
+  val y z =
+    trans (plugᴮ-val a U R′ (args y z))
+      (trans (cong₂ (insᵛ a) (cong BodyR.⟦ b₁ ⟧ (eL (⟦ h ⟧ y) (⟦ others a rest ⟧ y) z))
+                             (eR (⟦ h ⟧ y) (⟦ others a rest ⟧ y) z))
+             (gather-plugged f fs (plugged-val a made rest y) z))
+
+  -- and their tangents
+  tan : ∀ x v z →
+        BS.M.T (plugᴮ a U R′) (args x z) (gatherAll maps (T (fusedⁱ a h rest) x v) z)
+        ≡ gatherAll (insᵐ a f fs) (T (plug a made rest) x v) z
+  tan x v z =
+    trans (cong (λ u → BS.M.T (plugᴮ a U R′) (args x z) (gatherAll maps u z))
+                (T-append s Gs Fs (⟦ h ⟧ x , ⟦ others a rest ⟧ x) (T h x v , T (others a rest) x v)))
+      (trans (plugᴮ-T a U R′ (args x z) dargs)
+        (trans (cong₂ (insᵛ a)
+                  (cong₂ (BS.M.T b₁) (eL (⟦ h ⟧ x) (⟦ others a rest ⟧ x) z)
+                     (trans (T-L s Gs Fs (args x z) dargs)
+                            (trans (cong BodyR.⟦ L s Gs Fs ⟧ (pick (T h x v) (T (others a rest) x v) z))
+                                   (trans (gather-L (precomp gs p) fs (T h x v) (T (others a rest) x v) z)
+                                          (at-f (T h x v) z)))))
+                  (trans (T-R s Gs Fs (args x z) dargs)
+                         (trans (cong BodyR.⟦ R′ ⟧ (pick (T h x v) (T (others a rest) x v) z))
+                                (gather-R (precomp gs p) fs (T h x v) (T (others a rest) x v) z))))
+               (gather-plugged f fs (plugged-T a made rest x v) z)))
+    where
+    dargs = gatherAll maps (⟦ appendᶠ s Gs Fs ⟧ (T h x v , T (others a rest) x v)) z
+
+------------------------------------------------------------------------
+-- The axioms hold for values
+
+sound : ∀ {f g : A ⇒ C} → FullTh f g → ∀ {x y} → Eq A x y → Eq C (⟦ f ⟧ x) (⟦ g ⟧ y)
+sound (fusion s k fs g b {v} {w}) ex = linResp (mapReduce s k fs g b {w}) ex
+sound {C = C} (sfusion s {Z} fs g pr b) {x} {y} ex =
+  ≋-trans C (resp (gen (lin (scatterᵃ s g)) ∘ gen (lin (map s fs b))) ex)
+    (λ t → ∑-cong≡ (Raw s) ⌜ Z ⌝ (λ z → cong (λ k → Semiring._*_ (Rs s) (δ (Raw s) _ t k) _)
+                                             (sym (proj₂ pr z))))
+sound {C = C} (mfusion {s} a f pr fs b₂ gs b₁ h rest) {x} {y} ex =
+  ≋-trans C (resp (gen (lin (map s (insᵐ a f fs) b₂)) ∘ plug a (gen (lin (map s gs b₁)) ∘ h) rest) ex)
+    (λ z → sym (cong BodyR.⟦ b₂ ⟧ (Fused.val a f pr fs gs b₁ h rest y z)))
+sound {C = C} (rfusion {s} {k} a f pr fs g b₂ gs b₁ h rest {v}) {x} {y} ex =
+  ≋-trans C (resp (gen (lin (mapReduce s k (insᵐ a f fs) g b₂ {v}))
+                   ∘ plug a (gen (lin (map s gs b₁)) ∘ h) rest) ex)
+    (combine-resp s k g (λ z → sym (cong BodyR.⟦ b₂ ⟧ (Fused.val a f pr fs gs b₁ h rest y z))))
+
+------------------------------------------------------------------------
+-- The axioms hold for tangents
+
 T-sound : ∀ {f g : A ⇒ C} → FullTh f g → ∀ x v → Eq C (T f x v) (T g x v)
 T-sound (fusion s sumᶜ fs g b)  x v = λ p → refl
 T-sound (fusion s maxᶜ fs g b)  x v = λ p → refl
-T-sound (mfusion {s} {Gs = Gs} {Fs} f (p , e) fs b₂ gs b₁ h rest) x v = λ z →
-  let a     = ⟦ h ⟧ x   ; r  = ⟦ rest ⟧ x
-      da    = T h x v   ; dr = T rest x v
-      maps  = precomp gs p ++ᵐ fs
-      args  = gatherAll maps (⟦ appendᶠ s Gs Fs ⟧ (a , r)) z
-      dargs = gatherAll maps (⟦ appendᶠ s Gs Fs ⟧ (da , dr)) z
-      -- the producer's arguments are read at f z
-      at-f : ∀ u → gatherAll (precomp gs p) u z ≡ gatherAll gs u (⟦ f ⟧ᵃ z)
-      at-f u = trans (gather-precomp gs p u z) (cong (gatherAll gs u) (e z))
-      pick : ∀ u u′ → gatherAll maps (⟦ appendᶠ s Gs Fs ⟧ (u , u′)) z
-                      ≡ gatherAll maps (LinR.⟦ append s Gs Fs ⟧ (u , u′)) z
-      pick u u′ = cong (λ w → gatherAll maps w z) (append-eq s Gs Fs (u , u′))
-      eL = trans (cong BodyR.⟦ L s Gs Fs ⟧ (pick a r))   (trans (gather-L (precomp gs p) fs a r z)   (at-f a))
-      eR = trans (cong BodyR.⟦ R s Gs Fs ⟧ (pick a r))   (gather-R (precomp gs p) fs a r z)
-      dL = trans (cong BodyR.⟦ L s Gs Fs ⟧ (pick da dr)) (trans (gather-L (precomp gs p) fs da dr z) (at-f da))
-      dR = trans (cong BodyR.⟦ R s Gs Fs ⟧ (pick da dr)) (gather-R (precomp gs p) fs da dr z)
-      body  = b₂ B.∘ B.⟨ b₁ B.∘ L s Gs Fs , R s Gs Fs ⟩
-  in sym (trans (cong (λ u → BS.M.T body args (gatherAll maps u z)) (T-append s Gs Fs (a , r) (da , dr)))
-               (cong₂ (BS.M.T b₂)
-                  (cong₂ _,_ (cong BodyR.⟦ b₁ ⟧ eL) eR)
-                  (cong₂ _,_ (cong₂ (BS.M.T b₁) eL (trans (T-L s Gs Fs args dargs) dL))
-                             (trans (T-R s Gs Fs args dargs) dR))))
+T-sound (sfusion s {Z} fs g pr b) x v = λ t →
+  ∑-cong≡ (Raw s) ⌜ Z ⌝ (λ z → cong (λ k → Semiring._*_ (Rs s) (δ (Raw s) _ t k) _) (sym (proj₂ pr z)))
+T-sound (mfusion a f pr fs b₂ gs b₁ h rest) x v = λ z →
+  sym (cong₂ (BS.M.T b₂) (F.val x z) (F.tan x v z))
+  where module F = Fused a f pr fs gs b₁ h rest
+T-sound (rfusion {s} {sumᶜ} a f pr fs g b₂ gs b₁ h rest) x v =
+  combine-resp s sumᶜ g (λ z → sym (cong₂ (BS.M.T b₂) (F.val x z) (F.tan x v z)))
+  where module F = Fused a f pr fs gs b₁ h rest
+T-sound {A = A} (rfusion {s} {maxᶜ} a f pr fs g b₂ gs b₁ h rest {v} {w}) x dx =
+  combine-resp s sumᶜ g (λ z → sym (cong₂ (Semiring._*_ (Rs s))
+    (cong₂ (RealOps._≥ᶜ_ ops s) (cong BodyR.⟦ b₂ ⟧ (F.val x z))
+                                (sym (same (I.⟦ g ⟧ z))))
+    (cong₂ (BS.M.T b₂) (F.val x z) (F.tan x dx z))))
+  where
+  module F = Fused a f pr fs gs b₁ h rest
+  -- the maximum compared with is the same for both
+  same = sound (rfusion {s = s} {k = maxᶜ} a f pr fs g b₂ gs b₁ h rest {v} {w}) (≋-refl A x)
 
 open Preserve Rᵗ Rᵗ-eq respᴳ Tᴳ-resp FullTh sound T-sound public using (T-≈)
 open Over FullTh sound public using (resp-≈)
