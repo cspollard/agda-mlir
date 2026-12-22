@@ -1121,8 +1121,9 @@ below.
    the two gaps it recorded are closed (2026-12-22:
    `AD.Full.EndToEnd`, `Semantics.Model.Bishop`), the model assuming
    that `<` is decidable;
-2. reproducible builds (Nix or a container) and CI that runs the
-   emitted code (`test-io`, `test-grad`);
+2. reproducible builds and CI that runs the emitted code: a
+   `Dockerfile` and `.github/workflows/test.yml` (written 2026-12-22,
+   not yet run: no container tool on the development machine);
 3. a tutorial (unblocked: ergonomics is done);
 5. multi-core, then GPU and interop (M7);
 6. deeper theorems (the training loop means iterated SGD/Adam on the
@@ -2434,6 +2435,8 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 - CSE inside region bodies.
 
 ## 5. Status
+
+**2026-12-22 (§4, "Open work" C.2):** a `Dockerfile` with the pinned toolchain and a CI workflow that builds it and runs `upstream`, `test-linalg`, `test-grad`, `test-io`, `test-rng` and `test-random` on the emitted code. For Linux the runtime is linked with `-lm` and objects are position independent.
 
 **2026-12-22 (§4, "Open work" C):** `AD.Full.EndToEnd.compiled-gradient`: the SSA block generated for `grad` of a loss computes its true gradient. `Semantics.Model.Reals` / `Bishop`: the first model of `LawfulReal`, `LawfulDeriv` and `LawfulTies`, on Bishop's reals with `<` assumed decidable (the laws for `≥` and `select` are discontinuous, so no constructive model exists). The model is written over abstract reals and applied to Bishop's: stated on them directly it did not check in 10 minutes. The Bishop instance is checked in a run of its own (`AgdaMLIR.Models`): with everything else it exhausts the 4 GB heap.
 

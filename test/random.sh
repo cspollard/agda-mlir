@@ -13,7 +13,7 @@ mkdir -p build
 build/agda-mlir-gen random "$N" "$SEED"   > $B.mlir
 build/agda-mlir-gen expected "$N" "$SEED" > $B.expected
 "$MLIR_OPT" $B.mlir $PIPELINE | "$MLIR_TRANSLATE" --mlir-to-llvmir -o $B.ll
-"$CLANG" -Wno-override-module $B.ll runtime/rt.c -o $B.exe
+"$CLANG" -Wno-override-module $B.ll runtime/rt.c -o $B.exe -lm
 ./$B.exe > $B.actual
 paste -d ' ' $B.expected $B.actual | awk -v n="$N" '
   function abs(x) { return x < 0 ? -x : x }

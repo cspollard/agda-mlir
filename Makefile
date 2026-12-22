@@ -88,7 +88,7 @@ $(BUILD)/%.ll: $(BUILD)/%.mlir
 	$(MLIR_OPT) $< $(PIPELINE) | $(MLIR_TRANSLATE) --mlir-to-llvmir -o $@
 
 $(BUILD)/%.exe: $(BUILD)/%.ll runtime/rt.c
-	$(CLANG) -Wno-override-module $^ -o $@
+	$(CLANG) -Wno-override-module $^ -o $@ -lm
 
 hello poly raw: %: $(BUILD)/%.exe
 	./$<

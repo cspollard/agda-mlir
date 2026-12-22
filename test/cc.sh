@@ -10,6 +10,6 @@
 set -eu
 BIN=$(dirname "$CLANG")
 "$BIN/opt" -O3 -S "$1" -o "$2.opt.ll"
-"$BIN/llc" -O3 -mcpu=native -fp-contract=fast -filetype=obj "$2.opt.ll" -o "$2.o"
-"$CLANG" -O2 "$2.o" runtime/rt.c -o "$2"
+"$BIN/llc" -O3 -mcpu=native -fp-contract=fast -relocation-model=pic -filetype=obj "$2.opt.ll" -o "$2.o"
+"$CLANG" -O2 "$2.o" runtime/rt.c -o "$2" -lm
 rm -f "$2.opt.ll" "$2.o"

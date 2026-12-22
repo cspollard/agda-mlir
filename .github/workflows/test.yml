@@ -1,0 +1,39 @@
+name: Test emitted code
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: docker/setup-buildx-action@v3
+
+      # The toolchain layers (Agda is compiled from Hackage) are cached.
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: agda-mlir
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # MNIST targets need a data download, so they are not run here.
+      - name: Run the emitted programs
+        run: >
+          docker run --rm agda-mlir
+          make upstream test-linalg test-grad test-io test-rng test-random N=50 SEED=31

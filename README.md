@@ -103,6 +103,23 @@ program = compileᴾ do
   across releases.
 - Python 3 with NumPy (1.26 tested), for the oracles and the MNIST scripts.
 
+## Reproducing the build
+
+[Dockerfile](Dockerfile) holds the pinned toolchain (Agda, the
+libraries and LLVM/MLIR 23) and builds the code generator. With the
+submodule checked out:
+
+```sh
+git submodule update --init
+docker build -t agda-mlir .
+docker run --rm agda-mlir make test-grad
+```
+
+The first build compiles Agda and takes a while. CI
+([test.yml](.github/workflows/test.yml)) builds this image and runs the
+tests that need no data download on the emitted code. LLVM is pinned to
+the 23 release series, not to a patch version.
+
 ## Make targets
 
 | Target | What it does |
