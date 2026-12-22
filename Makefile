@@ -48,7 +48,7 @@ LINALG_PIPELINE := $(FUSE_PIPELINE) $(SCHEDULE_PIPELINE) \
   --convert-index-to-llvm --convert-func-to-llvm --convert-cf-to-llvm --convert-ub-to-llvm \
   --reconcile-unrealized-casts
 
-.PHONY: test-harness check upstream html htmlserve profile gen size-forward bench-forward test-forward hello poly raw test-random test-linalg test-io test-grad test-rng mnist mnist-train mnist-train-adam mnist-train-cnn bench clean
+.PHONY: docs-check test-harness check upstream html htmlserve profile gen size-forward bench-forward test-forward hello poly raw test-random test-linalg test-io test-grad test-rng mnist mnist-train mnist-train-adam mnist-train-cnn bench clean
 .PRECIOUS: $(BUILD)/%.mlir $(BUILD)/%.ll
 
 check: $(LIBS)
@@ -58,6 +58,11 @@ check: $(LIBS)
 # The agda-reals upstream ledger (UPSTREAM.md) against src/Upstream.
 upstream:
 	python3 test/upstream.py
+
+# The documents' links, module names and make targets, and the upstream
+# ledger.  Seconds, no Agda; .githooks/pre-commit runs it.
+docs-check: upstream
+	python3 -I test/docs_check.py
 
 # Type-check with HTML output (build/html), then serve it locally.
 HTML_DIR := $(BUILD)/html
@@ -96,6 +101,7 @@ hello poly raw: %: $(BUILD)/%.exe
 # The comparisons of the test scripts reject what they should.
 test-harness:
 	test/close_test.sh
+	python3 -I test/docs_check_test.py
 
 # M2 exit test: random programs verify and agree with the oracle.
 N    ?= 200

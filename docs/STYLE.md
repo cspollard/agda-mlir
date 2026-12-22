@@ -164,13 +164,20 @@ expands it.
 
 ## Before committing
 
+Enable the hook once per clone; it runs `make docs-check` on every
+commit:
+
+```
+git config core.hooksPath .githooks
+```
+
 All of these must pass, and the results go in the commit message or
 in PLAN.md:
 
 ```
 make check
-make upstream                # UPSTREAM.md agrees with src/Upstream
-make test-harness            # the test comparisons reject NaN
+make docs-check              # links, module names, make targets, upstream
+make test-harness            # the test comparisons and docs-check can fail
 make profile                 # every module < 60 s
 make test-linalg
 make test-grad

@@ -1104,9 +1104,11 @@ Found by reading and small checks.
    launch (inference: about 0.3 s, against 0.13 s and 0.17 s repeated).
    Time a second run, in `make numbers` at the latest.
 
-**Proposed order** (ahead of C.1's paper): 1 with a recorded green CI
-run; "Keeping the documents current", steps 1–2; then 3 (it is the
-headline claim); then the paper.
+**Proposed order** (ahead of C.1's paper): 3 (it is the headline
+claim); then the paper.  "Keeping the documents current", steps 1–2,
+are done.
+Gap 1 is deferred (decided 2026-12-22): there are no other developers
+yet, so type-checking on pull requests can wait.
 
 ### Keeping the documents current (proposed 2026-12-22, to review)
 
@@ -1114,14 +1116,17 @@ The audit found stale status lines, names of deleted modules, missing
 make targets and old timings. Checks that are fast and deterministic can
 run on every commit; measurements cannot.
 
-1. **`make docs-check`** (seconds, no Agda): relative links and anchors
-   resolve; every backticked module name in README, TRUST, STYLE,
-   PERFORMANCE and §5 exists under `src/`; every `make` target they name
-   exists, and every `.PHONY` target is in README; `make upstream`.
-   Historical documents and the work log are exempt.
-2. **Run it** from a versioned hook (`.githooks/pre-commit`, enabled once
-   with `git config core.hooksPath .githooks`) and in CI on pull
-   requests.
+1. **`make docs-check`** (done 2026-12-22; `test/docs_check.py`, under
+   a second, no Agda): relative links and anchors in every tracked
+   Markdown file resolve; in README, CLAUDE, TRUST, STYLE, PERFORMANCE
+   and §5 (without its work log), every backticked module name and
+   source path exists and every `make` target named exists; every
+   `.PHONY` target is in README; `make upstream`.  `make test-harness`
+   checks that it rejects each of these.  It does not read status
+   lines or numbers.
+2. **Run it** from `.githooks/pre-commit` (done 2026-12-22; enabled once
+   per clone with `git config core.hooksPath .githooks`); in CI on pull
+   requests when gap 1 is taken up.
 3. **Generate the measured numbers** instead of typing them: `make
    numbers` runs `profile`, the MNIST targets and `bench-forward` and
    rewrites marked blocks in PERFORMANCE.md and STYLE.md, with date,
@@ -2728,7 +2733,7 @@ can't import it.
 | `Testing.Argmax` | (M5) argmax on rows with ties, negatives and equal entries, checked by `make test-io` |
 | `Signature.Full` | The full tensor signature `(Body ⊕ Cmp) ⊕ (Linalg ⊕ Iota)`, its printer and generator equality |
 | `AD.Model`, `AD.Body.Semantics`, `AD.Full.Semantics` | (M6, split out 2026-12-19) the specification of AD: inner products `dot`, forward derivative `T`, domains `Def` (generic, `AD.Model`), and per signature the generators' `Tᴳ`, `Defᴳ` and the pairing (`dotS`, `dotTE`; product at s₀, 0 elsewhere) |
-| `AD.Full.Lin.Emit`, `.EmitCorrect`, `.Domain`, `AD.Select` | (ADPlan 3b) `grad`: `Rᵉ`, the emission of the transposed forward mode; `rev-adjointᵉ` and `rev-adjoint-Def` (`Rᵉ f` is the transpose of `T f`, on the domain); the hand-written reverse mode `AD.Reverse`/`AD.Body`/`AD.Full` it replaced was deleted 2026-12-19 |
+| `AD.Full.Lin.Emit`, `.EmitCorrect`, `.Domain`, `AD.Select` | (ADPlan 3b) `grad`: `Rᵉ`, the emission of the transposed forward mode; `rev-adjointᵉ` and `rev-adjoint-Def` (`Rᵉ f` is the transpose of `T f`, on the domain); the hand-written reverse mode it replaced was deleted 2026-12-19 |
 | `AD.Model.Deriv` | (M6) generic, over `AD.Model`: `T` is a derivative along paths (`deriv`), given each generator's case; uniform domains `DI` imply `Def` (`domain`) |
 | `AD.Body.Deriv.Prim` | (M6) at s₀ in a `LawfulReal` + `LawfulDeriv` model, on [l, u]: each body primitive maps differentiable paths to differentiable paths with derivative `Tᴳ` (agda-reals' `IsDerivative`); conditions `Apart`, `Pos`, `NoTie` |
 | `AD.Body.Deriv` | (M6) bodies: `deriv`, `domain` (used by `AD.Full.Deriv` at every iteration point); paths `D` (tensors componentwise, `DT`) and `line` shared with `AD.Full.Deriv` |
