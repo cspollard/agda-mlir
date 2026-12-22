@@ -1,32 +1,26 @@
 {-# OPTIONS --without-K --safe #-}
 
 ------------------------------------------------------------------------
--- The derivative of a max reduction, away from ties: the one tensor
--- primitive that is not linear or pointwise.
---
--- In a lawful model at the float type s₀ (LawfulReal, LawfulDeriv,
--- LawfulTies), fix [l, u] with l < u.  The reduction
+-- The derivative of a max reduction.
 --
 --   y o = −∞ ⊔ … ⊔ w z ⊔ …   over the z with g z = o   (combine maxᶜ g)
 --
--- is a fold in which −∞ is merely some scalar of the model (an ordered
--- field has no least element) and ⊔ is free at ties.  It is
--- differentiable where each fibre has a strict maximiser throughout
--- [l, u], which is the uniform condition (StrictMax, the analogue of
--- NoTie for binary max):
---
---   for every o, an entry z* of the fibre of o, above −∞ and strictly
---   above every other entry of the fibre, at every t ∈ [l, u].
+-- UniformMax: each fibre has an entry z* at or above −∞ such that every
+-- other entry of the fibre is either below it at every t ∈ [l, u], or
+-- equal to it at every t ∈ [l, u].  Entries that tie throughout are
+-- allowed (the same patch under a pooling window, an all-zero ReLU
+-- window); a tie at some t only, where the max has a kink, is not.
 --
 -- Theorem (d-maxred): if w has derivative w′ (componentwise), then
 --
 --   t ↦ combine maxᶜ g (w t)   has derivative
---   t ↦ Σ_{z : g z = o} [w t z ≥ y t o] · w′ t z     (y the reduction)
+--   t ↦ Σ_{z : g z = o} share z · w′ t z     (share: AD.Share)
 --
--- which is AD.Full.Semantics's T of the max reductions: under StrictMax
--- the reduction is w t z* (fold-at; LawfulTies.⊔-lub keeps the other
--- entries, ties among them included, below it) and the indicator is
--- 1 at z* (LawfulTies.≥ᶜ-≈, a tie of z* with itself) and 0 elsewhere.
+-- which is AD.Full.Semantics's T of the max reductions.  Proof: the
+-- reduction is w t z* (join laws); the entries with [w t z ≥ y t o] = 1
+-- are those equal to it, which have its derivative (derivatives are
+-- unique), so the sum of [w t z ≥ y t o] · w′ t z is n o · w′ t z*,
+-- and n o ≥ 1 cancels.
 ------------------------------------------------------------------------
 
 open import Algebra.Bundles using (Semiring)
@@ -60,24 +54,31 @@ import Linear.Einsum.Base
 
 private
   module O = RealOps ops
-  open LawfulReal law using (_<_; isOrderedHeytingField; ⊔-<; ⊔->; ≥ᶜ-<; field′)
+  open LawfulReal law using (_<_; _#_; isOrderedHeytingField; ≥ᶜ-<; ÷-def; field′)
   open LawfulDeriv dlaw using (isLattice; isArchimedean)
-  open LawfulTies ties using (⊔-lub; ≥ᶜ-≈)
+  open LawfulTies ties using (⊔-lub; ⊔-ubˡ; ⊔-ubʳ; ≥ᶜ-≈)
 
 open import Data.Real.Abstract.Field.Structures using (IsOrderedHeytingField)
-open Semiring (Rs s₀) using (_≈_; _*_; 0#; 1#) renaming (Carrier to A)
+open Semiring (Rs s₀) using (_≈_; _+_; _*_; 0#; 1#) renaming (Carrier to A)
 open IsOrderedHeytingField isOrderedHeytingField
-  using (sym; trans; reflexive; *-congˡ; *-congʳ; *-identityˡ;
-         zeroˡ; *-comm; *-assoc; irrefl; <-respʳ-≈)
-open import Linear.Sum (Rs s₀) using (∑-cong; ∑-δˡ)
-open import Linear.Sum.Base (Semiring.rawSemiring (Rs s₀)) using (δ)
+  using (_≤_; sym; trans; reflexive; *-congˡ; *-congʳ; +-congˡ; *-identityˡ; +-identityˡ; +-identityʳ;
+         zeroˡ; *-comm; *-assoc; irrefl; <-respˡ-≈; <-respʳ-≈; 0<1; #⇒invertible;
+         ≤-refl; ≤-trans; ≤-antisym; <⇒≤; ≤-<-trans; <-≤-trans; ≤-respˡ-≈; ≤-respʳ-≈)
+open import Data.Real.Abstract.Field.Bundles using (OrderedHeytingField)
+open OrderedHeytingField field′ using (+-mono-≤-<; 0<⇒#0)
+open import Linear.Sum (Rs s₀) using (∑-cong; ∑-*ʳ)
+open import Linear.Sum.Base (Semiring.rawSemiring (Rs s₀)) using (∑; ∑ᶠ; δ)
+import Linear.Shape as Sh
 open import Linear.Sum.Ordered field′ using (δ-view; δ-≡)
 open import Data.Real.Abstract.Derivative.Rules isOrderedHeytingField isLattice
   using (derivative-resp-f; derivative-resp-f′)
+open import Data.Real.Abstract.Derivative.Base isOrderedHeytingField isLattice using (derivative-unique)
 open import Linear.Deriv (Rs s₀) isOrderedHeytingField isLattice isArchimedean l u l<u public
   using (Der; DerT)
 open import AD.Body.Deriv.Prim law dlaw l u l<u using (In)
 open Reference (λ s → Semiring.rawSemiring (Rs s)) ops using (combine)
+open import AD.Share (λ s → Semiring.rawSemiring (Rs s)) ops using (share; count; tied)
+open import Semantics.Reference (λ s → Semiring.rawSemiring (Rs s)) using (fromℕ)
 
 private
   ninf : A
@@ -119,7 +120,7 @@ eqᴾ-refl (ι n)   i       = T→true (ℕP.≡⇒≡ᵇ (toℕ i) (toℕ i) re
 eqᴾ-refl (S ⊗ T) (a , b) = ≡.cong₂ _∧_ (eqᴾ-refl S a) (eqᴾ-refl T b)
 
 ------------------------------------------------------------------------
--- Folds of ⊔ with a strict maximum (at one point t)
+-- Folds of ⊔ (at one point t): the join, by the tie laws
 
 private
   finF : ∀ n → (Fin n → A) → A
@@ -128,72 +129,90 @@ private
   fold : ∀ S → (P S → A) → A
   fold = foldᴾ ninf _⊔_
 
--- Entries all below m (and −∞ below m): so is the fold.
-foldFin-below : ∀ n {f : Fin n → A} {m} → ninf < m → (∀ i → f i < m) → finF n f < m
-foldFin-below zero    n<m h = n<m
-foldFin-below (suc n) n<m h = ⊔-lub (h zero) (foldFin-below n n<m (λ i → h (suc i)))
+  ⊔-≤ : ∀ {x y m} → x ≤ m → y ≤ m → (x ⊔ y) ≤ m
+  ⊔-≤ x≤m y≤m m<j = irrefl (reflexive refl) (⊔-lub (≤-<-trans x≤m m<j) (≤-<-trans y≤m m<j))
 
-fold-below : ∀ S {f : P S → A} {m} → ninf < m → (∀ p → f p < m) → fold S f < m
-fold-below 𝟏       n<m h = h tt
-fold-below (ι n)   n<m h = foldFin-below n n<m h
-fold-below (S ⊗ T) n<m h = fold-below S n<m (λ s → fold-below T n<m (λ t → h (s , t)))
+  foldFin-≤ : ∀ n {f : Fin n → A} {m} → ninf ≤ m → (∀ i → f i ≤ m) → finF n f ≤ m
+  foldFin-≤ zero    n≤m h = n≤m
+  foldFin-≤ (suc n) n≤m h = ⊔-≤ (h zero) (foldFin-≤ n n≤m (λ i → h (suc i)))
 
--- One entry is m, every other is below it: the fold is m.
+  fold-≤ : ∀ S {f : P S → A} {m} → ninf ≤ m → (∀ p → f p ≤ m) → fold S f ≤ m
+  fold-≤ 𝟏       n≤m h = h tt
+  fold-≤ (ι n)   n≤m h = foldFin-≤ n n≤m h
+  fold-≤ (S ⊗ T) n≤m h = fold-≤ S n≤m (λ s → fold-≤ T n≤m (λ t → h (s , t)))
+
+  foldFin-≥ : ∀ n (f : Fin n → A) (i : Fin n) → f i ≤ finF n f
+  foldFin-≥ (suc n) f zero    = ⊔-ubˡ (f zero) _
+  foldFin-≥ (suc n) f (suc i) = ≤-trans (foldFin-≥ n (λ i → f (suc i)) i) (⊔-ubʳ (f zero) _)
+
+  fold-≥ : ∀ S (f : P S → A) (p : P S) → f p ≤ fold S f
+  fold-≥ 𝟏       f tt      = ≤-refl
+  fold-≥ (ι n)   f i       = foldFin-≥ n f i
+  fold-≥ (S ⊗ T) f (s , t) = ≤-trans (fold-≥ T (λ t → f (s , t)) t) (fold-≥ S (λ s → fold T (λ t → f (s , t))) s)
+
+------------------------------------------------------------------------
+-- A sum of non-negative terms is at least each of them
+
 private
-  absurd-zs : ∀ {n} {i : Fin n} → suc i ≡ zero → ⊥
-  absurd-zs ()
+  x≤x+y : ∀ {x y} → 0# ≤ y → x ≤ (x + y)
+  x≤x+y {x} {y} 0≤y lt =
+    irrefl (reflexive refl)
+      (<-respˡ-≈ (+-identityˡ (x + y))
+        (<-respʳ-≈ (IsOrderedHeytingField.+-comm isOrderedHeytingField y x) (+-mono-≤-< 0≤y lt)))
 
-  absurd-sz : ∀ {n} {i : Fin n} → zero ≡ suc i → ⊥
-  absurd-sz ()
+  y≤x+y : ∀ {x y} → 0# ≤ x → y ≤ (x + y)
+  y≤x+y 0≤x = ≤-respʳ-≈ (IsOrderedHeytingField.+-comm isOrderedHeytingField _ _) (x≤x+y 0≤x)
 
-  others : ∀ {X : Set} {p q : X} {Q : Set ℓ₂} → (p ≡ q → ⊥) → p ≡ q ⊎ Q → Q
-  others ne (inj₁ e) = ⊥-elim (ne e)
-  others ne (inj₂ q) = q
+  0≤+ : ∀ {x y} → 0# ≤ x → 0# ≤ y → 0# ≤ (x + y)
+  0≤+ 0≤x 0≤y = ≤-trans 0≤x (x≤x+y 0≤y)
 
-foldFin-at : ∀ n {f : Fin n → A} {m} (i* : Fin n) → ninf < m → f i* ≈ m →
-             (∀ i → i ≡ i* ⊎ f i < m) → finF n f ≈ m
-foldFin-at (suc n) {f} zero n<m e h =
-  trans (⊔-> (<-respʳ-≈ (sym e) rest)) e
-  where rest = foldFin-below n n<m (λ i → others absurd-zs (h (suc i)))
-foldFin-at (suc n) {f} (suc j) n<m e h =
-  trans (⊔-< (<-respʳ-≈ (sym rest) (others absurd-sz (h zero)))) rest
-  where rest = foldFin-at n j n<m e (λ i → map-suc (h (suc i)))
-          where map-suc : ∀ {i} → suc i ≡ suc j ⊎ f (suc i) < _ → i ≡ j ⊎ f (suc i) < _
-                map-suc (inj₁ e′) = inj₁ (FinP.suc-injective e′)
-                map-suc (inj₂ lt) = inj₂ lt
+  ∑ᶠ-0≤ : ∀ n {f : Fin n → A} → (∀ i → 0# ≤ f i) → 0# ≤ ∑ᶠ n f
+  ∑ᶠ-0≤ zero    h = ≤-refl
+  ∑ᶠ-0≤ (suc n) h = 0≤+ (h zero) (∑ᶠ-0≤ n (λ i → h (suc i)))
 
-fold-at : ∀ S {f : P S → A} {m} (p* : P S) → ninf < m → f p* ≈ m →
-          (∀ p → p ≡ p* ⊎ f p < m) → fold S f ≈ m
-fold-at 𝟏       tt         n<m e h = e
-fold-at (ι n)   i*         n<m e h = foldFin-at n i* n<m e h
-fold-at (S ⊗ T) {f} {m} (s* , t*) n<m e h =
-  fold-at S s* n<m (fold-at T t* n<m e (λ t → inner (h (s* , t)))) (λ s → row s (decP S s s*))
-  where
-  inner : ∀ {t} → (s* , t) ≡ (s* , t*) ⊎ f (s* , t) < m → t ≡ t* ⊎ f (s* , t) < m
-  inner (inj₁ e′) = inj₁ (cong proj₂ e′)
-  inner (inj₂ lt) = inj₂ lt
+  ∑-0≤ : ∀ S {f : Sh.Pos S → A} → (∀ p → 0# ≤ f p) → 0# ≤ ∑ S f
+  ∑-0≤ Sh.𝟘       h = ≤-refl
+  ∑-0≤ Sh.𝟏       h = h tt
+  ∑-0≤ (Sh.ι n)   h = ∑ᶠ-0≤ n h
+  ∑-0≤ (S Sh.⊗ T) h = ∑-0≤ S (λ s → ∑-0≤ T (λ t → h (s , t)))
+  ∑-0≤ (S Sh.⊕ T) h = 0≤+ (∑-0≤ S (λ s → h (inj₁ s))) (∑-0≤ T (λ t → h (inj₂ t)))
 
-  row : ∀ s → Dec (s ≡ s*) → s ≡ s* ⊎ fold T (λ t → f (s , t)) < m
-  row s (yes e′) = inj₁ e′
-  row s (no ne)  = inj₂ (fold-below T n<m (λ t → others (λ e′ → ne (cong proj₁ e′)) (h (s , t))))
+  ∑ᶠ-≥ : ∀ n {f : Fin n → A} → (∀ i → 0# ≤ f i) → ∀ i → f i ≤ ∑ᶠ n f
+  ∑ᶠ-≥ (suc n) h zero    = x≤x+y (∑ᶠ-0≤ n (λ i → h (suc i)))
+  ∑ᶠ-≥ (suc n) h (suc i) = ≤-trans (∑ᶠ-≥ n (λ i → h (suc i)) i) (y≤x+y (h zero))
+
+  ∑-≥ : ∀ S {f : Sh.Pos S → A} → (∀ p → 0# ≤ f p) → ∀ p → f p ≤ ∑ S f
+  ∑-≥ Sh.𝟏       h tt       = ≤-refl
+  ∑-≥ (Sh.ι n)   h i        = ∑ᶠ-≥ n h i
+  ∑-≥ (S Sh.⊗ T) h (s , t)  =
+    ≤-trans (∑-≥ T (λ t → h (s , t)) t) (∑-≥ S (λ s → ∑-0≤ T (λ t → h (s , t))) s)
+  ∑-≥ (S Sh.⊕ T) h (inj₁ s) = ≤-trans (∑-≥ S (λ s → h (inj₁ s)) s) (x≤x+y (∑-0≤ T (λ t → h (inj₂ t))))
+  ∑-≥ (S Sh.⊕ T) h (inj₂ t) = ≤-trans (∑-≥ T (λ t → h (inj₂ t)) t) (y≤x+y (∑-0≤ S (λ s → h (inj₁ s))))
 
 ------------------------------------------------------------------------
 -- Max reductions
 
--- For every output o, a strict maximiser of its fibre throughout [l, u].
-StrictMax : ∀ {Z T} → Z ⇒ⁱ T → (A → P Z → A) → Set (c ⊔ˡ ℓ₂)
-StrictMax {Z} {T} g w =
+-- For every output o, an entry of its fibre that every entry is either
+-- below or equal to, throughout [l, u].
+-- (Equality is written as ≤ both ways, which keeps the predicate at the
+-- level of <.)
+Equal : A → A → Set ℓ₂
+Equal x y = x ≤ y ∧ₚ y ≤ x
+
+UniformMax : ∀ {Z T} → Z ⇒ⁱ T → (A → P Z → A) → Set (c ⊔ˡ ℓ₂)
+UniformMax {Z} {T} g w =
   ∀ o → Σ[ z* ∈ P Z ] (I.⟦ g ⟧ z* ≡ o
-                      ∧ₚ (∀ t → In t → ninf < w t z*)
-                      ∧ₚ (∀ z → I.⟦ g ⟧ z ≡ o → z ≡ z* ⊎ (∀ t → In t → w t z < w t z*)))
+                      ∧ₚ (∀ t → In t → ninf ≤ w t z*)
+                      ∧ₚ (∀ z → I.⟦ g ⟧ z ≡ o →
+                            (∀ t → In t → w t z < w t z*) ⊎ (∀ t → In t → Equal (w t z) (w t z*))))
 
 private
   if-true : ∀ {b} {x y : A} → b ≡ true → (if b then x else y) ≡ x
   if-true refl = refl
 
 module _ {Z T} (g : Z ⇒ⁱ T) (w : A → P Z → A) (o : P T) (z* : P Z) (go : I.⟦ g ⟧ z* ≡ o)
-         (t : A) (n<m : ninf < w t z*)
-         (others′ : ∀ z → I.⟦ g ⟧ z ≡ o → z ≡ z* ⊎ w t z < w t z*) where
+         (t : A) (n≤m : ninf ≤ w t z*)
+         (below : ∀ z → I.⟦ g ⟧ z ≡ o → w t z ≤ w t z*) where
 
   private
     m = w t z*
@@ -203,72 +222,144 @@ module _ {Z T} (g : Z ⇒ⁱ T) (w : A → P Z → A) (o : P T) (z* : P Z) (go :
     at* : f z* ≈ m
     at* = reflexive (if-true (≡.trans (cong (eqᴾ T o) go) (eqᴾ-refl T o)))
 
-    each : ∀ z → (b : Bool) → eqᴾ T o (I.⟦ g ⟧ z) ≡ b →
-           z ≡ z* ⊎ (if b then w t z else ninf) < m
-    each z true  e = others′ z (≡.sym (eqᴾ-sound T o _ e))
-    each z false e = inj₂ n<m
+    each : ∀ z → (b : Bool) → eqᴾ T o (I.⟦ g ⟧ z) ≡ b → (if b then w t z else ninf) ≤ m
+    each z true  e = below z (≡.sym (eqᴾ-sound T o _ e))
+    each z false e = n≤m
 
   -- the reduction is the maximiser's entry
   max≈ : combine s₀ maxᶜ g (w t) o ≈ m
-  max≈ = fold-at Z z* n<m at* (λ z → each z (eqᴾ T o (I.⟦ g ⟧ z)) refl)
+  max≈ = ≤-antisym (fold-≤ Z n≤m (λ z → each z (eqᴾ T o (I.⟦ g ⟧ z)) refl))
+                   (≤-respˡ-≈ at* (fold-≥ Z f z*))
+
+private
+  one≈ : fromℕ s₀ 1 ≈ 1#
+  one≈ = trans (+-congˡ (+-identityʳ _)) (+-identityʳ _)
 
 module _ {Z T} (g : Z ⇒ⁱ T) (w w′ : A → P Z → A) (o : P T) (z* : P Z) (go : I.⟦ g ⟧ z* ≡ o)
-         (t : A) (n<m : ninf < w t z*)
-         (others′ : ∀ z → I.⟦ g ⟧ z ≡ o → z ≡ z* ⊎ w t z < w t z*) where
+         (t : A) (n≤m : ninf ≤ w t z*)
+         (cases : ∀ z → I.⟦ g ⟧ z ≡ o → w t z < w t z* ⊎ (w t z ≈ w t z* ∧ₚ w′ t z ≈ w′ t z*)) where
 
   private
     y : P T → A
     y = combine s₀ maxᶜ g (w t)
 
+    ge : P Z → A
+    ge = tied s₀ g (w t) y
+
+    below : ∀ z → I.⟦ g ⟧ z ≡ o → w t z ≤ w t z*
+    below z e = pick (cases z e)
+      where pick : _ → w t z ≤ w t z*
+            pick (inj₁ lt)      = <⇒≤ lt
+            pick (inj₂ (eq , _)) = ≤-respˡ-≈ (sym eq) ≤-refl
+
     y≈ : ∀ z → o ≡ I.⟦ g ⟧ z → y (I.⟦ g ⟧ z) ≈ w t z*
-    y≈ z e = trans (reflexive (cong y (≡.sym e))) (max≈ g w o z* go t n<m others′)
+    y≈ z e = trans (reflexive (cong y (≡.sym e))) (max≈ g w o z* go t n≤m below)
 
-    -- on the fibre: the indicator times w′ is δ z* z · w′
-    onFibre : ∀ z → o ≡ I.⟦ g ⟧ z →
-              O._≥ᶜ_ s₀ (w t z) (y (I.⟦ g ⟧ z)) * w′ t z ≈ δ ⌜ Z ⌝ z* z * w′ t z
-    onFibre z e = by (others′ z (≡.sym e))
+    -- on the fibre: [w z ≥ y] is 0 or 1, and either way [w z ≥ y] · w′ z
+    -- is [w z ≥ y] · w′ z*
+    onFibre : ∀ z → o ≡ I.⟦ g ⟧ z → 0# ≤ ge z ∧ₚ ge z * w′ t z ≈ ge z * w′ t z*
+    onFibre z e = by (cases z (≡.sym e))
       where
-      by : z ≡ z* ⊎ w t z < w t z* → _
-      by (inj₁ refl) =
-        trans (*-congʳ (≥ᶜ-≈ (sym (y≈ z e)))) (sym (*-congʳ (δ-≡ ⌜ Z ⌝ refl)))
-      by (inj₂ lt) = trans (*-congʳ (≥ᶜ-< (<-respʳ-≈ (sym (y≈ z e)) lt)))
-                           (trans (zeroˡ _) (sym (δ0 (δ-view ⌜ Z ⌝ z* z))))
-        where
-        δ0 : δ ⌜ Z ⌝ z* z ≈ 0# ⊎ z* ≡ z → δ ⌜ Z ⌝ z* z * w′ t z ≈ 0#
-        δ0 (inj₁ d)    = trans (*-congʳ d) (zeroˡ _)
-        δ0 (inj₂ refl) = ⊥-elim (irrefl (reflexive refl) lt)
+      by : _ → _
+      by (inj₁ lt) = ≤-respʳ-≈ (sym ge0) ≤-refl , trans (*-congʳ ge0) (trans (zeroˡ _) (sym (trans (*-congʳ ge0) (zeroˡ _))))
+        where ge0 = ≥ᶜ-< (<-respʳ-≈ (sym (y≈ z e)) lt)
+      by (inj₂ (eq , d)) = ≤-respʳ-≈ (sym (≥ᶜ-≈ (trans eq (sym (y≈ z e))))) (<⇒≤ 0<1) , *-congˡ d
 
-    term : ∀ z → δ ⌜ T ⌝ o (I.⟦ g ⟧ z) * (O._≥ᶜ_ s₀ (w t z) (y (I.⟦ g ⟧ z)) * w′ t z)
-               ≈ δ ⌜ Z ⌝ z* z * (δ ⌜ T ⌝ o (I.⟦ g ⟧ z) * w′ t z)
-    term z = trans (by (δ-view ⌜ T ⌝ o (I.⟦ g ⟧ z))) (swap _ _ _)
+    n : A
+    n = count s₀ g (w t) y o
+
+    term≥0 : ∀ z → 0# ≤ (δ ⌜ T ⌝ o (I.⟦ g ⟧ z) * ge z)
+    term≥0 z = by (δ-view ⌜ T ⌝ o (I.⟦ g ⟧ z))
       where
-      swap : ∀ a b x → a * (b * x) ≈ b * (a * x)
-      swap a b x = trans (sym (*-assoc a b x)) (trans (*-congʳ (*-comm a b)) (*-assoc b a x))
-
       by : δ ⌜ T ⌝ o (I.⟦ g ⟧ z) ≈ 0# ⊎ o ≡ I.⟦ g ⟧ z → _
-      by (inj₁ d) = trans (*-congʳ d) (trans (zeroˡ _) (sym (trans (*-congʳ d) (zeroˡ _))))
-      by (inj₂ e) = *-congˡ (onFibre z e)
+      by (inj₁ d) = ≤-respʳ-≈ (sym (trans (*-congʳ d) (zeroˡ _))) ≤-refl
+      by (inj₂ e) = ≤-respʳ-≈ (sym (trans (*-congʳ (δ-≡ ⌜ T ⌝ e)) (*-identityˡ _))) (proj₁ (onFibre z e))
+
+    -- z* reaches the max, so n is at least 1
+    1≤n : 1# ≤ n
+    1≤n = ≤-respˡ-≈ at* (∑-≥ ⌜ Z ⌝ term≥0 z*)
+      where
+      at* : δ ⌜ T ⌝ o (I.⟦ g ⟧ z*) * ge z* ≈ 1#
+      at* = trans (*-congʳ (δ-≡ ⌜ T ⌝ (≡.sym go)))
+              (trans (*-identityˡ _) (≥ᶜ-≈ (sym (y≈ z* (≡.sym go)))))
+
+    D : A
+    D = n ⊔ fromℕ s₀ 1
+
+    D≈n : D ≈ n
+    D≈n = ≤-antisym (⊔-≤ ≤-refl (≤-respˡ-≈ (sym one≈) 1≤n)) (⊔-ubˡ n _)
+
+    D#0 : D # 0#
+    D#0 = 0<⇒#0 (<-≤-trans 0<1 (≤-respʳ-≈ (sym D≈n) 1≤n))
+
+    r : A
+    r = proj₁ (#⇒invertible D#0)
+
+    D*r : D * r ≈ 1#
+    D*r = proj₂ (#⇒invertible D#0)
+
+    ÷≈ : ∀ a → O._÷_ s₀ a D ≈ a * r
+    ÷≈ a = trans (sym (*-identityʳ′ _))
+             (trans (*-congˡ (sym D*r)) (trans (sym (*-assoc _ D r)) (*-congʳ (÷-def a D#0))))
+      where *-identityʳ′ : ∀ x → x * 1# ≈ x
+            *-identityʳ′ x = trans (*-comm x 1#) (*-identityˡ x)
+
+    swap : ∀ a b c d → a * ((b * c) * d) ≈ (a * b) * (c * d)
+    swap a b c d = trans (*-congˡ (*-assoc b c d)) (sym (*-assoc a b (c * d)))
+
+    term : ∀ z → δ ⌜ T ⌝ o (I.⟦ g ⟧ z) * (share s₀ g (w t) y z * w′ t z)
+               ≈ (δ ⌜ T ⌝ o (I.⟦ g ⟧ z) * ge z) * (r * w′ t z*)
+    term z = by (δ-view ⌜ T ⌝ o (I.⟦ g ⟧ z))
+      where
+      by : δ ⌜ T ⌝ o (I.⟦ g ⟧ z) ≈ 0# ⊎ o ≡ I.⟦ g ⟧ z → _
+      by (inj₁ d) = trans (*-congʳ d) (trans (zeroˡ _)
+                      (sym (trans (*-congʳ (trans (*-congʳ d) (zeroˡ _))) (zeroˡ _))))
+      by (inj₂ e) = trans (*-congˡ inner) (swap _ _ _ _)
+        where
+        share≈ : share s₀ g (w t) y z ≈ ge z * r
+        share≈ = trans (reflexive (cong (λ k → O._÷_ s₀ (ge z) (count s₀ g (w t) y k ⊔ fromℕ s₀ 1)) (≡.sym e)))
+                       (÷≈ (ge z))
+        move : ∀ a b c → (a * b) * c ≈ (a * c) * b
+        move a b c = trans (*-assoc a b c) (trans (*-congˡ (*-comm b c)) (sym (*-assoc a c b)))
+        inner : share s₀ g (w t) y z * w′ t z ≈ (ge z * r) * w′ t z*
+        inner = trans (*-congʳ share≈)
+                  (trans (move _ _ _) (trans (*-congʳ (proj₂ (onFibre z e))) (sym (move _ _ _))))
 
   -- the tangent of the reduction is the maximiser's
-  dmax≈ : scatter g (λ z → O._≥ᶜ_ s₀ (w t z) (y (I.⟦ g ⟧ z)) * w′ t z) o ≈ w′ t z*
+  dmax≈ : scatter g (λ z → share s₀ g (w t) y z * w′ t z) o ≈ w′ t z*
   dmax≈ = trans (∑-cong ⌜ Z ⌝ term)
-            (trans (∑-δˡ ⌜ Z ⌝ z* (λ z → δ ⌜ T ⌝ o (I.⟦ g ⟧ z) * w′ t z))
-                   (trans (*-congʳ (δ-≡ ⌜ T ⌝ (≡.sym go))) (*-identityˡ _)))
+            (trans (sym (∑-*ʳ ⌜ Z ⌝ (r * w′ t z*) (λ z → δ ⌜ T ⌝ o (I.⟦ g ⟧ z) * ge z)))
+              (trans (sym (*-assoc n r (w′ t z*)))
+                (trans (*-congʳ (trans (*-congʳ (sym D≈n)) D*r)) (*-identityˡ _))))
 
 -- The theorem.
-d-maxred : ∀ {Z T} (g : Z ⇒ⁱ T) {w w′ : A → P Z → A} → DerT w w′ → StrictMax g w →
+d-maxred : ∀ {Z T} (g : Z ⇒ⁱ T) {w w′ : A → P Z → A} → DerT w w′ → UniformMax g w →
            DerT (λ t → combine s₀ maxᶜ g (w t))
-                (λ t → scatter g (λ z → O._≥ᶜ_ s₀ (w t z) (combine s₀ maxᶜ g (w t) (I.⟦ g ⟧ z)) * w′ t z))
-d-maxred g {w} {w′} dw sm o =
-  derivative-resp-f (λ t t∈ → sym (max≈ g w o z* go t (n<m t t∈) (oth t t∈)))
-    (derivative-resp-f′ (λ t t∈ → sym (dmax≈ g w w′ o z* go t (n<m t t∈) (oth t t∈))) (dw z*))
+                (λ t → scatter g (λ z → share s₀ g (w t) (combine s₀ maxᶜ g (w t)) z * w′ t z))
+d-maxred g {w} {w′} dw um o =
+  derivative-resp-f (λ t t∈ → sym (max≈ g w o z* go t (n≤m t t∈) (below t t∈)))
+    (derivative-resp-f′ (λ t t∈ → sym (dmax≈ g w w′ o z* go t (n≤m t t∈) (cases t t∈))) (dw z*))
   where
-  z*  = proj₁ (sm o)
-  go  = proj₁ (proj₂ (sm o))
-  n<m = proj₁ (proj₂ (proj₂ (sm o)))
+  z*  = proj₁ (um o)
+  go  = proj₁ (proj₂ (um o))
+  n≤m = proj₁ (proj₂ (proj₂ (um o)))
+  alt = proj₂ (proj₂ (proj₂ (um o)))
 
-  oth : ∀ t → In t → ∀ z → I.⟦ g ⟧ z ≡ o → z ≡ z* ⊎ w t z < w t z*
-  oth t t∈ z e = pick (proj₂ (proj₂ (proj₂ (sm o))) z e)
-    where pick : z ≡ z* ⊎ (∀ t → In t → w t z < w t z*) → z ≡ z* ⊎ w t z < w t z*
-          pick (inj₁ e′) = inj₁ e′
-          pick (inj₂ lt) = inj₂ (lt t t∈)
+  -- entries equal throughout have the same derivative
+  eq≈ : ∀ {x y} → Equal x y → x ≈ y
+  eq≈ (x≤y , y≤x) = ≤-antisym x≤y y≤x
+
+  same′ : ∀ z → (∀ t → In t → w t z ≈ w t z*) → ∀ t → In t → w′ t z ≈ w′ t z*
+  same′ z eq = derivative-unique isArchimedean l<u (dw z) (derivative-resp-f (λ t t∈ → sym (eq t t∈)) (dw z*))
+
+  cases : ∀ t → In t → ∀ z → I.⟦ g ⟧ z ≡ o → w t z < w t z* ⊎ (w t z ≈ w t z* ∧ₚ w′ t z ≈ w′ t z*)
+  cases t t∈ z e = pick (alt z e)
+    where pick : (∀ t → In t → w t z < w t z*) ⊎ (∀ t → In t → Equal (w t z) (w t z*)) → _
+          pick (inj₁ lt) = inj₁ (lt t t∈)
+          pick (inj₂ eq) = inj₂ (eq≈ (eq t t∈) , same′ z (λ t t∈ → eq≈ (eq t t∈)) t t∈)
+
+  below : ∀ t → In t → ∀ z → I.⟦ g ⟧ z ≡ o → w t z ≤ w t z*
+  below t t∈ z e = pick (alt z e)
+    where pick : (∀ t → In t → w t z < w t z*) ⊎ (∀ t → In t → Equal (w t z) (w t z*)) → w t z ≤ w t z*
+          pick (inj₁ lt) = <⇒≤ (lt t t∈)
+          pick (inj₂ eq) = proj₁ (eq t t∈)

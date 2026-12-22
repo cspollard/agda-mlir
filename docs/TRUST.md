@@ -25,10 +25,10 @@ definition of what a program means.
 | The reverse derivative is the transpose of the forward one: ⟨r (x, b), v⟩ ≈ ⟨b, T f x v⟩ | `AD.Full.Lin.Domain` (`rev-adjoint-Def`) |
 | Fusing the derivative does not change what it pairs to | `AD.Full.Theory` (`dot-fuseˢ`) |
 | The forward derivative is the true derivative, so the reverse derivative computes the true gradient | `AD.Full.Deriv` (`deriv`, `reverse-deriv`, `gradient¹`) |
-| The same for the MNIST training loss, assuming only that each row of logits has a strict maximum | `NN.Loss.Deriv` (`loss-gradient`) |
+| The same for the MNIST training loss, assuming only that in each row of logits every entry stays below the maximum or equal to it | `NN.Loss.Deriv` (`loss-gradient`) |
 | All of the above for a loss at once: the SSA block generated for `grad` of the loss computes its true gradient | `AD.Full.EndToEnd` (`compiled-gradient`) |
-| For the two-layer MLP with that loss, which is what training differentiates: the block generated for `grad` computes the true gradient in inputs, targets and parameters, assuming no ReLU input is 0 and each row of logits has a strict maximum | `NN.MLP.Deriv` (`mlp-gradient`; `mlp-grad`: `grad` succeeds) |
-| The same for the CNN with that loss, on images divided by 255, assuming no ReLU input is 0, each pooling window and each row of logits has a strict maximum | `NN.CNN.Deriv` (`cnn-gradient`; `cnn-grad`: `grad` succeeds) |
+| For the two-layer MLP with that loss, which is what training differentiates: the block generated for `grad` computes the true gradient in inputs, targets and parameters, assuming no ReLU input is 0, and in each row of logits every entry stays below the maximum or equal to it | `NN.MLP.Deriv` (`mlp-gradient`; `mlp-grad`: `grad` succeeds) |
+| The same for the CNN with that loss, on images divided by 255, assuming no ReLU input is 0, and in each pooling window and row of logits every entry stays below the maximum or equal to it | `NN.CNN.Deriv` (`cnn-gradient`; `cnn-grad`: `grad` succeeds) |
 | The scalar assumptions below can be met (classically) | `Semantics.Model.Reals`, `Semantics.Model.Bishop` |
 | An Adam step follows the published formulas, entry by entry | `NN.Adam` (`adam-entry`) |
 | The networks the compiler builds are universal approximators | [UAT.md](../UAT.md) |
@@ -73,23 +73,25 @@ generated block computes. It is about the block, not the MLIR text.
   `[l, u]` of the path. They can be met in every model: with zero
   weights and suitable biases they hold along every path of inputs and
   targets (`witness-gradient`), so the theorem is not vacuous. Nothing
-  says they hold for the parameters training starts from or reaches. A strict
-  maximum must also lie above the model's −∞, which
+  says they hold for the parameters training starts from or reaches.
+  "Stays below the maximum or equal to it" means throughout the path:
+  entries may be tied if they remain equal, not if they cross. The
+  maximum must also be at or above the model's −∞, which
   `Semantics.Model.Reals` takes to be 0: there, the largest logit of
-  each row must be positive.
-- **The hypotheses of `cnn-gradient` usually fail on real images.**
-  After the ReLU, a 2×2 window of negative inputs is four zeros, and a
-  blank patch of an image gives four equal values: either is a tie, so
-  the window has no strict maximum. MNIST digits have blank borders, so
-  the theorem says nothing about the gradient at a typical MNIST batch.
-  The hypotheses can be met (`NN.CNN.Witness`, `witness-gradient`, on an
-  image of isolated bright pixels), so it is not vacuous.
-- **At ties the gradient can be wrong, not only unproven.** A max
-  reduction gives the whole cotangent to every maximiser (PLAN.md §1.8).
-  In an all-zero ReLU window each entry has derivative 0, so the result
-  is still right. A window over a blank patch under a positive
-  convolution bias holds four equal, nonzero values: its contribution to
-  the gradient of the bias is four times the true derivative.
+  each row must not be negative.
+- **Ties in the CNN.** After the ReLU, a 2×2 window of negative inputs
+  is four zeros, and a patch of constant brightness gives four equal
+  values. `cnn-gradient` covers both along paths that keep the tied
+  entries equal, as every change of the parameters does (equal patches
+  stay equal). It does not cover a change of the image that separates
+  them: the function has no derivative there, and the gradient computed
+  with respect to those pixels is one choice among several.
+  `NN.CNN.Witness` shows the hypotheses can be met (`witness-gradient`,
+  on an image of isolated bright pixels).
+- **The rule at ties is a choice.** A max reduction shares the cotangent
+  equally among its maximisers (`AD.Share`, PLAN.md §1.8). Where the
+  maximum is differentiable this is its derivative; where it is not, any
+  convex choice would be as good.
 - `grad` returns `nothing` for a program it cannot differentiate; the
   theorems apply when it returns a result.
 

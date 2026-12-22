@@ -5,8 +5,8 @@
 # permutation with key foldIn e (foldIn 2 (key SHUFFLE)), replayed
 # exactly, as in test/mnist_train_check.py), the same loss and learning
 # rate; compare its parameters with the program's, and report both test
-# accuracies.  The gradient follows the program's choices at ties: a
-# max-pool gives its cotangent to every maximiser (no splitting), and
+# accuracies.  The gradient follows the program's choices at ties: the
+# maximisers of a max-pool window share its cotangent equally, and
 # ReLU passes it where x >= 0.  Rounding differences are amplified by
 # SGD over thousands of steps, so the comparison of parameters is loose
 # (they must agree to PARAM_TOL, see below), and test accuracy >= 97%.
@@ -58,7 +58,8 @@ def replay():
             g = np.exp(z - z.max(1, keepdims=True)); g /= g.sum(1, keepdims=True)
             g = (g - yb) / np.float32(B)
             gp = (g @ w.T).reshape(B, 13, 13, F)
-            mask = r6 == p[:, :, None, :, None, :]             # every maximiser
+            mask = (r6 == p[:, :, None, :, None, :]).astype(np.float32)
+            mask /= mask.sum((2, 4), keepdims=True)            # ties share equally
             gc = (mask * gp[:, :, None, :, None, :]).reshape(B, 26, 26, F) * (c >= 0)
             gw, gwb = p.reshape(B, -1).T @ g, g.sum(0)
             gk, gkb = P.reshape(-1, 9).T @ gc.reshape(-1, F), gc.sum((0, 1, 2))

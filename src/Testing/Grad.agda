@@ -9,7 +9,10 @@
 --   analytic  (grad f) x  at e
 --   numeric   (f (x + h·e) − f (x − h·e)) / 2h,   h = 1e-6
 -- and the relative error |a − n| / max(1, |n|) must stay below 1e-6.
--- Inputs are distinct values in (−1.2, 1.2), so maxima are not tied.
+-- Inputs are distinct values in (−1.2, 1.2), so maxima are not tied,
+-- except in the "tied" cases, whose rows repeat one input four times:
+-- there the max has a derivative, and each of the four tied entries must
+-- get a quarter of it (AD.Share).
 ------------------------------------------------------------------------
 
 module Testing.Grad where
@@ -146,6 +149,10 @@ rowMaxProd = L (mapReduce f64 maxᶜ (idᵃ _ ∷ idᵃ _ ∷ []) π₁ⁱ (mulB
 rowMax : Tsr (ι 3 ⊗ ι 4) f64 ⇒ Tsr (ι 3) f64
 rowMax = L (reduce f64 maxᶜ π₁ⁱ)
 
+-- Each entry of a vector, four times: a matrix with constant rows.
+repeat₄ : Tsr (ι 3) f64 ⇒ Tsr (ι 3 ⊗ ι 4) f64
+repeat₄ = L (map f64 (fromⁱ (π₁ⁱ {ι 3} {ι 4}) ∷ []) B.π₁) ∘ ⟨ id , ! ⟩
+
 matmul : Tsr (ι 3 ⊗ ι 4) f64 × Tsr (ι 4 ⊗ ι 2) f64 ⇒ Tsr (ι 3 ⊗ ι 2) f64
 matmul = L (N.matmul f64 3 4 2) ∘ ⟨ π₁ , ⟨ π₂ , ! ⟩ ⟩
 
@@ -188,6 +195,8 @@ cases =
       (total ∘ L (map f64 (idᵃ _ ∷ idᵃ _ ∷ []) huberB) ∘ ⟨ π₁ , ⟨ π₂ , ! ⟩ ⟩)
   ∷ case "row max (reduce)" _ (total ∘ sq ∘ rowMax)
   ∷ case "row max of a product (mapReduce)" _ (total ∘ sq ∘ rowMaxProd)
+  ∷ case "tied row max (reduce)" _ (total ∘ sq ∘ rowMax ∘ repeat₄)
+  ∷ case "tied row max of a product (mapReduce)" _ (total ∘ sq ∘ rowMaxProd ∘ ⟨ repeat₄ , repeat₄ ⟩)
   ∷ case "softmax along rows" _
       (total ∘ L (map f64 (idᵃ _ ∷ idᵃ _ ∷ []) (mulBody f64))
              ∘ ⟨ Lᴸ (softmax f64 tt (π₁ⁱ {ι 3} {ι 4}) tt) , ⟨ id , ! ⟩ ⟩)

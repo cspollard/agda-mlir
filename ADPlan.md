@@ -1192,7 +1192,7 @@ Not done (Stage 3's "Done when" is not met):
   `≈ˡ`, so "the emitted `D⃖ f` is adjoint to `T f`" is one step from proved.
   Likewise `(tan f)ᵀ` is not yet related to the existing `R` by a theorem.
 - Max reductions: `lmask` marks every maximiser (the current `≥`
-  convention); the even split is Stage 4.
+  convention); the even split is Stage 4.  (Done 2026-12-22: `AD.Share`.)
 
 **Emission `E^op`: scoping (2026-12-15, nothing implemented).**  Reading
 `AD.Reverse`, `AD.Full` and the Stage 3 modules, the emission is not a

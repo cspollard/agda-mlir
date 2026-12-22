@@ -47,6 +47,7 @@ import AD.Forward.Body Rs ops s₀ law as FB
 module BR = Signature.Real.Reference Raw ops
 module LR = Signature.Linalg.Reference Raw ops
 open LR using (⟦_⟧; ⟦_⟧ₒ; ⟦_⟧ᴳ; gatherAll)
+open import AD.Share Raw ops using (share-cong)
 open import Signature.Linalg.Pointwise Raw ops
   using (Rᵗ; Rᵗ-eq; Eq; ≋-refl; gen-resp; combine-resp; gatherAll-resp)
 open import Signature.Linalg.Theory.Sound Raw ops
@@ -78,13 +79,13 @@ Tᴳ-resp (map s fs b)                 ex ev =
 Tᴳ-resp (reduce s sumᶜ g)            ex ev = combine-resp s sumᶜ g ev
 Tᴳ-resp (reduce s maxᶜ g {w})        ex ev =
   combine-resp s sumᶜ g (λ z → cong₂ (Semiring._*_ (Rs s))
-    (cong₂ (RealOps._≥ᶜ_ ops s) (ex z) (gen-resp (reduce s maxᶜ g {w}) ex (I.⟦ g ⟧ z))) (ev z))
+    (share-cong s g ex (gen-resp (reduce s maxᶜ g {w}) ex) z) (ev z))
 Tᴳ-resp (mapReduce s sumᶜ fs g b)    ex ev =
   combine-resp s sumᶜ g (λ z → cong₂ (FB.T b) (gatherAll-resp fs ex z) (gatherAll-resp fs ev z))
 Tᴳ-resp (mapReduce s maxᶜ fs g b {w}) ex ev =
   combine-resp s sumᶜ g (λ z → cong₂ (Semiring._*_ (Rs s))
-    (cong₂ (RealOps._≥ᶜ_ ops s) (cong BR.⟦ b ⟧ (gatherAll-resp fs ex z))
-                                (gen-resp (mapReduce s maxᶜ fs g b {w}) ex (I.⟦ g ⟧ z)))
+    (share-cong s g (λ z → cong BR.⟦ b ⟧ (gatherAll-resp fs ex z))
+                               (gen-resp (mapReduce s maxᶜ fs g b {w}) ex) z)
     (cong₂ (FB.T b) (gatherAll-resp fs ex z) (gatherAll-resp fs ev z)))
 Tᴳ-resp (scatterᵃ s g)               ex ev = gen-resp (scatterᵃ s g) ev
 

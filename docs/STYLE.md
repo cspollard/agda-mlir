@@ -63,8 +63,8 @@ expands it.
   operations are total in the syntax. Their domains enter theorems as
   `Def` hypotheses, never as assumptions. Derivative theorems need
   their domain conditions uniformly on an interval (a bound away from
-  0, a strict winner for max and max reductions: `NoTie`,
-  `StrictMax`), because constructively a pointwise
+  0; for max a strict winner, `NoTie`; for max reductions entries that
+  stay below the maximum or equal to it, `UniformMax`), because constructively a pointwise
   condition on a compact interval does not give a uniform bound; prove
   that the uniform condition implies `Def` pointwise.
 
@@ -188,7 +188,7 @@ make test-rng
 make mnist                   # MLP 96.84%, CNN 96.88%, 100% agreement with NumPy
 make mnist-train             # 97.51%, init and replay checks pass
 make mnist-train-adam        # 97.49% (AdamW), init and replay checks pass
-make mnist-train-cnn         # 97.43%, init and replay checks pass
+make mnist-train-cnn         # 97.62%, init and replay checks pass
 ```
 
 Then grep the changed Agda files for `with`, `rewrite`, `instance`,
@@ -199,8 +199,7 @@ moves them must say why, for example new initial weights, a new batch
 order or a new float deviation. (Training starts from in-DSL He
 initialisation with seed 0 and shuffles the training set every epoch
 with shuffle seed 0; other initialisation seeds move the CNN's
-accuracy between about 97.4% and 97.95%.)  The values 97.51% and 97.43%
-are those of the reverse mode `Rᵉ` (the default since 2026-12-19); the
-hand-written `Rᵒ` (deleted 2026-12-19) gave 97.55% and 97.42%.
-The difference is float reassociation (a different order of the same
-additions), not a different gradient.
+accuracy between about 97.4% and 97.95%, measured before 2026-12-22.)  The CNN's
+value moved from 97.43% to 97.62% on 2026-12-22, when tied maxima began
+to share the gradient (PLAN.md §1.8): a different gradient at ties,
+which the NumPy replay follows.

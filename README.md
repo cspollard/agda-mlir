@@ -13,10 +13,10 @@ through MLIR.
   also proven that AD's tangents are the true derivatives (agda-reals'
   `IsDerivative`), for scalar bodies and tensor programs alike, so the
   computed gradient is the true gradient, on the domain and away from
-  ties of max. This includes the MNIST cross-entropy loss
+  the points where a max's entries cross. This includes the MNIST cross-entropy loss
   (`NN.Loss.Deriv`), and the gradient of the MLP's and the CNN's
-  training loss (`NN.MLP.Deriv`, `NN.CNN.Deriv`; the CNN's assumptions
-  fail on images with blank patches, see [docs/TRUST.md](docs/TRUST.md)).
+  training loss (`NN.MLP.Deriv`, `NN.CNN.Deriv`; what they assume is in
+  [docs/TRUST.md](docs/TRUST.md)).
   The gradient theorems are about `grad` as emitted
   (`Rᵉ`, the transposed forward mode; [ADPlan.md](ADPlan.md) §0).
 - **Proofs are over abstract scalars** (agda-reals' ordered Heyting

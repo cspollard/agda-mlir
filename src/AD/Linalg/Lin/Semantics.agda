@@ -62,6 +62,7 @@ private
 
 open import Semantics.Reference Raw using (⟦_⟧ᵀ; Car)
 module LR = Signature.Linalg.Reference Raw ops
+open import AD.Share Raw ops using (share)
 module BR = Signature.Real.Reference Raw ops
 import AD.Forward.Body Rs ops s₀ law as FB
 open import AD.Body.Lin.Adjoint Rs ops s₀ law using (space; K; zeroᵇ) renaming (module Sem to BSem)
@@ -160,7 +161,7 @@ scatterIns s (_∷_ {S = Q} f fs) c =
 ⟦ lscatter s {Z} {T} g ⟧ᴸ _ u =
   toVec s (tensor T s) (Linear.Einsum.Base.scatterᶠ (Raw s) ⟦ g ⟧ᵃ (fromVec s (tensor Z s) u))
 ⟦ lmask s {Z} {T} g ⟧ᴸ (x , y) u =
-  toVec s (tensor Z s) (λ z → Sm._*_ s (O._≥ᶜ_ s (x z) (y (I.⟦ g ⟧ z))) (fromVec s (tensor Z s) u z))
+  toVec s (tensor Z s) (λ z → Sm._*_ s (share s g x y z) (fromVec s (tensor Z s) u z))
 ⟦ lgather s {Z} {T} g ⟧ᴸ _ u =
   toVec s (tensor Z s) (λ z → fromVec s (tensor T s) u (⟦ g ⟧ᵃ z))
 ⟦ ltrans s fs b ⟧ᴸ xs u = scatterIns s fs (contrib s _ fs b xs u)

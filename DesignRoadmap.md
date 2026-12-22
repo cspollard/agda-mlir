@@ -1277,7 +1277,8 @@ is sum.  If that holds, `D` need not be written per generator:
    *bundled combiner* would handle it in the same single pass:
    `(a,a′) ⊕ (b,b′) = (a,a′)` if `a > b`, `(b,b′)` if `b > a`,
    `(a, a′+b′)` on a tie, with unit `(−∞, 0)`.  The tie rule is our
-   current convention (every maximiser gets the tangent).
+   convention of the time (every maximiser gets the tangent; since
+   2026-12-22 the maximisers share it, `AD.Share`).
 
 `Kernel` itself is then the fused normal form of the factorisation, which
 is what the code generator wants (no gathered or pointwise intermediates;

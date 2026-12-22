@@ -15,10 +15,10 @@
 --                    body (AD.Forward.Body)
 --   lreduce s g      sum over the fibres of g (linear: no primal input)
 --   lscatter s g     sum over the fibres of an affine g (scatterᵃ)
---   lmask s g        at primal (x , y), v ↦ z ↦ [x z ≥ y (g z)] · v z:
---                    the tangent of a max reduction y = max_g x sends v
---                    to every maximiser (the convention of
---                    AD.Forward.Linalg)
+--   lmask s g        at primal (x , y), v ↦ z ↦ share z · v z, where
+--                    share is [x z ≥ y (g z)] over the number of
+--                    maximisers in z's fibre (AD.Share): the tangent of
+--                    a max reduction y = max_g x sums these
 --
 -- Stage 3 adds the generators the transposes need (the transposes are
 -- AD.Linalg.Lin.Transpose, their adjoint laws AD.Linalg.Lin.Adjoint):

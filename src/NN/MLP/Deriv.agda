@@ -10,15 +10,16 @@
 -- on which
 --   NoKink      no input of the ReLU is 0: each is positive throughout
 --               [l, u], or negative throughout
---   StrictRows  every row of the logits has a strict maximum
+--   UniformRows every row of the logits has a maximum that each entry
+--               is below, or equal to, throughout [l, u]
 -- the block the compiler generates for grad computes the true gradient
 -- (mlp-gradient).  These are the only hypotheses on the path; every
 -- other domain condition is proven.  Both can be met in every model
--- (witness-noKink, witness-strict).
+-- (witness-noKink, witness-rows).
 --
--- Note.  StrictMax also asks the maximum to be above the model's −∞.
--- A model may put any value there, and Semantics.Model.Reals puts 0:
--- in that model each row's largest logit must be positive.
+-- Note.  UniformMax also asks the maximum to be at or above the model's
+-- −∞.  A model may put any value there, and Semantics.Model.Reals puts
+-- 0: in that model each row's largest logit must not be negative.
 ------------------------------------------------------------------------
 
 open import Algebra.Bundles using (Semiring)
@@ -79,7 +80,7 @@ private
   open Semiring (Rs s₀) using (_≈_; _+_; _*_; 0#; 1#)
   open import Data.Real.Abstract.Field.Bundles using (OrderedHeytingField)
   open OrderedHeytingField field′
-    using (trans; sym; +-congˡ; +-congʳ; +-identityʳ; +-identityˡ; zeroʳ; 0<1; +-mono-<; <-respˡ-≈; <-respʳ-≈)
+    using (trans; sym; +-congˡ; +-congʳ; +-identityʳ; +-identityˡ; zeroʳ; 0<1; +-mono-<; <-respˡ-≈; <-respʳ-≈; <⇒≤; ≤-refl)
 
   ninf : Car s₀
   ninf = RealOps.-∞ ops s₀
@@ -124,8 +125,8 @@ module _ (b′ n h m′ : ℕ) where
   NoKink : (ℝ → ⟦ Inputs ⟧ₒ) → Set _
   NoKink q = ∀ p → BD.NoTie (λ t → ⟦ hidden ⟧ (q t) p) (λ _ → 0#)
 
-  StrictRows : (ℝ → ⟦ Inputs ⟧ₒ) → Set _
-  StrictRows q = StrictMax π₁ⁱ (λ t → ⟦ logits ⟧ (q t))
+  UniformRows : (ℝ → ⟦ Inputs ⟧ₒ) → Set _
+  UniformRows q = UniformMax π₁ⁱ (λ t → ⟦ logits ⟧ (q t))
 
   private
     yes₀ : (s₀ ≟ˢ s₀) ≡ yes refl
@@ -137,7 +138,7 @@ module _ (b′ n h m′ : ℕ) where
     di₂ : ∀ {Q x y} → Q x y → BD.DI₂ s₀ (s₀ ≟ˢ s₀) Q x y
     di₂ {Q} {x} {y} h = subst (λ e → BD.DI₂ s₀ e Q x y) (≡.sym yes₀) h
 
-  loss-DI : ∀ q → NoKink q → StrictRows q → DI loss q
+  loss-DI : ∀ q → NoKink q → UniformRows q → DI loss q
   loss-DI q nk sm =
     ((((((_ , _) , prep-DI) , _) , (_ , (((((_ , relu-DI) , _) , _) , _) , _))) , (_ , _)) , NN.Loss.Deriv.loss-DI Rs ops cops s₀ law dlaw ties fl₀ l u l<u b′ m′
               (λ t → ⟦ logits ⟧ (q t)) (λ t → proj₂ (proj₁ (q t))) sm)
@@ -164,7 +165,7 @@ module _ (b′ n h m′ : ℕ) where
   -- The block the compiler generates for the gradient computes the
   -- true gradient of the training loss.
   mlp-gradient : ∀ {g} → Compiles g →
-                 ∀ q q′ → D Inputs q q′ → NoKink q → StrictRows q →
+                 ∀ q q′ → D Inputs q q′ → NoKink q → UniformRows q →
                  E2E.IsGradient loss g q q′
   mlp-gradient eg q q′ dq nk sm =
     E2E.compiled-gradient one loss eg one≈ q q′ dq (loss-DI q nk sm)
@@ -209,10 +210,10 @@ module _ (b′ n h m′ : ℕ) where
     value t = trans (dense-entry s₀ b n h x₁ W₁ b₁ i j) (zeroᵂ n h x₁ b₁ i j)
       where x₁ = ⟦ lin prep ⟧ (x t)
 
-  witness-strict : ∀ x y → StrictRows (witness-path x y)
-  witness-strict x y o =
+  witness-rows : ∀ x y → UniformRows (witness-path x y)
+  witness-rows x y o =
     (o , zero) , ⟦⟧-π₁ {ι b} {ι m} o zero ,
-    (λ t _ → <-respʳ-≈ (sym (value t o zero)) ninf<ninf+1) , others
+    (λ t _ → <⇒≤ (<-respʳ-≈ (sym (value t o zero)) ninf<ninf+1)) , others
     where
     value : ∀ t i k → ⟦ logits ⟧ (witness-path x y t) (i , k) ≈ b₂ k
     value t i k = trans (dense-entry s₀ b h m a W₂ b₂ i k) (zeroᵂ h m a b₂ i k)
@@ -221,11 +222,15 @@ module _ (b′ n h m′ : ℕ) where
       a : P (ι b ⊗ ι h) → Car s₀
       a p = RealOps._⊔_ ops s₀ (⟦ hidden ⟧ (witness-path x y t) p) 0#
 
-    others : ∀ z → I.⟦ π₁ⁱ ⟧ z ≡ o → z ≡ (o , zero) ⊎
+    others : ∀ z → I.⟦ π₁ⁱ ⟧ z ≡ o →
              (∀ t → BD.In t → ⟦ logits ⟧ (witness-path x y t) z < ⟦ logits ⟧ (witness-path x y t) (o , zero))
-    others (i , zero)  e = inj₁ (≡.cong (_, zero) (≡.trans (≡.sym (⟦⟧-π₁ {ι b} {ι m} i zero)) e))
+             ⊎ (∀ t → BD.In t → Equal (⟦ logits ⟧ (witness-path x y t) z) (⟦ logits ⟧ (witness-path x y t) (o , zero)))
+    others (i , zero)  e =
+      inj₂ (λ t _ → ≡.subst (λ a → Equal (⟦ logits ⟧ (witness-path x y t) (a , zero))
+                                          (⟦ logits ⟧ (witness-path x y t) (o , zero)))
+                      (≡.sym (≡.trans (≡.sym (⟦⟧-π₁ {ι b} {ι m} i zero)) e)) (≤-refl , ≤-refl))
     others (i , suc k) _ =
-      inj₂ (λ t _ → <-respˡ-≈ (sym (value t i (suc k)))
+      inj₁ (λ t _ → <-respˡ-≈ (sym (value t i (suc k)))
                       (<-respʳ-≈ (sym (value t o zero)) ninf<ninf+1))
 
   witness-D : ∀ x x′ y y′ → D (Batch b n s₀) x x′ → D (Batch b m s₀) y y′ →
@@ -241,4 +246,4 @@ module _ (b′ n h m′ : ℕ) where
                        (λ t → (x′ t , y′ t) , ((λ _ → 0#) , (λ _ → 0#)) , ((λ _ → 0#) , (λ _ → 0#)))
   witness-gradient eg x x′ y y′ dx dy =
     mlp-gradient eg (witness-path x y) _ (witness-D x x′ y y′ dx dy)
-                 (witness-noKink x y) (witness-strict x y)
+                 (witness-noKink x y) (witness-rows x y)

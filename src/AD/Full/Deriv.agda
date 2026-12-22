@@ -17,8 +17,10 @@
 --                      sqrt: Pos, max and ge: NoTie)
 --   map, mapReduce     the body's condition at every iteration point
 --   max reductions     (reduce or mapReduce with maxᶜ, at s₀) every
---                      fibre has a strict maximiser throughout [l, u],
---                      above the model's −∞ (StrictMax, AD.Full.Deriv.Max)
+--                      fibre has an entry, at or above the model's −∞,
+--                      that each entry is below throughout [l, u] or
+--                      equal to throughout (UniformMax,
+--                      AD.Full.Deriv.Max)
 --   lt, cast out of s₀ the result (a comparison bit, an integer) is
 --                      constant on [l, u]; a cast between floats needs
 --                      neither to be s₀ (as for Def, AD.Full.Semantics)
@@ -54,7 +56,8 @@
 -- So map = pointwise ∘ components, mapReduce by sum = linear ∘ map, and
 -- contractions, convolutions and pooling by sum need nothing more.  The
 -- exceptions: max reductions (AD.Full.Deriv.Max: away from ties,
--- the reduction is its maximiser); constant generators (iota, uitofpᵀ,
+-- the reduction is its maximiser, or shares it with the entries equal to
+-- it throughout); constant generators (iota, uitofpᵀ,
 -- scalarᵀ, comparisons, casts to integers: derivative 0 of a constant
 -- path, constOut); the data-dependent gather, whose index input is
 -- integer, hence constant on the path, so that it is a pullback through
@@ -115,6 +118,7 @@ private
 
 open import Semantics.Reference Raw using (⟦_⟧ᵀ; Car; RefCC)
 import AD.Full.Semantics Rs ops cops s₀ law as FC
+open import AD.Share (λ s → Semiring.rawSemiring (Rs s)) ops using (share)
 open FC using (Tcast; DefCast)
 module Sm = FC.Sm
 module BodyR = FC.BodyR
@@ -124,7 +128,7 @@ import AD.Body.Deriv Rs ops s₀ law dlaw fl₀ l u l<u as BD
 open BD using (Const; DS; DT; In; const₁; word≢; wordˡ)
 open BD.PR using (Der; derivative-resp-f; derivative-resp-f′)
 import AD.Full.Deriv.Max law dlaw ties l u l<u as MX
-open MX public using (StrictMax)
+open MX public using (UniformMax; Equal)
 open import AD.Full.Lin.Emit using (Rᵉ)
 open import AD.Full.Lin.Domain Rs ops cops s₀ law using (rev-adjoint-Def)
 import AD.Model.Deriv {Σ} (Rs s₀) ⟦_⟧ᵀ as RD
@@ -168,9 +172,9 @@ DIᴳ (inj₁ (inj₂ (cast s t {p})))         q =
   DefCast (isFloat s ∧ isFloat t) s t ∧ₚ When s (s ≟ˢ s₀) (Const (λ τ → CmpR.⟦ cast s t {p} ⟧ᴳ (q τ)))
 DIᴳ (inj₂ (inj₁ (map s fs b)))           q = DIb fs b q
 DIᴳ (inj₂ (inj₁ (mapReduce s sumᶜ fs g b))) q = DIb fs b q
-DIᴳ (inj₂ (inj₁ (reduce s maxᶜ {Z} g)))  q = At (λ s → LP.P Z → Car s) s (s ≟ˢ s₀) (StrictMax g) q
+DIᴳ (inj₂ (inj₁ (reduce s maxᶜ {Z} g)))  q = At (λ s → LP.P Z → Car s) s (s ≟ˢ s₀) (UniformMax g) q
 DIᴳ (inj₂ (inj₁ (mapReduce s maxᶜ {Z} fs g b))) q =
-  DIb fs b q ∧ₚ At (λ s → LP.P Z → Car s) s (s ≟ˢ s₀) (StrictMax g)
+  DIb fs b q ∧ₚ At (λ s → LP.P Z → Car s) s (s ≟ˢ s₀) (UniformMax g)
                    (λ τ z → BodyR.⟦ b ⟧ (LinR.gatherAll fs (q τ) z))
 DIᴳ _                                    q = ⊤
 
@@ -234,10 +238,10 @@ pushD s (no _) {Z} φ dq o =
 
 -- Max reductions (the exception): away from ties.
 maxD : ∀ s e {Z T} (g : Z ⇒ⁱ T) {w w′ : ℝ → LP.P Z → Car s} → DT s e w w′ →
-       At (λ s → LP.P Z → Car s) s e (StrictMax g) w →
+       At (λ s → LP.P Z → Car s) s e (UniformMax g) w →
        DT s e (λ τ → LinR.combine s maxᶜ g (w τ))
               (λ τ → Linear.Einsum.Base.scatter (Raw s) g
-                       (λ z → Sm._*_ s (O._≥ᶜ_ s (w τ z) (LinR.combine s maxᶜ g (w τ) (I.⟦ g ⟧ z))) (w′ τ z)))
+                       (λ z → Sm._*_ s (share s g (w τ) (LinR.combine s maxᶜ g (w τ)) z) (w′ τ z)))
 maxD s (yes refl) g dw sm = MX.d-maxred g dw sm
 maxD s (no _)     g dw _  o =
   LinR.combine s maxᶜ g (λ z → proj₁ (dw z)) o ,

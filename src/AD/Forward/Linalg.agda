@@ -22,8 +22,8 @@
 -- (AD.Forward.Body).  The mapReduce rules are the composite of the two
 -- (so they need only the side condition of the reduction, a part of the
 -- mapReduce's), and their correctness is that of the two by `resp`.
--- A max reduction sends the tangent to every maximiser ([x ≥ y] is 1 at a
--- tie), the same convention as AD.Full.Semantics.  The mapReduce rules use
+-- At ties a max reduction shares the tangent equally among its
+-- maximisers (AD.Share), the same rule as AD.Full.Semantics.  The mapReduce rules use
 -- the unfused reduce ∘ map for the tangent, which needs only the side
 -- condition of the reduction (distinct results), a part of the original's.
 -- The correctness (D-correct, AD.Forward.CorrectRel) is up to entry-by-
@@ -64,13 +64,15 @@ private
   Raw : Scalar → _
   Raw s = Semiring.rawSemiring (Rs s)
 
-open import Semantics.Reference Raw using (⟦_⟧ᵀ; Car; RefCC)
+open import Semantics.Reference Raw using (⟦_⟧ᵀ; Car; RefCC; fromℕ)
+open import Data.Product.Base using () renaming (_×_ to _∧_)
 import AD.Forward.Body Rs ops s₀ law as FB
 module BR = Signature.Real.Reference Raw ops
 module LR = Signature.Linalg.Reference Raw ops
 open import Signature.Linalg.Pointwise Raw ops using (Rᵗ; Rᵗ-eq; gen-resp; pair-resp; combine-resp; Eq)
 
 open import AD.Forward.Linalg.Syntax public
+open import AD.Share Raw ops using (share; count)
 open import Data.Sum.Base using (inj₁; inj₂)
 open import Syntax.Free.Universal Σ′ RefCC ⟦_⟧ᵀ using () renaming (Gens to Gens′)
 import AD.Forward Linalg Σ′ as Fwd
@@ -85,12 +87,12 @@ Tᴳ : ∀ {A B} → Linalg A B → LR.⟦ A ⟧ₒ → LR.⟦ A ⟧ₒ → LR.�
 Tᴳ (map s fs b)                  xs vs z = FB.T b (LR.gatherAll fs xs z) (LR.gatherAll fs vs z)
 Tᴳ (reduce s sumᶜ g)             _  v    = LR.combine s sumᶜ g v
 Tᴳ (reduce s maxᶜ g {w})         x  v    =
-  LR.combine s sumᶜ g (λ z → Sm._*_ s (O._≥ᶜ_ s (x z) (LR.⟦ reduce s maxᶜ g {w} ⟧ᴳ x (I.⟦ g ⟧ z))) (v z))
+  LR.combine s sumᶜ g (λ z → Sm._*_ s (share s g x (LR.⟦ reduce s maxᶜ g {w} ⟧ᴳ x) z) (v z))
 Tᴳ (mapReduce s sumᶜ fs g b)     xs vs   =
   LR.combine s sumᶜ g (λ z → FB.T b (LR.gatherAll fs xs z) (LR.gatherAll fs vs z))
 Tᴳ (mapReduce s maxᶜ fs g b {w}) xs vs   =
-  LR.combine s sumᶜ g (λ z → Sm._*_ s (O._≥ᶜ_ s (BR.⟦ b ⟧ (LR.gatherAll fs xs z))
-                                                (LR.⟦ mapReduce s maxᶜ fs g b {w} ⟧ᴳ xs (I.⟦ g ⟧ z)))
+  LR.combine s sumᶜ g (λ z → Sm._*_ s (share s g (λ z → BR.⟦ b ⟧ (LR.gatherAll fs xs z))
+                                                  (LR.⟦ mapReduce s maxᶜ fs g b {w} ⟧ᴳ xs) z)
                                       (FB.T b (LR.gatherAll fs xs z) (LR.gatherAll fs vs z)))
 Tᴳ (scatterᵃ s g)                _  v    = LR.⟦ scatterᵃ s g ⟧ᴳ v
 
@@ -178,44 +180,92 @@ pairD-ok s {Ss = Ss} fs b xs vs =
 
 -- The masked tangent map of a mapReduce max, at one point.
 maxStep : ∀ s {Z Ss T} (fs : Maps Z Ss) (g : Z I.⇒ⁱ T) (b : Args Ss s B.⇒ S s) .{fl : True (isFloat s)}
-          xs vs (Y : P T → Car s) z →
+          xs vs (Y N : P T → Car s) z →
           BR.⟦ maskDD s Ss T {fl = fl} b ⟧
-            (LR.gatherAll ((fs ++ᵐ fs) ++ᵐ (fromⁱ g ∷ []))
-               (⟦ appendΣ s (Ss ++ Ss) (T ∷ []) ⟧ˡ (⟦ appendΣ s Ss Ss ⟧ˡ (xs , vs) , (Y , lift tt))) z)
-          ≡ Sm._*_ s (O._≥ᶜ_ s (BR.⟦ b ⟧ (LR.gatherAll fs xs z)) (Y (I.⟦ g ⟧ z)))
+            (LR.gatherAll ((fs ++ᵐ fs) ++ᵐ (fromⁱ g ∷ fromⁱ g ∷ []))
+               (⟦ appendΣ s (Ss ++ Ss) (T ∷ T ∷ []) ⟧ˡ (⟦ appendΣ s Ss Ss ⟧ˡ (xs , vs) , (Y , N , lift tt))) z)
+          ≡ Sm._*_ s (O._÷_ s (O._≥ᶜ_ s (BR.⟦ b ⟧ (LR.gatherAll fs xs z)) (Y (I.⟦ g ⟧ z)))
+                              (O._⊔_ s (N (I.⟦ g ⟧ z)) (fromℕ s 1)))
                      (FB.T b (LR.gatherAll fs xs z) (LR.gatherAll fs vs z))
-maxStep s {Ss = Ss} {T} fs g b xs vs Y z =
+maxStep s {Ss = Ss} {T} fs g b xs vs Y N z =
   trans (cong (λ a → F a r₀) (trans (cong (BR.⟦ bodyDD s Ss b ⟧) e₁) (pairStep s fs b xs vs z)))
         (cong (F _) r)
   where
-  F = λ pt y → Sm._*_ s (O._≥ᶜ_ s (proj₁ pt) y) (proj₂ pt)
-  args = LR.gatherAll ((fs ++ᵐ fs) ++ᵐ (fromⁱ g ∷ []))
-           (⟦ appendΣ s (Ss ++ Ss) (T ∷ []) ⟧ˡ (⟦ appendΣ s Ss Ss ⟧ˡ (xs , vs) , (Y , lift tt))) z
-  r₀ = proj₁ (BR.⟦ R s (Ss ++ Ss) (T ∷ []) ⟧ args)
-  e₁ = gather-L′ (fs ++ᵐ fs) (fromⁱ g ∷ []) (⟦ appendΣ s Ss Ss ⟧ˡ (xs , vs)) (Y , lift tt) z
-  e₂ = gather-R′ (fs ++ᵐ fs) (fromⁱ g ∷ []) (⟦ appendΣ s Ss Ss ⟧ˡ (xs , vs)) (Y , lift tt) z
-  r : r₀ ≡ Y (I.⟦ g ⟧ z)
-  r = trans (cong proj₁ e₂) (cong Y (⟦⟧-fromⁱ g z))
+  F = λ (pt : Car s ∧ Car s) (yn : Car s ∧ Car s) →
+        Sm._*_ s (O._÷_ s (O._≥ᶜ_ s (proj₁ pt) (proj₁ yn)) (O._⊔_ s (proj₂ yn) (fromℕ s 1))) (proj₂ pt)
+  args = LR.gatherAll ((fs ++ᵐ fs) ++ᵐ (fromⁱ g ∷ fromⁱ g ∷ []))
+           (⟦ appendΣ s (Ss ++ Ss) (T ∷ T ∷ []) ⟧ˡ (⟦ appendΣ s Ss Ss ⟧ˡ (xs , vs) , (Y , N , lift tt))) z
+  rest = proj₁ (BR.⟦ R s (Ss ++ Ss) (T ∷ T ∷ []) ⟧ args) , proj₁ (proj₂ (BR.⟦ R s (Ss ++ Ss) (T ∷ T ∷ []) ⟧ args))
+  r₀ = rest
+  e₁ = gather-L′ (fs ++ᵐ fs) (fromⁱ g ∷ fromⁱ g ∷ []) (⟦ appendΣ s Ss Ss ⟧ˡ (xs , vs)) (Y , N , lift tt) z
+  e₂ = gather-R′ (fs ++ᵐ fs) (fromⁱ g ∷ fromⁱ g ∷ []) (⟦ appendΣ s Ss Ss ⟧ˡ (xs , vs)) (Y , N , lift tt) z
+  r : r₀ ≡ (Y (I.⟦ g ⟧ z) , N (I.⟦ g ⟧ z))
+  r = cong₂ _,_ (trans (cong proj₁ e₂) (cong Y (⟦⟧-fromⁱ g z)))
+                (trans (cong (λ a → proj₁ (proj₂ a)) e₂) (cong N (⟦⟧-fromⁱ g z)))
+
+-- [b ≥ y] of a mapReduce max, at one point.
+geStep : ∀ s {Z Ss T} (fs : Maps Z Ss) (g : Z I.⇒ⁱ T) (b : Args Ss s B.⇒ S s) .{fl : True (isFloat s)}
+         xs (Y : P T → Car s) z →
+         BR.⟦ geBody s Ss T {fl = fl} b ⟧
+           (LR.gatherAll (fs ++ᵐ (fromⁱ g ∷ [])) (⟦ appendΣ s Ss (T ∷ []) ⟧ˡ (xs , (Y , lift tt))) z)
+         ≡ O._≥ᶜ_ s (BR.⟦ b ⟧ (LR.gatherAll fs xs z)) (Y (I.⟦ g ⟧ z))
+geStep s fs g b xs Y z =
+  cong₂ (O._≥ᶜ_ s)
+    (cong (BR.⟦ b ⟧) (gather-L′ fs (fromⁱ g ∷ []) xs (Y , lift tt) z))
+    (trans (cong proj₁ (gather-R′ fs (fromⁱ g ∷ []) xs (Y , lift tt) z)) (cong Y (⟦⟧-fromⁱ g z)))
 
 idᵃ-sem : ∀ Z (z : P Z) → ⟦ idᵃ Z ⟧ᵃ z ≡ z
 idᵃ-sem Z z = trans (⟦⟧-fromⁱ (I.idⁱ Z) z) (I.⟦⟧-id Z z)
 
--- The three inputs of a max reduction's tangent map, at one point.
-gather3 : ∀ s {Z T} (g : Z I.⇒ⁱ T) x y v z →
-          LR.gatherAll {s} (idᵃ Z ∷ fromⁱ g ∷ idᵃ Z ∷ []) (x , y , v , lift tt) z
-          ≡ (x z , y (I.⟦ g ⟧ z) , v z , lift tt)
-gather3 s {Z} g x y v z =
-  cong₂ _,_ (cong x (idᵃ-sem Z z)) (cong₂ _,_ (cong y (⟦⟧-fromⁱ g z)) (cong₂ _,_ (cong v (idᵃ-sem Z z)) refl))
+-- The inputs of a max reduction's two maps, at one point.
+gather2 : ∀ s {Z T} (g : Z I.⇒ⁱ T) x y z →
+          LR.gatherAll {s} (idᵃ Z ∷ fromⁱ g ∷ []) (x , y , lift tt) z ≡ (x z , y (I.⟦ g ⟧ z) , lift tt)
+gather2 s {Z} g x y z = cong₂ _,_ (cong x (idᵃ-sem Z z)) (cong₂ _,_ (cong y (⟦⟧-fromⁱ g z)) refl)
+
+gather4 : ∀ s {Z T} (g : Z I.⇒ⁱ T) x y v n z →
+          LR.gatherAll {s} (idᵃ Z ∷ fromⁱ g ∷ idᵃ Z ∷ fromⁱ g ∷ []) (x , y , v , n , lift tt) z
+          ≡ (x z , y (I.⟦ g ⟧ z) , v z , n (I.⟦ g ⟧ z) , lift tt)
+gather4 s {Z} g x y v n z =
+  cong₂ _,_ (cong x (idᵃ-sem Z z))
+    (cong₂ _,_ (cong y (⟦⟧-fromⁱ g z))
+      (cong₂ _,_ (cong v (idᵃ-sem Z z)) (cong₂ _,_ (cong n (⟦⟧-fromⁱ g z)) refl)))
 
 -- D of a max reduction, at a bundle (x, v).
 maxTangent-ok : ∀ s {Z T} (g : Z I.⇒ⁱ T) .{w : True (validReduce s maxᶜ g)} (x v : P Z → Car s) →
                 Eqˡ (Fwd.Bun (Tsr T s)) (⟦ maxTangent s g {w} ⟧ˡ (x , v))
                     (LR.⟦ reduce s maxᶜ g {w} ⟧ᴳ x
-                     , LR.combine s sumᶜ g (λ z → Sm._*_ s (O._≥ᶜ_ s (x z) (LR.⟦ reduce s maxᶜ g {w} ⟧ᴳ x (I.⟦ g ⟧ z))) (v z)))
+                     , LR.combine s sumᶜ g (λ z → Sm._*_ s (share s g x (LR.⟦ reduce s maxᶜ g {w} ⟧ᴳ x) z) (v z)))
 maxTangent-ok s {Z} {T} g {w} x v =
   (λ p → refl)
-  , combine-resp s sumᶜ g (λ z → cong BR.⟦ maskᴮ s {Z} {T} {fl = ∧-fst (isFloat s) (distinct (I.results g)) w} ⟧
-                                      (gather3 s g x (LR.⟦ reduce s maxᶜ g {w} ⟧ᴳ x) v z))
+  , combine-resp s sumᶜ g (λ z →
+      trans (cong BR.⟦ maskᴮ s {Z} {T} {fl = ∧-fst (isFloat s) (distinct (I.results g)) w} ⟧ (gather4 s g x y v n z))
+            (cong (λ c → Sm._*_ s (O._÷_ s (O._≥ᶜ_ s (x z) (y (I.⟦ g ⟧ z))) (O._⊔_ s c (fromℕ s 1))) (v z))
+                  (n≡ (I.⟦ g ⟧ z))))
+  where
+  y = LR.⟦ reduce s maxᶜ g {w} ⟧ᴳ x
+  n = LR.combine s sumᶜ g (λ z → BR.⟦ geᴮ s {Z} {T} {fl = ∧-fst (isFloat s) (distinct (I.results g)) w} ⟧ (LR.gatherAll (idᵃ Z ∷ fromⁱ g ∷ []) (x , y , lift tt) z))
+  n≡ : ∀ o → n o ≡ count s g x y o
+  n≡ = combine-resp s sumᶜ g (λ z → cong BR.⟦ geᴮ s {Z} {T} {fl = ∧-fst (isFloat s) (distinct (I.results g)) w} ⟧ (gather2 s g x y z))
+
+-- D of a mapReduce max, at the values xs and tangents vs.
+mapMaxTangent-ok :
+  ∀ s {Z Ss T} (fs : Maps Z Ss) (g : Z I.⇒ⁱ T) (b : Args Ss s B.⇒ S s) .{fl : True (isFloat s)}
+  xs vs (Y : P T → Car s) →
+  let n = LR.combine s sumᶜ g (λ z → BR.⟦ geBody s Ss T {fl = fl} b ⟧
+            (LR.gatherAll (fs ++ᵐ (fromⁱ g ∷ [])) (⟦ appendΣ s Ss (T ∷ []) ⟧ˡ (xs , (Y , lift tt))) z))
+  in ∀ t →
+     LR.combine s sumᶜ g (λ z → BR.⟦ maskDD s Ss T {fl = fl} b ⟧
+       (LR.gatherAll ((fs ++ᵐ fs) ++ᵐ (fromⁱ g ∷ fromⁱ g ∷ []))
+          (⟦ appendΣ s (Ss ++ Ss) (T ∷ T ∷ []) ⟧ˡ (⟦ appendΣ s Ss Ss ⟧ˡ (xs , vs) , (Y , n , lift tt))) z)) t
+     ≡ LR.combine s sumᶜ g (λ z → Sm._*_ s (share s g (λ z → BR.⟦ b ⟧ (LR.gatherAll fs xs z)) Y z)
+                                    (FB.T b (LR.gatherAll fs xs z) (LR.gatherAll fs vs z))) t
+mapMaxTangent-ok s {Ss = Ss} {T} fs g b {fl} xs vs Y =
+  combine-resp s sumᶜ g (λ z →
+    trans (maxStep s fs g b {fl = fl} xs vs Y _ z)
+          (cong (λ c → Sm._*_ s (O._÷_ s (O._≥ᶜ_ s (BR.⟦ b ⟧ (LR.gatherAll fs xs z)) (Y (I.⟦ g ⟧ z)))
+                                        (O._⊔_ s c (fromℕ s 1)))
+                              (FB.T b (LR.gatherAll fs xs z) (LR.gatherAll fs vs z)))
+                (combine-resp s sumᶜ g (geStep s fs g b {fl = fl} xs Y) (I.⟦ g ⟧ z))))
 
 Dᴳ-ok : ∀ {A B} (σ : Linalg A B) x v →
         Eqˡ (Fwd.Bun B) (⟦ Dᴳ σ ⟧ˡ (zip A x v)) (zip B (LR.⟦ σ ⟧ᴳ x) (Tᴳ σ x v))
@@ -231,13 +281,18 @@ Dᴳ-ok (mapReduce s sumᶜ {Ss = Ss} fs g b {w}) xs vs =
                  (combine-resp s sumᶜ g (λ z → cong proj₂ (pairStep s fs b xs vs z)) p))
 Dᴳ-ok (mapReduce s maxᶜ {Z} {Ss} {T} fs g b {w}) xs vs =
   (λ p → cong (λ u → LR.⟦ mapReduce s maxᶜ fs g b {w} ⟧ᴳ (proj₁ u) p) (unzip-ok s Ss xs vs))
-  , combine-resp s sumᶜ g
-      (λ z → trans (cong (λ u → BR.⟦ maskDD s Ss T {fl = mrFloat s fs g w} b ⟧
-                                   (LR.gatherAll ((fs ++ᵐ fs) ++ᵐ (fromⁱ g ∷ []))
-                                      (⟦ appendΣ s (Ss ++ Ss) (T ∷ []) ⟧ˡ
-                                         (⟦ appendΣ s Ss Ss ⟧ˡ u , (LR.⟦ mapReduce s maxᶜ fs g b {w} ⟧ᴳ (proj₁ u) , lift tt))) z))
-                         (unzip-ok s Ss xs vs))
-                   (maxStep s fs g b {fl = mrFloat s fs g w} xs vs (LR.⟦ mapReduce s maxᶜ fs g b {w} ⟧ᴳ xs) z))
+  , (λ t → trans (cong (λ u → LR.combine s sumᶜ g (λ z → BR.⟦ maskDD s Ss T {fl = mrFloat s fs g w} b ⟧
+                    (LR.gatherAll ((fs ++ᵐ fs) ++ᵐ (fromⁱ g ∷ fromⁱ g ∷ []))
+                       (⟦ appendΣ s (Ss ++ Ss) (T ∷ T ∷ []) ⟧ˡ
+                          (⟦ appendΣ s Ss Ss ⟧ˡ u
+                          , (LR.⟦ mapReduce s maxᶜ fs g b {w} ⟧ᴳ (proj₁ u)
+                            , LR.combine s sumᶜ g (λ z → BR.⟦ geBody s Ss T {fl = mrFloat s fs g w} b ⟧
+                                (LR.gatherAll (fs ++ᵐ (fromⁱ g ∷ []))
+                                   (⟦ appendΣ s Ss (T ∷ []) ⟧ˡ
+                                      (proj₁ u , (LR.⟦ mapReduce s maxᶜ fs g b {w} ⟧ᴳ (proj₁ u) , lift tt))) z))
+                            , lift tt))) z)) t)
+                   (unzip-ok s Ss xs vs))
+                 (mapMaxTangent-ok s fs g b {mrFloat s fs g w} xs vs (LR.⟦ mapReduce s maxᶜ fs g b {w} ⟧ᴳ xs) t))
 Dᴳ-ok (scatterᵃ s g)              x v   = (λ p → refl) , (λ p → refl)
 
 -- Hence D computes the forward derivative of every Linalg program.

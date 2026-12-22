@@ -256,15 +256,19 @@ adds one should add an entry.
   `m` the 0/1 mask of `c` (likewise the cotangents): both branches'
   derivatives are computed, so an infinite or NaN derivative in the
   branch not taken gives NaN (0 · ∞). `max` has the same property.
-- At ties, `max`'s derivative is a choice: every maximiser gets the
-  cotangent (`[x ≥ y]`), as is `ge`'s derivative 0.
+- At ties, `max`'s derivative is a choice: in a scalar body both
+  operands get the cotangent (`[x ≥ y]`); `ge`'s derivative is 0.
+  A max reduction (max pooling included) shares its cotangent equally
+  among the maximisers in each fibre (`AD.Share`, 2026-12-22; before,
+  each got all of it, which counted k tied nonzero entries k times).
+  The share is computed in floats: 1/k is not exact for every k, and
+  the shares may not sum to exactly 1.  An all-NaN fibre has no
+  maximiser and gets 0 (the divisor is at least 1).  Frameworks differ
+  at ties: max pooling there usually gives one entry the cotangent.
 - A window read's cotangent (`scatterᵃ`) is accumulated in the order of
   the emitted loops, not the order of the reference semantics' sum;
   float results differ in the last bits.
-  Max pooling gives the cotangent to every maximiser, as the max
-  reductions do (an all-zero ReLU window passes it to all four
-  positions); the NumPy-trained inference CNN's script splits ties
-  instead, the training replay follows the rule.
+  The NumPy training scripts split max-pool ties the same way.
 - Symbolic zeros: in `grad`, a zero cotangent is
   not propagated, so computations such as `0 · y` are
   skipped. They are 0 for finite `y` but NaN in IEEE for `y = ±∞` or
@@ -290,7 +294,8 @@ adds one should add an entry.
   2026-12-13): along paths that are differentiable entry by entry, with
   the body conditions at every iteration point, every max reduction
   (`max[ g ]`, max pooling, the softmax's and the loss's row max) having
-  a strict maximiser in each fibre throughout the interval, and
+  in each fibre a maximum that every entry is strictly below, or equal
+  to, throughout the interval (`UniformMax`), and
   comparisons and casts out of the float type constant there; so the
   gradient `grad` computes (e.g. of the MNIST loss, `NN.Loss.Deriv`) is
   the true gradient, up to float effects. Two tie laws are assumed
@@ -301,11 +306,11 @@ adds one should add an entry.
   not use it.) The
   model's `−∞` is an ordinary scalar in an ordered field (no least
   element), so a max reduction is only claimed where its maximum lies
-  above it, as every finite float lies above IEEE −∞. At a tie of a max
-  reduction the rule's value (every maximiser gets the cotangent) is a
-  choice, not a derivative, even where the program as a whole is
-  differentiable (the stable softmax and log-sum-exp are, being
-  shift-invariant; not proven).
+  above it, as every finite float lies above IEEE −∞. Where tied entries of a max
+  reduction cross, the rule's value (equal shares) is a choice, not a
+  derivative, even where the program as a whole is differentiable (the
+  stable softmax and log-sum-exp are, being shift-invariant; not
+  proven).
 
 *Elementary functions (`math.*` lowering).*
 - `math.exp`, `math.log`, `math.sin`, `math.cos` and `math.sqrt` are
@@ -653,7 +658,7 @@ repeated primal is shared) and fused like any program.
   out of `Testing.Oracle`). An input's cotangent is a sum-`mapReduce`
   over the op's iteration space, written back through the input's index
   map, with body the body's reverse derivative; max reductions route the
-  gradient through `[x ≥ max]` (at ties every maximiser receives it). Window
+  gradient through `[x ≥ max]`, divided by the number of maximisers. Window
   reads (convolution inputs, pooling) are not index maps: their rule is
   the window scatter, see "Window reads" below. Side conditions
   (distinct results, float types) are decided when differentiating.
@@ -741,8 +746,8 @@ iteration point) turns into `Σ_z c z · T b (args z) (…)`, and a second
 use of adjointness (or none, for `map`) turns that into `⟨ ȳ , T y ⟩`.
 The forward derivatives `Tᴳ` (the spec): `map` is the body's `T` pointwise;
 sum reductions the same reduction of the tangent; max reductions the
-reduction of `[b(args z) ≥ y(g z)] · (tangent)`, y the recomputed maximum
-(the choice at ties that the rule makes: every maximiser). Restriction:
+reduction of `[b(args z) ≥ y(g z)] / count · (tangent)`, y the recomputed
+maximum and count the number of maximisers (`AD.Share`). Restriction:
 a cast between two different float types has no tangent in a model with one
 inner product (at s₀), so `Def (cast s t)` between floats requires
 `s ≢ s₀` and `t ≢ s₀`; casts between non-float types are constant (T = 0)
@@ -796,8 +801,8 @@ more generators), and an indicator mask over (input, iteration) space
 (no new generator, but a factor of the output extent per window axis
 more work: about ×680 for a 26×26 convolution).
 Max pooling makes the same tie choice as the existing max reductions
-(`[b(args z) ≥ y(g z)]`: every maximiser receives the whole cotangent,
-overlapping windows included), so there is no difference to record in
+(the maximisers share the cotangent, window by window, overlapping
+windows included), so there is no difference to record in
 §1.8 beyond the sum order below.
 Proof. `Linear.Einsum.Adjoint` is generalised from index maps to any
 function φ (`adjˡᶠ`, `adjʳᶠ` over `scatterᶠ φ`, which `scatter g`
@@ -843,7 +848,7 @@ kernel, 8 filters, 2×2 max-pool, dense 1352→10; batch 100, learning rate
 the MLP. Test accuracy 97.82%, against 97.84% for a NumPy replay of
 the same SGD (`test/mnist_train_cnn_check.py`: same init, batches, loss,
 learning rate; ReLU passes its cotangent where `x ≥ 0` and the pool
-gives it to every maximiser, as the rules do; parameters within 5e-2
+shares it among the maximisers, as the rules do; parameters within 5e-2
 after 3000 steps), 13.1 s, peak 20 MB (single core; the check needs
 `build/mnist`, whose training CSV is shared with the MLP by links). The
 inference program on the trained parameters (`Testing.CNN.mnistTrained`)
@@ -971,9 +976,9 @@ now componentwise (`AD.Body.Deriv.DT`: every entry of an s₀ tensor is
 "tensors constant" (bodies never look inside tensors, so nothing there
 changed; `line` moves tensor entries too). `DI` asks: the body's
 conditions at every iteration point of a `map`/`mapReduce`; for each max
-reduction at s₀ (`reduce maxᶜ`, `mapReduce maxᶜ`) `StrictMax`: every
-fibre has an entry above `−∞` and strictly above every other entry of
-the fibre, throughout [l, u]; `lt` and casts out of s₀ constant on [l, u]
+reduction at s₀ (`reduce maxᶜ`, `mapReduce maxᶜ`) `UniformMax`: every
+fibre has an entry at or above `−∞` that every entry of the fibre is
+strictly below, or equal to (≤ both ways), throughout [l, u]; `lt` and casts out of s₀ constant on [l, u]
 (their results are integers); a float–float cast needs both types ≠ s₀
 (as in `Def`). Structure: three lemmas, and everything else is
 composition. *Components*: `D` is componentwise, so reading inputs
@@ -987,9 +992,10 @@ theorem for b at each iteration point (`mapD`), so products in bodies
 (contractions, convolutions) are the product rule. Then mapReduce by sum
 = linear ∘ pointwise ∘ components; no generator needed bespoke work
 beyond these except the genuine exceptions: max reductions
-(`AD.Full.Deriv.Max.d-maxred`: under `StrictMax` the fold is the
-maximiser's entry, `fold-at`, and the indicator times the tangent sums
-to the maximiser's tangent); constant generators (`iota`, `uitofpᵀ`,
+(`AD.Full.Deriv.Max.d-maxred`: under `UniformMax` the fold is that
+maximum, the tied entries are equal along the whole path, so their
+derivatives agree (`derivative-unique`), and the shares of the tangents
+sum to it); constant generators (`iota`, `uitofpᵀ`,
 `scalarᵀ`, `lt`, casts to integers: `constOut`, a constant path has
 derivative 0); the data-dependent `gather` (its index input is integer,
 hence constant on the path, so it is a pullback through a fixed map).
@@ -1002,14 +1008,14 @@ with the maximum (a tie) and folds `−∞ ⊔ −∞` (a tie). (`LawfulMax`, th
 semilattice with unit −∞, cannot be used: it is inconsistent with an
 ordered field at the same type, which has no least element.) Also
 `AD.Body.Deriv` now exports `const₁`, `const₂`, `word≢`, `wordˡ`.
-The MNIST loss (`NN.Loss.Deriv`): for b, m ≥ 1, `loss-DI : StrictMax
+The MNIST loss (`NN.Loss.Deriv`): for b, m ≥ 1, `loss-DI : UniformMax
 π₁ⁱ z → DI (lin (crossEntropy s₀ fl₀ b m)) (z , y)` along any path, and
 `loss-gradient` (by `gradient¹`): the derivative of t ↦ L (z t , y t) is
 ⟨ ∇L , (z′ t , y′ t) ⟩ with ∇L what `Rᵒ` computes. The only hypothesis
-is a strict row maximum of the logits on [l, u]; the log's argument
-(the row sum of exp (z − max)) is proven ≥ 1 there (the maximiser's
+is a uniform row maximum of the logits on [l, u]; the log's argument
+(the row sum of exp (z − max)) is proven ≥ 1 there (the maximum's
 term is exp 0), and the divisor b bounded away from 0 (Archimedean).
-The strict maximum is forced by the compositional proof (the row max is
+The uniform maximum is forced by the compositional proof (the row max is
 an intermediate value and must itself be differentiable); the loss is
 shift-invariant, so its `T` does not depend on the max's tangent and the
 hypothesis could be dropped by a program-specific argument (`T` of the
@@ -1018,7 +1024,7 @@ not done. Checks: `AD.Full.Deriv` 3.4 s, `NN.Loss.Deriv` 3.1 s,
 `AD.Full.Deriv.Max` 0.9 s, `Linear.Deriv` 0.2 s; `make profile` 43 s in
 all, peak 1.9 GB. Not done: the loss composed with the networks (the
 MLP's ReLU is body `max` with 0: `NoTie` at every hidden unit, i.e. no
-pre-activation crosses 0 on [l, u]; the CNN's max pooling: `StrictMax`
+pre-activation crosses 0 on [l, u]; the CNN's max pooling: `UniformMax`
 per window; the matmuls and convolutions need nothing), and the
 shift-invariance argument above.
 
@@ -1094,17 +1100,22 @@ Found by reading and small checks.
    `NN.MLP.Deriv.mlp-gradient` and `NN.CNN.Deriv.cnn-gradient` are about
    what training differentiates, and the models take `f32`; neither is
    vacuous (`witness-gradient`, in `NN.MLP.Deriv` and `NN.CNN.Witness`).
-   Left: (a) the CNN's hypotheses fail on images with blank patches
-   (ties in pooling windows), and there the gradient is also wrong: a
-   max reduction gives every maximiser the whole cotangent, so a tied
-   window of nonzero equal values counts its derivative once per
-   entry (§1.8).  Sharing the cotangent among maximisers would fix it
-   and allow a theorem that covers such ties; (b) the model's −∞ is 0, so its max reductions
-   are `max (0, row)` and the hypothesis asks for a positive largest
-   logit.
+   The max reductions share the cotangent among tied entries
+   (`AD.Share`), and the theorems allow ties that hold throughout the
+   path (`UniformMax`), so the CNN's covers dead windows and patches of
+   constant brightness when the parameters move.  Measured on the
+   trained CNN (first 6000 training images, NumPy forward pass,
+   2026-12-22): 73% of pooling windows are all zero and 0.4% are tied
+   above zero.  Left: (a) nothing says the other hypothesis (no ReLU
+   input is 0) holds on real data; (b) the model's −∞ is 0, so its max
+   reductions are `max (0, row)` and the hypothesis asks for a largest
+   logit that is not negative; (c) a tie that the path separates (image
+   pixels) is not covered, and the function has no derivative there.
    A theorem about a large program must name what a caller has to write
    (`Compiles`, `E2E.IsGradient`): spelled out in another module, the
    same types made Agda evaluate the compiler, past 200 s.
+   `NN.MLP.Caller` and `NN.CNN.Witness` apply the two theorems from
+   outside, so the check fails if that returns.
 4. `rt.c`: unchecked `malloc` and write errors, `strtoll` overflow
    ignored, trailing CSV data accepted; the number parser has no test.
 5. `relu-uat-mlp` is one-dimensional although `relu-uat-all` gives every
@@ -2529,6 +2540,8 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 
 ## 5. Status
 
+**2026-12-22 (tie rule):** a max reduction shares its cotangent equally among its maximisers (`AD.Share`; before, each got all of it, so k tied nonzero entries counted k times). Changed in `Tᴳ`, the linear program's `lmask`, its evaluation and the forward transform, with their proofs. `AD.Full.Deriv`'s hypothesis for max reductions is now `UniformMax`: ties are allowed where the tied entries stay equal along the path. The CNN's theorem so covers dead ReLU windows and patches of constant brightness under parameter changes. `make test-grad` has two cases with tied rows. CNN training accuracy moved from 97.43% to 97.62% (NumPy replay 97.62%); MLP values are unchanged. The cost in training time is not measured: the machine was loaded.
+
 **2026-12-22 (§4, "Open work" C.2):** a `Dockerfile` with the pinned toolchain and a CI workflow that builds it and runs `upstream`, `test-linalg`, `test-grad`, `test-io`, `test-rng` and `test-random` on the emitted code. For Linux the runtime is linked with `-lm` and objects are position independent.
 
 **2026-12-22 (§4, "Open work" C):** `AD.Full.EndToEnd.compiled-gradient`: the SSA block generated for `grad` of a loss computes its true gradient. `Semantics.Model.Reals` / `Bishop`: the first model of `LawfulReal`, `LawfulDeriv` and `LawfulTies`, on Bishop's reals with `<` assumed decidable (the laws for `≥` and `select` are discontinuous, so no constructive model exists). The model is written over abstract reals and applied to Bishop's: stated on them directly it did not check in 10 minutes. The Bishop instance is checked in a run of its own (`AgdaMLIR.Models`): with everything else it exhausts the 4 GB heap.
@@ -2754,9 +2767,9 @@ can't import it.
 | `AD.Body.Deriv.Prim` | (M6) at s₀ in a `LawfulReal` + `LawfulDeriv` model, on [l, u]: each body primitive maps differentiable paths to differentiable paths with derivative `Tᴳ` (agda-reals' `IsDerivative`); conditions `Apart`, `Pos`, `NoTie` |
 | `AD.Body.Deriv` | (M6) bodies: `deriv`, `domain` (used by `AD.Full.Deriv` at every iteration point); paths `D` (tensors componentwise, `DT`) and `line` shared with `AD.Full.Deriv` |
 | `Linear.Deriv` | (M6) over agda-reals: tensor paths differentiable componentwise (`DerT`); pullbacks (`der-pull`), the sum rule over shapes (`der-∑`), constant matrices (`der-lin`) and sums over fibres (`der-scatter`) preserve derivatives |
-| `AD.Full.Deriv.Max` | (M6) max reductions away from ties: under `StrictMax` (a strict maximiser per fibre, above −∞, throughout [l, u]) `combine maxᶜ g` has derivative `T`'s indicator form (`d-maxred`); folds with a strict maximum (`fold-at`) |
+| `AD.Full.Deriv.Max` | (M6) max reductions: under `UniformMax` (in each fibre a maximum at or above −∞ that each entry is below or equal to, throughout [l, u]) `combine maxᶜ g` has derivative `T`'s indicator form (`d-maxred`); folds bounded by the maximum (`fold-≤`, `fold-≥`) |
 | `AD.Full.Deriv` | (M6) tensor programs: `deriv`, `domain`, `reverse-deriv`, `gradient`, `gradient¹` (losses into tensor 𝟏), `gradient-line`, `gradient¹-line`; for `Rᵉ`, as `grad` emits, since 2026-12-19 |
-| `NN.Loss.Deriv` | (M6) the MNIST cross-entropy: `loss-DI` (domain along any path with a strict row maximum) and `loss-gradient` (`Rᵉ`, as `grad` emits, computes the true gradient) |
+| `NN.Loss.Deriv` | (M6) the MNIST cross-entropy: `loss-DI` (domain along any path with a uniform row maximum) and `loss-gradient` (`Rᵉ`, as `grad` emits, computes the true gradient) |
 | `Syntax.Lin`, `.Obj`, `.Core`, `.Quotient`, `.Dagger`, `.Space`, `.Model` | (ADPlan Stage 1) the linear fibre language over a primal context: objects `LObj` (`𝟘`, `⌈ b ⌉`, `⊕`), terms (`idˡ`, `∘ˡ`, `0ˡ`, `+ˡ`, projections, pairing, `lgen`), their equality `≈ˡ`, the dagger `ᵀ` from a transpose per generator, and a semantic model in Sets with the transpose theorem `⟨ fᵀ b , v ⟩ ≈ ⟨ b , f v ⟩`, per-generator domains `Defᴸ` |
 | `Syntax.Lin.Category` | (ADPlan Stage 2) `Σ_C L`: pairs `(f , f′)`, composition by reindexing, as a `CartesianCategory` |
 | `AD.Tan` | (ADPlan) tangent of a type: itself at a float scalar or tensor, `𝟘` at an integer one |
@@ -2781,7 +2794,7 @@ can't import it.
 | `NN.Loss.Def` | The cross-entropy loss and softmax lie in the domain of the reverse-mode correctness theorem everywhere (`crossEntropy-Def`, `softmax-Def`) |
 | `NN.Random` | Counter-based pseudo-random numbers as pure programs (a key, a lowbias32 hash of the flat index); see §4 "Pseudo-random numbers" |
 | `Testing.Train` | (M6) minibatch SGD training of a two-layer MLP, an instance of `NN.Loop`: training set read once into memory, batches gathered by a per-epoch Feistel permutation (`NN.Random.permutationRow`, `gather`); initial parameters read or, given `seed`, generated in the program by the layers' initialisers (He, `NN.Random.he`); `small` (reference-checked), `mnist` (`make mnist-train`, He init, shuffle seed 0, 97.51%) |
-| `Testing.TrainCNN` | (M6) the same for `NN.CNN` (window reads differentiated by `scatterᵃ`); `small` (reference-checked, `train-cnn`), `mnist` (`make mnist-train-cnn`, He init, shuffle seed 0, 97.43%) |
+| `Testing.TrainCNN` | (M6) the same for `NN.CNN` (window reads differentiated by `scatterᵃ`); `small` (reference-checked, `train-cnn`), `mnist` (`make mnist-train-cnn`, He init, shuffle seed 0, 97.62%) |
 | `Testing.Perm` | Feistel permutations (`NN.Random.permutation`, `permutationRow`, `foldInᵀ`), `gather` and `scalarᵀ` against the oracle (`perm`), and the 60000-element permutations for the NumPy replay and statistics (`perm-big`); `make test-rng` |
 | `Examples.MatMul` | (M3) `refl` tests: matmul's affine maps and a concrete product over ℕ |
 | `Linear.Reindex R` | (M3) `Idx` (position maps), `f*` and `f_!` as functors `Pull : Idx^op → Lin` and `Push : Idx → Lin`, `f_! ≈ (f*)ᵀ`, and `f*` is a gather |

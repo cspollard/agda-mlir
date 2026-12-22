@@ -85,6 +85,7 @@ import Linear.Einsum.Base
 import AD.Body.Semantics Rs ops s₀ law as BS
 import AD.Model {Σ} (Rs s₀) ⟦_⟧ᵀ as Base
 open LinR using (gatherAll)
+open import AD.Share Raw ops using (share)
 
 module Sm s = Semiring (Rs s)
 module O = RealOps ops
@@ -138,14 +139,14 @@ Tᴳ (inj₂ (inj₁ (reduce s sumᶜ g)))       _ v =
   Linear.Einsum.Base.scatter (Raw s) g v
 Tᴳ (inj₂ (inj₁ (reduce s maxᶜ g {v})))   x vt =
   Linear.Einsum.Base.scatter (Raw s) g
-    (λ z → Sm._*_ s (O._≥ᶜ_ s (x z) (LinR.⟦ reduce s maxᶜ g {v} ⟧ᴳ x (I.⟦ g ⟧ z))) (vt z))
+    (λ z → Sm._*_ s (share s g x (LinR.⟦ reduce s maxᶜ g {v} ⟧ᴳ x) z) (vt z))
 Tᴳ (inj₂ (inj₁ (mapReduce s sumᶜ fs g b))) xs vs =
   Linear.Einsum.Base.scatter (Raw s) g
     (λ z → BS.M.T b (gatherAll fs xs z) (gatherAll fs vs z))
 Tᴳ (inj₂ (inj₁ (mapReduce s maxᶜ fs g b {v}))) xs vs =
   Linear.Einsum.Base.scatter (Raw s) g
-    (λ z → Sm._*_ s (O._≥ᶜ_ s (BodyR.⟦ b ⟧ (gatherAll fs xs z))
-                             (LinR.⟦ mapReduce s maxᶜ fs g b {v} ⟧ᴳ xs (I.⟦ g ⟧ z)))
+    (λ z → Sm._*_ s (share s g (λ z → BodyR.⟦ b ⟧ (gatherAll fs xs z))
+                             (LinR.⟦ mapReduce s maxᶜ fs g b {v} ⟧ᴳ xs) z)
                     (BS.M.T b (gatherAll fs xs z) (gatherAll fs vs z)))
 Tᴳ (inj₂ (inj₂ (iota s n)))              _ _ _ = Sm.0# s
 Tᴳ (inj₂ (inj₂ (uitofpᵀ s t Z)))         _ _ _ = Sm.0# t

@@ -27,8 +27,8 @@ open import Signature.Real using (Body)
 open import Signature.Linalg
 open import Linear.Index using (results; _⇒ⁱ_)
 open import Linear.Index.Affine using (idᵃ; fromⁱ; dimsᵃ)
-open import Signature.Arith using (mul)
-open import Signature.Real using (ge)
+open import Signature.Arith using (mul; const)
+open import Signature.Real using (ge; div; max)
 open import Data.Sum.Base using (inj₁; inj₂)
 open import Data.Bool.Base using (true; _∧_) renaming (T to True)
 open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl; subst; sym; trans; cong)
@@ -115,22 +115,47 @@ mrMax s {Z} fs g w =
 mrFloat : ∀ s {Z Ss T} (fs : Maps Z Ss) (g : Z ⇒ⁱ T) → True (validMapReduce s maxᶜ fs g) → True (isFloat s)
 mrFloat s {Z} fs g w = ∧-fst (isFloat s) (covers {Z} (resultsAll fs ++ results g) ∧ distinct (results g)) w
 
--- The tangent of a max reduction at the max y: the sum over each fibre
--- of [x ≥ y] times the tangent of x (every maximiser at a tie).
-maskᴮ : ∀ s {Z T} → .{fl : True (isFloat s)} → Args (Z ∷ T ∷ Z ∷ []) s B.⇒ S s
-maskᴮ s {fl = fl} = B.gen (inj₁ (mul s)) B.∘ B.⟨ B.gen (inj₂ (ge s {fl})) B.∘ B.⟨ B.π₁ , B.π₁ B.∘ B.π₂ ⟩
-                                          , B.π₁ B.∘ B.π₂ B.∘ B.π₂ ⟩
+-- The derivative of a max reduction at the max y (AD.Share): the sum
+-- over each fibre of the tangents of the entries that reach the max,
+-- divided by their number n.
 
--- The mask of a mapReduce max, from the bundle body's two results and the max y.
-maskPair : ∀ s → .{fl : True (isFloat s)} → (S s × S s) × S s B.⇒ S s
-maskPair s {fl = fl} = B.gen (inj₁ (mul s)) B.∘ B.⟨ B.gen (inj₂ (ge s {fl})) B.∘ B.⟨ B.π₁ B.∘ B.π₁ , B.π₂ ⟩
-                                                  , B.π₂ B.∘ B.π₁ ⟩
+-- [x ≥ y], one for an entry that reaches the max.
+geᴮ : ∀ s {Z T} → .{fl : True (isFloat s)} → Args (Z ∷ T ∷ []) s B.⇒ S s
+geᴮ s {fl = fl} = B.gen (inj₂ (ge s {fl})) B.∘ B.⟨ B.π₁ , B.π₁ B.∘ B.π₂ ⟩
 
--- Its body over the doubled arguments and y as the last input: the bundle
--- body is evaluated once.
-maskDD : ∀ s Ss T → .{fl : True (isFloat s)} → Args Ss s B.⇒ S s → Args ((Ss ++ Ss) ++ T ∷ []) s B.⇒ S s
+-- [x ≥ y] / (n ⊔ 1) times the tangent v, from ((x , y) , (n , v)).
+shareMul : ∀ s → .{fl : True (isFloat s)} → (S s × S s) × (S s × S s) B.⇒ S s
+shareMul s {fl = fl} =
+  B.gen (inj₁ (mul s))
+  B.∘ B.⟨ B.gen (inj₂ (div s {fl}))
+            B.∘ B.⟨ B.gen (inj₂ (ge s {fl})) B.∘ B.π₁
+                  , B.gen (inj₂ (max s {fl})) B.∘ B.⟨ B.π₁ B.∘ B.π₂ , B.gen (inj₁ (const s 1)) B.∘ B.! ⟩ ⟩
+        , B.π₂ B.∘ B.π₂ ⟩
+
+-- Over (x, y, v, n), with y and n read through g.
+maskᴮ : ∀ s {Z T} → .{fl : True (isFloat s)} → Args (Z ∷ T ∷ Z ∷ T ∷ []) s B.⇒ S s
+maskᴮ s {fl = fl} =
+  shareMul s {fl} B.∘ B.⟨ B.⟨ B.π₁ , B.π₁ B.∘ B.π₂ ⟩
+                        , B.⟨ B.π₁ B.∘ B.π₂ B.∘ B.π₂ B.∘ B.π₂ , B.π₁ B.∘ B.π₂ B.∘ B.π₂ ⟩ ⟩
+
+-- The same from the bundle body's two results, the max y and n.
+maskPair : ∀ s → .{fl : True (isFloat s)} → (S s × S s) × (S s × S s) B.⇒ S s
+maskPair s {fl = fl} =
+  shareMul s {fl} B.∘ B.⟨ B.⟨ B.π₁ B.∘ B.π₁ , B.π₁ B.∘ B.π₂ ⟩ , B.⟨ B.π₂ B.∘ B.π₂ , B.π₂ B.∘ B.π₁ ⟩ ⟩
+
+-- Its body over the doubled arguments with y and n as the last inputs:
+-- the bundle body is evaluated once.
+maskDD : ∀ s Ss T → .{fl : True (isFloat s)} → Args Ss s B.⇒ S s →
+         Args ((Ss ++ Ss) ++ T ∷ T ∷ []) s B.⇒ S s
 maskDD s Ss T {fl = fl} b =
-  maskPair s {fl = fl} B.∘ B.⟨ bodyDD s Ss b B.∘ L s (Ss ++ Ss) (T ∷ []) , B.π₁ B.∘ R s (Ss ++ Ss) (T ∷ []) ⟩
+  maskPair s {fl = fl}
+  B.∘ B.⟨ bodyDD s Ss b B.∘ L s (Ss ++ Ss) (T ∷ T ∷ [])
+        , B.⟨ B.π₁ , B.π₁ B.∘ B.π₂ ⟩ B.∘ R s (Ss ++ Ss) (T ∷ T ∷ []) ⟩
+
+-- [b ≥ y] over the arguments of a mapReduce's body and the max y.
+geBody : ∀ s Ss T → .{fl : True (isFloat s)} → Args Ss s B.⇒ S s → Args (Ss ++ T ∷ []) s B.⇒ S s
+geBody s Ss T {fl = fl} b =
+  B.gen (inj₂ (ge s {fl})) B.∘ B.⟨ b B.∘ L s Ss (T ∷ []) , B.π₁ B.∘ R s Ss (T ∷ []) ⟩
 
 -- The derivative of a sum reduction (linear), and of a max reduction.
 sumTangent : ∀ s {Z T} (g : Z ⇒ⁱ T) → .{w : True (validReduce s sumᶜ g)} → Fwd.Bun (Tsr Z s) ⇒ Fwd.Bun (Tsr T s)
@@ -138,10 +163,13 @@ sumTangent s g {w} = ⟨ ι₁ (reduce s sumᶜ g {w}) ∘ π₁ , ι₁ (reduce
 
 maxTangent : ∀ s {Z T} (g : Z ⇒ⁱ T) → .{w : True (validReduce s maxᶜ g)} → Fwd.Bun (Tsr Z s) ⇒ Fwd.Bun (Tsr T s)
 maxTangent s {Z} {T} g {w} =
-  ⟨ ι₁ (reduce s maxᶜ g {w}) ∘ π₁
-  , ι₁ (reduce s sumᶜ g {∧-snd (isFloat s) (distinct (results g)) w})
-    ∘ (ι₁ (map s (idᵃ Z ∷ fromⁱ g ∷ idᵃ Z ∷ []) (maskᴮ s {Z} {T} {fl = ∧-fst (isFloat s) (distinct (results g)) w}))
-       ∘ ⟨ π₁ , ⟨ ι₁ (reduce s maxᶜ g {w}) ∘ π₁ , ⟨ π₂ , ! ⟩ ⟩ ⟩) ⟩
+  ⟨ Y
+  , ι₁ (reduce s sumᶜ g {∧-snd (isFloat s) (distinct (results g)) w}) ∘ (ι₁ (map s (idᵃ Z ∷ fromⁱ g ∷ idᵃ Z ∷ fromⁱ g ∷ []) (maskᴮ s {Z} {T} {fl = ∧-fst (isFloat s) (distinct (results g)) w}))
+           ∘ ⟨ π₁ , ⟨ Y , ⟨ π₂ , ⟨ n , ! ⟩ ⟩ ⟩ ⟩) ⟩
+  where
+  Y = ι₁ (reduce s maxᶜ g {w}) ∘ π₁
+  n = ι₁ (reduce s sumᶜ g {∧-snd (isFloat s) (distinct (results g)) w})
+      ∘ (ι₁ (map s (idᵃ Z ∷ fromⁱ g ∷ []) (geᴮ s {Z} {T} {fl = ∧-fst (isFloat s) (distinct (results g)) w})) ∘ ⟨ π₁ , ⟨ Y , ! ⟩ ⟩)
 
 -- The derivative of a map: one two-result map over the doubled inputs.
 pairD : ∀ s {Z Ss} (fs : Maps Z Ss) (b : Args Ss s B.⇒ S s) → Fwd.Bun (Ins Ss s) ⇒ Fwd.Bun (Tsr Z s)
@@ -154,15 +182,21 @@ Dᴳ (reduce s maxᶜ g {w}) = maxTangent s g {w}
 -- mapReduce sum: one pass with two accumulators.
 Dᴳ (mapReduce s sumᶜ {Ss = Ss} fs g b {w}) =
   ι₂ (mapReducePair s (fs ++ᵐ fs) g (bodyDD s Ss b) {mrDup s fs g w}) ∘ (appendΣ s Ss Ss ∘ unzipIns s Ss)
--- mapReduce max: the max y in one fused pass; the tangent in a second,
--- a masked sum of the bundle body (a map into a reduction, which the
--- pipeline fuses): no intermediate tensor of the iteration space.
+-- mapReduce max: the max y in one fused pass; the number n of entries
+-- reaching it in a second; the tangent in a third, a masked sum of the
+-- bundle body.  The last two are maps into reductions, which the
+-- pipeline fuses: no intermediate tensor of the iteration space.
 Dᴳ (mapReduce s maxᶜ {Z} {Ss} {T} fs g b {w}) =
   ⟨ Y ∘ (π₁ ∘ unzipIns s Ss)
   , ι₁ (reduce s sumᶜ g {∧-snd (isFloat s) (distinct (results g)) (mrMax s fs g w)})
-    ∘ (ι₁ (map s ((fs ++ᵐ fs) ++ᵐ (fromⁱ g ∷ [])) (maskDD s Ss T {fl = mrFloat s fs g w} b))
-       ∘ (appendΣ s (Ss ++ Ss) (T ∷ []) ∘ ⟨ appendΣ s Ss Ss ∘ unzipIns s Ss , ⟨ Y ∘ (π₁ ∘ unzipIns s Ss) , ! ⟩ ⟩)) ⟩
-  where Y = ι₁ (mapReduce s maxᶜ fs g b {w})
+    ∘ (ι₁ (map s ((fs ++ᵐ fs) ++ᵐ (fromⁱ g ∷ fromⁱ g ∷ [])) (maskDD s Ss T {fl = mrFloat s fs g w} b))
+       ∘ (appendΣ s (Ss ++ Ss) (T ∷ T ∷ [])
+          ∘ ⟨ appendΣ s Ss Ss ∘ unzipIns s Ss , ⟨ Y ∘ (π₁ ∘ unzipIns s Ss) , ⟨ n , ! ⟩ ⟩ ⟩)) ⟩
+  where
+  Y = ι₁ (mapReduce s maxᶜ fs g b {w})
+  n = ι₁ (reduce s sumᶜ g {∧-snd (isFloat s) (distinct (results g)) (mrMax s fs g w)})
+      ∘ (ι₁ (map s (fs ++ᵐ (fromⁱ g ∷ [])) (geBody s Ss T {fl = mrFloat s fs g w} b))
+             ∘ (appendΣ s Ss (T ∷ []) ∘ ⟨ π₁ ∘ unzipIns s Ss , ⟨ Y ∘ (π₁ ∘ unzipIns s Ss) , ! ⟩ ⟩))
 Dᴳ (scatterᵃ s g) = ⟨ ι₁ (scatterᵃ s g) ∘ π₁ , ι₁ (scatterᵃ s g) ∘ π₂ ⟩
 
 ------------------------------------------------------------------------

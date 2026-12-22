@@ -160,7 +160,7 @@ record LawfulDeriv {c ℓ ℓ₂} {Rs : Scalar → Semiring c ℓ}
 --   * ⊔-lub: x ⊔ y is below every strict upper bound of x and y (a
 --     reduction's entries that are all below its maximiser stay below
 --     it, ties among them included);
---   * ≥ᶜ-≈: [x ≥ y] is 1 at a tie (the maximiser compared with the
+--   * ≥ᶜ-≈: [x ≥ y] is 1 at a tie (a maximiser compared with the
 --     maximum it produced);
 --   * ⊔-ubˡ, ⊔-ubʳ: x ⊔ y is an upper bound of x and y (with ⊔-lub,
 --     ⊔ is then the join of any pseudo-ordered lattice: ⊔≈∨ below,

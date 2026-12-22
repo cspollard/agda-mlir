@@ -69,6 +69,7 @@ module LinR  = Signature.Linalg.Reference Raw ops
 open LinR using (gatherAll)
 import AD.Body.Semantics Rs ops s₀ law as BS
 open import AD.Full.Semantics Rs ops cops s₀ law using (⟦_⟧ᴳ; Tᴳ; module M)
+open import AD.Share Raw ops using (share-cong)
 open import Signature.Linalg.Pointwise Raw ops
   using (Rᵗ; Rᵗ-eq; gen-resp; combine-resp; gatherAll-resp)
 import Signature.Linalg.Pointwise Raw ops as LP
@@ -189,13 +190,13 @@ Tᴳ-resp (lin (map s fs b))            ex ev = λ z → cong₂ (BS.M.T b) (gat
 Tᴳ-resp (lin (reduce s sumᶜ g {w}))   ex ev = linResp (reduce s sumᶜ g {w}) ev
 Tᴳ-resp (lin (reduce s maxᶜ g {w}))   ex ev =
   combine-resp s sumᶜ g (λ z → cong₂ (Semiring._*_ (Rs s))
-    (cong₂ (RealOps._≥ᶜ_ ops s) (ex z) (linResp (reduce s maxᶜ g {w}) ex (I.⟦ g ⟧ z))) (ev z))
+    (share-cong s g ex (linResp (reduce s maxᶜ g {w}) ex) z) (ev z))
 Tᴳ-resp (lin (mapReduce s sumᶜ fs g b)) ex ev =
   combine-resp s sumᶜ g (λ z → cong₂ (BS.M.T b) (gathers fs ex z) (gathers fs ev z))
 Tᴳ-resp (lin (mapReduce s maxᶜ fs g b {w})) ex ev =
   combine-resp s sumᶜ g (λ z → cong₂ (Semiring._*_ (Rs s))
-    (cong₂ (RealOps._≥ᶜ_ ops s) (cong BodyR.⟦ b ⟧ (gathers fs ex z))
-                                (linResp (mapReduce s maxᶜ fs g b {w}) ex (I.⟦ g ⟧ z)))
+    (share-cong s g (λ z → cong BodyR.⟦ b ⟧ (gathers fs ex z))
+                               (linResp (mapReduce s maxᶜ fs g b {w}) ex) z)
     (cong₂ (BS.M.T b) (gathers fs ex z) (gathers fs ev z)))
 Tᴳ-resp (lin (scatterᵃ s g))          ex ev = linResp (scatterᵃ s g) ev
 Tᴳ-resp (inj₂ (inj₂ (iota s n)))      ex ev = λ _ → refl
@@ -366,8 +367,7 @@ T-sound (rfusion {s} {sumᶜ} a f pr fs g b₂ gs b₁ h rest) x v =
   where module F = Fused a f pr fs gs b₁ h rest
 T-sound {A = A} (rfusion {s} {maxᶜ} a f pr fs g b₂ gs b₁ h rest {v} {w}) x dx =
   combine-resp s sumᶜ g (λ z → sym (cong₂ (Semiring._*_ (Rs s))
-    (cong₂ (RealOps._≥ᶜ_ ops s) (cong BodyR.⟦ b₂ ⟧ (F.val x z))
-                                (sym (same (I.⟦ g ⟧ z))))
+    (sym (share-cong s g (λ z → sym (cong BodyR.⟦ b₂ ⟧ (F.val x z))) same z))
     (cong₂ (BS.M.T b₂) (F.val x z) (F.tan x dx z))))
   where
   module F = Fused a f pr fs gs b₁ h rest

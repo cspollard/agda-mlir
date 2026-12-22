@@ -154,7 +154,14 @@ slower, and that first launch is what the `make` targets print
 | `make mnist`, CNN inference | 0.17 s | 291 MB | 96.88% |
 | `make mnist-train`, MLP, 5 epochs | 2.4 s | 192 MB | 97.51% |
 | `make mnist-train-adam`, the same MLP with AdamW | 3.3 s | 200 MB | 97.49% |
-| `make mnist-train-cnn`, CNN, 5 epochs | 9.2 s | 209 MB | 97.43% |
+| `make mnist-train-cnn`, CNN, 5 epochs | 9.2 s | 209 MB | 97.62% |
+
+The times predate the sharing of ties (2026-12-22, [PLAN.md](../PLAN.md)
+§1.8), which adds a count over each max reduction to the gradient; the
+accuracies and memory are current.  Runs after the change took 2.8 s
+(MLP), 3.6 s (AdamW) and 10.9 to 12.3 s (CNN) at a load average of
+about 18, so they do not say what the change costs.  `make
+bench-forward`'s row max has not been run since either.
 
 The hand-written reverse mode `Rᵒ`, deleted 2026-12-19, trained the MLP in
 2.1 s and the CNN in 8.1 s (measured 2026-12-13).

@@ -84,7 +84,7 @@ private
   open OrderedHeytingField field′
     using (trans; sym; reflexive; +-congˡ; +-congʳ; +-identityʳ; +-identityˡ; *-assoc; *-comm; *-congˡ;
            *-congʳ; *-identityʳ; *-identityˡ; zeroʳ; zeroˡ; #⇒invertible; 0<1; <⇒≤; +-mono-<; +-mono-<ˡ;
-           +-mono-≤-<; <-respˡ-≈; <-respʳ-≈; ≤-<-trans; 0<⇒#0)
+           +-mono-≤-<; <-respˡ-≈; <-respʳ-≈; ≤-<-trans; 0<⇒#0; ≤-refl)
   open LawfulReal law using (÷-def; ⊔->; _#_)
   open LawfulDeriv dlaw using (isLattice)
   open import Data.Real.Abstract.Field.Abs (OrderedHeytingField.isOrderedHeytingField field′) isLattice
@@ -246,10 +246,10 @@ module _ (b′ c′ f kh kw ph pw m′ : ℕ) where
   witness-noKink y (β , i , j , g) =
     inj₂ (λ t _ → <-respʳ-≈ (sym (conved-at y t β i j g)) (0<val (lit i j)))
 
-  witness-windows : ∀ y → StrictWindows b′ ch f kh kw ph pw m′ (witness-path y)
+  witness-windows : ∀ y → UniformWindows b′ ch f kh kw ph pw m′ (witness-path y)
   witness-windows y (β , r , s , g) =
     (zero , zero) ,
-    (λ t _ → <-respʳ-≈ (sym (window-at y t β r s g zero zero)) (ninf<val true)) ,
+    (λ t _ → <⇒≤ (<-respʳ-≈ (sym (window-at y t β r s g zero zero)) (ninf<val true))) ,
     others
     where
     w : P (Win 1 1) → _
@@ -260,11 +260,12 @@ module _ (b′ c′ f kh kw ph pw m′ : ℕ) where
       <-respˡ-≈ (sym (trans (window-at y t β r s g a a′) (reflexive (≡.cong val e))))
         (<-respʳ-≈ (sym (window-at y t β r s g zero zero)) dim<bright)
 
-    others : ∀ z → z ≡ (zero , zero) ⊎ (∀ t → BD.In t → w z t < w (zero , zero) t)
-    others (zero     , zero)     = inj₁ refl
-    others (zero     , suc zero) = inj₂ (below zero (suc zero) refl)
-    others (suc zero , zero)     = inj₂ (below (suc zero) zero refl)
-    others (suc zero , suc zero) = inj₂ (below (suc zero) (suc zero) refl)
+    others : ∀ z → (∀ t → BD.In t → w z t < w (zero , zero) t)
+                   ⊎ (∀ t → BD.In t → Equal (w z t) (w (zero , zero) t))
+    others (zero     , zero)     = inj₂ (λ t _ → ≤-refl , ≤-refl)
+    others (zero     , suc zero) = inj₁ (below zero (suc zero) refl)
+    others (suc zero , zero)     = inj₁ (below (suc zero) zero refl)
+    others (suc zero , suc zero) = inj₁ (below (suc zero) (suc zero) refl)
 
   private
     -- A dense layer with weights 0, after any layer, returns its bias.
@@ -294,10 +295,10 @@ module _ (b′ c′ f kh kw ph pw m′ : ℕ) where
       prev : P Pooled → Car s₀
       prev = ⟦ lin (SL.fun₂ λ x p → Layer.fwd before x (SL.fst p)) ⟧ (⟦ lin pre ⟧ x , p , W₂ , b₂)
 
-  witness-strict : ∀ y → StrictRows b′ ch f kh kw ph pw m′ (witness-path y)
-  witness-strict y o =
+  witness-rows : ∀ y → UniformRows b′ ch f kh kw ph pw m′ (witness-path y)
+  witness-rows y o =
     (o , zero) , ⟦⟧-π₁ {ι b} {ι m} o zero ,
-    (λ t _ → <-respʳ-≈ (sym (value t o zero)) ninf<ninf+1) , others
+    (λ t _ → <⇒≤ (<-respʳ-≈ (sym (value t o zero)) ninf<ninf+1)) , others
     where
     value : ∀ t i k → ⟦ logits b′ ch f kh kw ph pw m′ ⟧ (witness-path y t) (i , k) ≈ b₂ k
     value t i k =
@@ -307,12 +308,19 @@ module _ (b′ c′ f kh kw ph pw m′ : ℕ) where
       before = conv s₀ fl₀ {b} {ch} {f} {kh} {kw} {ph} {pw} {m} ⊳ relu {fl = fl₀} ⊳ pool s₀ fl₀ {b} {ch} {f} {kh} {kw} {ph} {pw} {m}
       pre = Loop.divideBy s₀ fl₀ (ι b ⊗ Img b′ ch f kh kw ph pw m′) 255
 
-    others : ∀ z → I.⟦ π₁ⁱ ⟧ z ≡ o → z ≡ (o , zero) ⊎
+    row : Fin b → Fin m → ℝ → Car s₀
+    row i k t = ⟦ logits b′ ch f kh kw ph pw m′ ⟧ (witness-path y t) (i , k)
+
+    others : ∀ z → I.⟦ π₁ⁱ ⟧ z ≡ o →
              (∀ t → BD.In t → ⟦ logits b′ ch f kh kw ph pw m′ ⟧ (witness-path y t) z
                               < ⟦ logits b′ ch f kh kw ph pw m′ ⟧ (witness-path y t) (o , zero))
-    others (i , zero)  e = inj₁ (≡.cong (_, zero) (≡.trans (≡.sym (⟦⟧-π₁ {ι b} {ι m} i zero)) e))
+             ⊎ (∀ t → BD.In t → Equal (⟦ logits b′ ch f kh kw ph pw m′ ⟧ (witness-path y t) z)
+                                       (⟦ logits b′ ch f kh kw ph pw m′ ⟧ (witness-path y t) (o , zero)))
+    others (i , zero)  e =
+      inj₂ (λ t _ → ≡.subst (λ a → Equal (row a zero t) (row o zero t))
+                      (≡.sym (≡.trans (≡.sym (⟦⟧-π₁ {ι b} {ι m} i zero)) e)) (≤-refl , ≤-refl))
     others (i , suc k) _ =
-      inj₂ (λ t _ → <-respˡ-≈ (sym (value t i (suc k)))
+      inj₁ (λ t _ → <-respˡ-≈ (sym (value t i (suc k)))
                       (<-respʳ-≈ (sym (value t o zero)) ninf<ninf+1))
 
   private
@@ -335,4 +343,4 @@ module _ (b′ c′ f kh kw ph pw m′ : ℕ) where
   witness-gradient {g} eg y y′ dy =
     cnn-gradient b′ ch f kh kw ph pw m′ {g} eg (witness-path y)
       (λ t → ((λ _ → 0#) , y′ t) , ((λ _ → 0#) , (λ _ → 0#)) , ((λ _ → 0#) , (λ _ → 0#)))
-      (witness-D y y′ dy) (witness-noKink y) (witness-windows y) (witness-strict y)
+      (witness-D y y′ dy) (witness-noKink y) (witness-windows y) (witness-rows y)

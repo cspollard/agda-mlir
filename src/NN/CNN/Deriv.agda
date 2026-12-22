@@ -7,12 +7,15 @@
 --
 -- cnn-gradient: the block the compiler emits for `grad` computes the
 -- true gradient in images, targets and parameters, along any path on
--- which no ReLU input is 0 and every pooling window and every row of
--- logits has a strict maximum (above the model's −∞).
+-- which no ReLU input is 0 and, in every pooling window and every row
+-- of logits, each entry is below the maximum or equal to it throughout
+-- the path (the maximum at or above the model's −∞).
 --
--- The window assumption usually fails on real images: after the ReLU a
--- window of negative inputs is four zeros, and a blank patch gives four
--- equal values.  NN.CNN.Witness shows the assumptions can be met.
+-- Ties that hold throughout are allowed: a window of negative inputs is
+-- four zeros after the ReLU, and a patch of constant brightness gives
+-- four equal values, as long as the path does not change the image
+-- there (as in training, which moves the parameters only).
+-- NN.CNN.Witness shows the assumptions can be met.
 ------------------------------------------------------------------------
 
 open import Algebra.Bundles using (Semiring)
@@ -73,7 +76,7 @@ private
   open LawfulReal law using (field′; _<_)
   open Semiring (Rs s₀) using (_≈_; _+_; 0#; 1#)
   open import Data.Real.Abstract.Field.Bundles using (OrderedHeytingField)
-  open OrderedHeytingField field′ using (trans; +-congˡ; +-identityʳ)
+  open OrderedHeytingField field′ using (trans; +-congˡ; +-identityʳ; _≤_)
 
   ninf : Car s₀
   ninf = RealOps.-∞ ops s₀
@@ -132,14 +135,16 @@ module _ (b′ c f kh kw ph pw m′ : ℕ) where
   window : (ℝ → ⟦ Inputs ⟧ₒ) → P (Out₄ b ph pw f) → P (Win 1 1) → ℝ → Car s₀
   window q (β , r , s , k) (x , y) t = ⟦ activ ⟧ (q t) (β , winF 2 r x , winF 2 s y , k)
 
-  -- Every window has a strict maximum.
-  StrictWindows : (ℝ → ⟦ Inputs ⟧ₒ) → Set _
-  StrictWindows q =
-    ∀ i → Σ[ w* ∈ P (Win 1 1) ] ((∀ t → BD.In t → ninf < window q i w* t)
-                              ∧ (∀ w → w ≡ w* ⊎ (∀ t → BD.In t → window q i w t < window q i w* t)))
+  -- Every window has a maximum, at or above the model's −∞, that each
+  -- entry of the window is below, or equal to, throughout.
+  UniformWindows : (ℝ → ⟦ Inputs ⟧ₒ) → Set _
+  UniformWindows q =
+    ∀ i → Σ[ w* ∈ P (Win 1 1) ] ((∀ t → BD.In t → ninf ≤ window q i w* t)
+                              ∧ (∀ w → (∀ t → BD.In t → window q i w t < window q i w* t)
+                                     ⊎ (∀ t → BD.In t → Equal (window q i w t) (window q i w* t))))
 
-  StrictRows : (ℝ → ⟦ Inputs ⟧ₒ) → Set _
-  StrictRows q = StrictMax π₁ⁱ (λ t → ⟦ logits ⟧ (q t))
+  UniformRows : (ℝ → ⟦ Inputs ⟧ₒ) → Set _
+  UniformRows q = UniformMax π₁ⁱ (λ t → ⟦ logits ⟧ (q t))
 
   private
     yes₀ : (s₀ ≟ˢ s₀) ≡ yes refl
@@ -152,35 +157,34 @@ module _ (b′ c f kh kw ph pw m′ : ℕ) where
     di₂ {Q} {x} {y} h = subst (λ e → BD.DI₂ s₀ e Q x y) (≡.sym yes₀) h
 
   private
-    -- StrictWindows as StrictMax over the fibres of the pool's iteration
-    -- space (output position, window position) onto the output, for any
-    -- table w of those entries.
-    pool-SM : ∀ q → StrictWindows q → (w : ℝ → P (Out₄ b ph pw f ⊗ Win 1 1) → Car s₀) →
-              (∀ t o x → w t (o , x) ≡ window q o x t) → StrictMax π₁ⁱ w
-    pool-SM q sw w eq o =
+    -- UniformWindows as UniformMax over the fibres of the pool's
+    -- iteration space (output position, window position) onto the
+    -- output, for any table w of those entries.
+    pool-UM : ∀ q → UniformWindows q → (w : ℝ → P (Out₄ b ph pw f ⊗ Win 1 1) → Car s₀) →
+              (∀ t o x → w t (o , x) ≡ window q o x t) → UniformMax π₁ⁱ w
+    pool-UM q uw w eq o =
       (o , x*) , ⟦⟧-π₁ {Out₄ b ph pw f} {Win 1 1} o x* ,
-      (λ t t∈ → <-respʳ-≡ (≡.sym (eq t o x*)) (proj₁ (proj₂ (sw o)) t t∈)) , others
+      (λ t t∈ → ≡.subst (ninf ≤_) (≡.sym (eq t o x*)) (proj₁ (proj₂ (uw o)) t t∈)) , others
       where
-      x* = proj₁ (sw o)
-      <-respʳ-≡ : ∀ {a b c} → b ≡ c → a < b → a < c
-      <-respʳ-≡ refl h = h
-      pick : ∀ o′ x → o′ ≡ o → x ≡ x* ⊎ (∀ t → BD.In t → window q o x t < window q o x* t) →
-             (o′ , x) ≡ (o , x*) ⊎ (∀ t → BD.In t → w t (o′ , x) < w t (o , x*))
-      pick o′ x refl (inj₁ e) = inj₁ (≡.cong (o ,_) e)
-      pick o′ x refl (inj₂ lt) =
-        inj₂ (λ t t∈ → ≡.subst₂ _<_ (≡.sym (eq t o x)) (≡.sym (eq t o x*)) (lt t t∈))
-      others : ∀ z → I.⟦ π₁ⁱ ⟧ z ≡ o → z ≡ (o , x*) ⊎ (∀ t → BD.In t → w t z < w t (o , x*))
-      others (o′ , x) e =
-        pick o′ x (≡.trans (≡.sym (⟦⟧-π₁ {Out₄ b ph pw f} {Win 1 1} o′ x)) e) (proj₂ (proj₂ (sw o)) x)
+      x* = proj₁ (uw o)
+      Cases : (ℝ → Car s₀) → (ℝ → Car s₀) → Set _
+      Cases u v = (∀ t → BD.In t → u t < v t) ⊎ (∀ t → BD.In t → Equal (u t) (v t))
+      move : ∀ x → Cases (window q o x) (window q o x*) → Cases (λ t → w t (o , x)) (λ t → w t (o , x*))
+      move x (inj₁ lt) = inj₁ (λ t t∈ → ≡.subst₂ _<_ (≡.sym (eq t o x)) (≡.sym (eq t o x*)) (lt t t∈))
+      move x (inj₂ e)  = inj₂ (λ t t∈ → ≡.subst₂ Equal (≡.sym (eq t o x)) (≡.sym (eq t o x*)) (e t t∈))
+      pick : ∀ o′ x → o′ ≡ o → Cases (λ t → w t (o′ , x)) (λ t → w t (o , x*))
+      pick o′ x refl = move x (proj₂ (proj₂ (uw o)) x)
+      others : ∀ z → I.⟦ π₁ⁱ ⟧ z ≡ o → Cases (λ t → w t z) (λ t → w t (o , x*))
+      others (o′ , x) e = pick o′ x (≡.trans (≡.sym (⟦⟧-π₁ {Out₄ b ph pw f} {Win 1 1} o′ x)) e)
 
     at-max : ∀ {Z : Prod} {Q : (ℝ → P Z → Car s₀) → Set _} {x : ℝ → P Z → Car s₀} → Q x →
              At (λ s → P Z → Car s) s₀ (s₀ ≟ˢ s₀) Q x
     at-max {Z} {Q} {x} h = subst (λ e → At (λ s → P Z → Car s) s₀ e Q x) (≡.sym yes₀) h
 
-  loss-DI : ∀ q → NoKink q → StrictWindows q → StrictRows q → DI loss q
+  loss-DI : ∀ q → NoKink q → UniformWindows q → UniformRows q → DI loss q
   loss-DI q nk sw sm =
     NN.Loss.Deriv.loss∘-DI Rs ops cops s₀ law dlaw ties fl₀ l u l<u b′ m′
-      logits (F.π₂ F.∘ F.π₁) q ((((_ , _) , prep-DI) , _) , (_ , ((((((_ , relu-DI) , (_ , ((λ _ → _) , at-max {Z = Out₄ b ph pw f ⊗ Win 1 1} (pool-SM q sw _ (λ _ _ _ → refl))))) , _) , _) , _) , _))) (_ , _) sm
+      logits (F.π₂ F.∘ F.π₁) q ((((_ , _) , prep-DI) , _) , (_ , ((((((_ , relu-DI) , (_ , ((λ _ → _) , at-max {Z = Out₄ b ph pw f ⊗ Win 1 1} (pool-UM q sw _ (λ _ _ _ → refl))))) , _) , _) , _) , _))) (_ , _) sm
     where
     relu-DI = λ p → _ , (_ , (_ , di₂ (nk p)))
     prep-DI = (_ , _) , (λ _ → ((_ , (_ , _)) ,
@@ -203,7 +207,7 @@ module _ (b′ c f kh kw ph pw m′ : ℕ) where
   -- The block the compiler generates for the gradient computes the
   -- true gradient of the training loss.
   cnn-gradient : ∀ {g} → Compiles g →
-                 ∀ q q′ → D Inputs q q′ → NoKink q → StrictWindows q → StrictRows q →
+                 ∀ q q′ → D Inputs q q′ → NoKink q → UniformWindows q → UniformRows q →
                  E2E.IsGradient loss g q q′
   cnn-gradient eg q q′ dq nk sw sm =
     E2E.compiled-gradient one loss eg one≈ q q′ dq (loss-DI q nk sw sm)

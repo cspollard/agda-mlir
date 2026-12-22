@@ -78,6 +78,7 @@ private
 
 open import Semantics.Reference Raw using (⟦_⟧ᵀ; Car)
 module LR = Signature.Linalg.Reference Raw ops
+open import AD.Share Raw ops using (share)
 import AD.Forward.Body Rs ops s₀ law as FB
 open import AD.Body.Semantics Rs ops s₀ law using (dotS)
 open import AD.Body.Lin.Adjoint Rs ops s₀ law
@@ -321,7 +322,7 @@ mask-float s fl {Z} g x y b v =
     b̃ = fromVec s (tensor Z s) b
     ṽ = fromVec s (tensor Z s) v
     m : P Z → Car s
-    m z = O._≥ᶜ_ s (x z) (y (I.⟦ g ⟧ z))
+    m = share s g x y
 
 maskAdj : ∀ s {Z T} (g : Z I.⇒ⁱ T) (q : LR.⟦ Tsr Z s × Tsr T s ⟧ₒ)
           (b v : Vec (TanO (Tsr Z s))) →

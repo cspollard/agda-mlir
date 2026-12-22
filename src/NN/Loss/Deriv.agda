@@ -5,33 +5,35 @@
 -- batch-mean softmax cross-entropy of NN.Loss) is the true gradient,
 -- in every lawful model (AD.Full.Deriv's hypotheses at the float type
 -- s₀), along every differentiable path of logits z and targets y on
--- which every row of the logits has a strict maximum:
+-- which every row of the logits has a maximum that each entry of the row
+-- is below or equal to throughout (UniformMax):
 --
---   loss-DI       : StrictMax π₁ⁱ z → DI (lin (crossEntropy s₀ fl₀ b m)) (z , y)
+--   loss-DI       : UniformMax π₁ⁱ z → DI (lin (crossEntropy s₀ fl₀ b m)) (z , y)
 --   loss-gradient : Rᵉ (lin (crossEntropy …)) ≡ just r → D (z , y) (z′ , y′) →
---                   StrictMax π₁ⁱ z →
+--                   UniformMax π₁ⁱ z →
 --                   t ↦ L (z t , y t) has derivative
 --                   t ↦ ⟨ r ((z t , y t) , 1) , (z′ t , y′ t) ⟩
 --
 -- for b, m ≥ 1 (written suc b′, suc m′, as for NN.Loss.Def).  Of the
--- domain conditions, only StrictMax is a hypothesis; the others are
+-- domain conditions, only UniformMax is a hypothesis; the others are
 -- proven along every path:
 --   * the row max (reduce maxᶜ π₁ⁱ, the stable log-sum-exp's shift)
---     needs, for each row, a strict maximiser throughout [l, u], above
---     the model's −∞: this is the hypothesis;
+--     needs, for each row, an entry at or above the model's −∞ that each
+--     entry is below, or equal to, throughout [l, u]: this is the
+--     hypothesis;
 --   * log's argument, the row sum of exp (z − max), is at least 1 on
---     [l, u] (the term at the maximiser is exp 0; Pos with a = 1);
+--     [l, u] (the term at the maximum is exp 0; Pos with a = 1);
 --   * the divisor of / b is the literal b > 0, bounded away from 0
 --     (Apart, by the Archimedean property).
 --
 -- About the hypothesis.  The loss itself is differentiable everywhere
 -- (it is shift-invariant: the max's contribution cancels), but the
 -- theorem is compositional: it shows that every intermediate value of
--- the program is differentiable, including the row max, which is not
--- at a tie.  At a tie T still gives the true derivative of the loss
--- (the max's tangent cancels whatever the choice), but proving that
--- needs an argument about this program (shift-invariance of T), not
--- the generic theorem; it is not done.
+-- the program is differentiable, including the row max, so it excludes a
+-- row whose two largest logits cross.  There T still gives the true
+-- derivative of the loss (the max's tangent cancels in the sum), but
+-- proving that needs an argument about this program (shift-invariance
+-- of T), not the generic theorem; it is not done.
 ------------------------------------------------------------------------
 
 module NN.Loss.Deriv where
@@ -159,26 +161,27 @@ module _ {c ℓ ℓ₂} (Rs : Scalar → Semiring c ℓ)
       se : (ℝ → P Z → Car s₀) → ℝ → P (ι (suc b′)) → Car s₀
       se z t = scatter (λ p → E (sub (z t p) (combine s₀ maxᶜ π₁ⁱ (z t) (proj₁ p))))
 
-    -- log's argument is at least 1, given a strict maximum in the row.
-    logPos : ∀ (z : ℝ → P Z → Car s₀) → StrictMax π₁ⁱ z → ∀ i → BD.Pos (λ t → se z t i)
+    -- log's argument is at least 1, given a uniform maximum in the row.
+    logPos : ∀ (z : ℝ → P Z → Car s₀) → UniformMax π₁ⁱ z → ∀ i → BD.Pos (λ t → se z t i)
     logPos z sm i = 1# , 0<1 , λ t t∈ → bound t t∈ (sm i)
       where
       bound : ∀ t → BD.In t → _ → 1# ≤ se z t i
-      bound t t∈ ((a , j) , go , n<m , oth) =
+      bound t t∈ ((a , j) , go , n≤m , alt) =
         ≤-respˡ-≈ term≈1 (∑-≥ ⌜ Z ⌝ _ nonneg (a , j))
         where
         m = combine s₀ maxᶜ π₁ⁱ (z t)
-        oth′ : ∀ w → I.⟦ π₁ⁱ ⟧ w ≡ i → w ≡ (a , j) ⊎ _
-        oth′ w e = pick (oth w e)
-          where pick : w ≡ (a , j) ⊎ (∀ t → BD.In t → z t w < z t (a , j)) → w ≡ (a , j) ⊎ z t w < z t (a , j)
-                pick (inj₁ e′) = inj₁ e′
-                pick (inj₂ lt) = inj₂ (lt t t∈)
+        below : ∀ w → I.⟦ π₁ⁱ ⟧ w ≡ i → z t w ≤ z t (a , j)
+        below w e = pick (alt w e)
+          where pick : (∀ t → BD.In t → z t w < z t (a , j)) ⊎ (∀ t → BD.In t → MX.Equal (z t w) (z t (a , j))) →
+                       z t w ≤ z t (a , j)
+                pick (inj₁ lt) = <⇒≤ (lt t t∈)
+                pick (inj₂ eq) = proj₁ (eq t t∈)
 
         a≡i : a ≡ i
         a≡i = ≡.trans (≡.sym (⟦⟧-π₁ {ι (suc b′)} {ι (suc m′)} a j)) go
 
         m≈ : m a ≈ z t (a , j)
-        m≈ = trans (reflexive (≡.cong m a≡i)) (MX.max≈ π₁ⁱ z i (a , j) go t (n<m t t∈) oth′)
+        m≈ = trans (reflexive (≡.cong m a≡i)) (MX.max≈ π₁ⁱ z i (a , j) go t (n≤m t t∈) below)
 
         term≈1 : δ ⌜ ι (suc b′) ⌝ i (I.⟦ π₁ⁱ ⟧ (a , j)) * E (sub (z t (a , j)) (m a)) ≈ 1#
         term≈1 = trans (*-congʳ (δ-≡ ⌜ ι (suc b′) ⌝ (≡.sym go)))
@@ -208,7 +211,7 @@ module _ {c ℓ ℓ₂} (Rs : Scalar → Semiring c ℓ)
       1/≤x = ≤-trans (≤+ʳ (<⇒≤ (0<1/[1+] K))) (<⇒≤ (proj₂ sm))
 
     -- The domain of the loss along (z , y).
-    loss-DI : ∀ (z y : ℝ → P Z → Car s₀) → StrictMax π₁ⁱ z →
+    loss-DI : ∀ (z y : ℝ → P Z → Car s₀) → UniformMax π₁ⁱ z →
               DI (lin (crossEntropy s₀ fl₀ (suc b′) (suc m′))) (λ t → z t , y t)
     loss-DI z y sm =
       (((_ , _) , _) , ((_ , ((_ , _) , at sm)) , ((_ , ((((_ , (_ , _)) , (_ , _)) , (λ _ → ((_ , (_ , _)) , (((_ , _) , _) , ((((_ , _) , _) , _) , _))))) , _)) , ((_ , ((((_ , (_ , (_ , _))) , ((_ , (_ , _)) , _)) , (λ _ → ((_ , (_ , _)) , (((_ , _) , _) , (((_ , _) , _) , _))))) , _)) , ((_ , (((_ , _) , ((_ , (_ , _)) , (_ , _))) , (λ i → ((_ , ((_ , _) , ((_ , _) , _))) , ((((_ , _) , (_ , _)) , (_ , _)) , ((((((_ , (_ , _)) , di₁ (logPos z sm i)) , (_ , _)) , _) , _) , _)))))) , (((_ , _) , _) , (λ _ → (_ , ((_ , _) , ((_ , (_ , _)) , di₁ litApart))))))))))
@@ -216,7 +219,7 @@ module _ {c ℓ ℓ₂} (Rs : Scalar → Semiring c ℓ)
     -- The same after any program p computing the logits.  p is a
     -- variable here, so a network is never unfolded to apply this.
     loss∘-DI : ∀ {A} (p y : A F.⇒ Batch (suc b′) (suc m′) s₀) q → DI p q → DI y q →
-               StrictMax π₁ⁱ (λ t → ⟦ p ⟧ (q t)) →
+               UniformMax π₁ⁱ (λ t → ⟦ p ⟧ (q t)) →
                DI (lin (crossEntropy s₀ fl₀ (suc b′) (suc m′)) F.∘ F.⟨ p , y ⟩) q
     loss∘-DI p y q dp dy sm = (dp , dy) , loss-DI (λ t → ⟦ p ⟧ (q t)) (λ t → ⟦ y ⟧ (q t)) sm
 
@@ -225,7 +228,7 @@ module _ {c ℓ ℓ₂} (Rs : Scalar → Semiring c ℓ)
                     ∀ (z y z′ y′ : ℝ → P Z → Car s₀) →
                     D (Batch (suc b′) (suc m′) s₀ × Batch (suc b′) (suc m′) s₀)
                       (λ t → z t , y t) (λ t → z′ t , y′ t) →
-                    StrictMax π₁ⁱ z →
+                    UniformMax π₁ⁱ z →
                     BD.Der (λ t → ⟦ lin (crossEntropy s₀ fl₀ (suc b′) (suc m′)) ⟧ (z t , y t) ⋆)
                            (λ t → dot (Batch (suc b′) (suc m′) s₀ × Batch (suc b′) (suc m′) s₀)
                                       (⟦ r ⟧ ((z t , y t) , λ _ → 1#)) (z′ t , y′ t))

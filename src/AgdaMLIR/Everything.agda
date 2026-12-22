@@ -21,6 +21,7 @@ import AD.Forward.CorrectRel
 import AD.Forward.Linalg
 import AD.Forward.Linalg.Syntax
 import AD.Forward.Linalg.Theory
+import AD.Share
 import AD.Full.Theory
 import AD.Full.EndToEnd
 import Semantics.Model.Reals
@@ -119,6 +120,7 @@ import NN.Layer
 import NN.Loop
 import NN.MLP
 import NN.MLP.Deriv
+import NN.MLP.Caller
 import NN.Activation
 import NN.Stack
 import NN.Aggregate

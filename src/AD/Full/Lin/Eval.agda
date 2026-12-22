@@ -20,7 +20,9 @@
 --   lreduce, lscatter  scatterᵃ (through fromⁱ g for lreduce, not
 --                    `reduce`: that needs the evidence validReduce)
 --   lgather g        map with one input and the body π₁
---   lmask            a map over (x, y through g, v), body [x ≥ y]·v
+--   lmask            the number n of entries reaching the max y (a map
+--                    into a scatter), then a map over (x, y through g, v,
+--                    n through g), body [x ≥ y] / (n ⊔ 1) · v
 --   lmap             one map over the inputs and their tangents, the
 --                    body `ev (tan b)` (AD.Body.Lin.Eval)
 --   ltrans           for each input fᵢ, scatterᵃ fᵢ of a map over the
@@ -56,7 +58,7 @@ open import Signature.Full using (Σ)
 open import Signature.Linalg.MapFuse.Base using (_++ᵐ_; L; R)
 open import Linear.Index using (_⇒ⁱ_; ι; _⊗_)
 open import Linear.Index.Affine using (fromⁱ; idᵃ)
-open import AD.Forward.Linalg.Syntax using (maskᴮ)
+open import AD.Forward.Linalg.Syntax using (maskᴮ; geᴮ)
 
 import Syntax.Free Body as B
 open import Syntax.Free Σ hiding (Δ)
@@ -220,8 +222,14 @@ evMask : ∀ s .(fl : True (isFloat s)) {Z T} → Z ⇒ⁱ T →
          Γ ⇒ Tsr Z s × Tsr T s → Γ × lobj (TanO (Tsr Z s)) ⇒ lobj (TanO (Tsr Z s))
 evMask s fl {Z} {T} g p =
   toTanSc s (tensor Z s) fl
-  ∘ (hL (map s (idᵃ Z ∷ fromⁱ g ∷ idᵃ Z ∷ []) (maskᴮ s {Z} {T} {fl = fl}))
-     ∘ ⟨ π₁ ∘ (p ∘ π₁) , ⟨ π₂ ∘ (p ∘ π₁) , ⟨ fromTanSc s (tensor Z s) fl ∘ π₂ , ! ⟩ ⟩ ⟩)
+  ∘ (hL (map s (idᵃ Z ∷ fromⁱ g ∷ idᵃ Z ∷ fromⁱ g ∷ []) (maskᴮ s {Z} {T} {fl = fl}))
+     ∘ ⟨ x , ⟨ y , ⟨ fromTanSc s (tensor Z s) fl ∘ π₂ , ⟨ n , ! ⟩ ⟩ ⟩ ⟩)
+  where
+  x = π₁ ∘ (p ∘ π₁)
+  y = π₂ ∘ (p ∘ π₁)
+  -- the number of entries of each fibre that reach the max (AD.Share)
+  n = hL (scatterᵃ s (fromⁱ g))
+      ∘ (hL (map s (idᵃ Z ∷ fromⁱ g ∷ []) (geᴮ s {Z} {T} {fl = fl})) ∘ ⟨ x , ⟨ y , ! ⟩ ⟩)
 
 -- A linear map of tensors given by one Linalg generator g applied to
 -- the direction: the direction is read as a tensor and the result

@@ -64,7 +64,7 @@ open import AD.Body.Lin.Scalar using (scO; &-intro)
 open import AD.Linalg.Lin.Semantics Rs ops s₀ law using (toVecA; fromVecA; fromVec-toVec; gatherT; contrib; scatterIns)
 open import AD.Body.Lin.Adjoint Rs ops s₀ law using () renaming (module Sem to BSem)
 open import Signature.Linalg.MapFuse.Base using (_++ᵐ_; L; R)
-open import AD.Forward.Linalg.Syntax using (maskᴮ)
+open import AD.Forward.Linalg.Syntax using (maskᴮ; geᴮ)
 import Signature.Linalg
 import Syntax.Free Σ as F
 import AD.Body.Lin as BL
@@ -80,7 +80,8 @@ private
   Raw : Scalar → _
   Raw s = Semiring.rawSemiring (Rs s)
 
-open import Semantics.Reference Raw using (⟦_⟧ᵀ; Car; RefCC)
+open import Semantics.Reference Raw using (⟦_⟧ᵀ; Car; RefCC; fromℕ)
+open import AD.Share Raw ops using (count)
 open import Signature.Linalg.Pointwise Raw ops using (Rᵗ)
 open import AD.Full.Semantics Rs ops cops s₀ law using (⟦_⟧ᴳ)
 open import Syntax.Free.Universal Σ RefCC ⟦_⟧ᵀ using (⟦_⟧ₒ; module Interpret)
@@ -213,22 +214,41 @@ module _ s .(fl : True (isFloat s)) {Γ} (p : Γ ⇒ 𝟙) where
       (λ w w′ e z → e (⟦ g ⟧ᵃ z))
       (λ q u → refl)
 
--- The three inputs of a mask, at one point.
-gather3 : ∀ s {Z T} (g : Z I.⇒ⁱ T) x y v z →
-          LinR.gatherAll {s} (idᵃ Z ∷ fromⁱ g ∷ idᵃ Z ∷ []) (x , y , v , lift U.tt) z
-          ≡ (x z , y (I.⟦ g ⟧ z) , v z , lift U.tt)
-gather3 s {Z} g x y v z =
+-- The inputs of the mask's two maps, at one point.
+gather2 : ∀ s {Z T} (g : Z I.⇒ⁱ T) x y z →
+          LinR.gatherAll {s} (idᵃ Z ∷ fromⁱ g ∷ []) (x , y , lift U.tt) z
+          ≡ (x z , y (I.⟦ g ⟧ z) , lift U.tt)
+gather2 s {Z} g x y z = cong₂ _,_ (cong x (idᵃ-sem Z z)) (cong₂ _,_ (cong y (⟦⟧-fromⁱ g z)) refl)
+
+gather4 : ∀ s {Z T} (g : Z I.⇒ⁱ T) x y v n z →
+          LinR.gatherAll {s} (idᵃ Z ∷ fromⁱ g ∷ idᵃ Z ∷ fromⁱ g ∷ []) (x , y , v , n , lift U.tt) z
+          ≡ (x z , y (I.⟦ g ⟧ z) , v z , n (I.⟦ g ⟧ z) , lift U.tt)
+gather4 s {Z} g x y v n z =
   cong₂ _,_ (cong x (idᵃ-sem Z z))
-    (cong₂ _,_ (cong y (⟦⟧-fromⁱ g z)) (cong₂ _,_ (cong v (idᵃ-sem Z z)) refl))
+    (cong₂ _,_ (cong y (⟦⟧-fromⁱ g z))
+      (cong₂ _,_ (cong v (idᵃ-sem Z z)) (cong₂ _,_ (cong n (⟦⟧-fromⁱ g z)) refl)))
 
 lmask-sem : ∀ s .(fl : True (isFloat s)) {Γ Z T} (g : Z I.⇒ⁱ T) (p : Γ ⇒ Tsr Z s × Tsr T s) →
             EvSem (lgen (inj₂ (inj₁ (LL.lmask s g))) p) (just (evMask s fl g p))
 lmask-sem s fl {Γ} {Z} {T} g p x a u e =
   to-eq s (tensor Z s) fl (λ z →
     trans (cong (λ args → BodyR.⟦ maskᴮ s {Z} {T} {fl = fl} ⟧ args)
-                (gather3 s g (proj₁ (⟦ p ⟧ x)) (proj₂ (⟦ p ⟧ x)) (⟦ fromTanSc s (tensor Z s) fl ⟧ a) z))
-          (cong (Sm._*_ s (RealOps._≥ᶜ_ ops s (proj₁ (⟦ p ⟧ x) z) (proj₂ (⟦ p ⟧ x) (I.⟦ g ⟧ z))))
-                (from-eq s (tensor Z s) fl e z)))
+                (gather4 s g X Y (⟦ fromTanSc s (tensor Z s) fl ⟧ a) n z))
+          (cong₂ (Sm._*_ s)
+                 (cong (λ c → RealOps._÷_ ops s (RealOps._≥ᶜ_ ops s (X z) (Y (I.⟦ g ⟧ z)))
+                                (RealOps._⊔_ ops s c (fromℕ s 1)))
+                       (n≡ (I.⟦ g ⟧ z)))
+                 (from-eq s (tensor Z s) fl e z)))
+  where
+  X = proj₁ (⟦ p ⟧ x)
+  Y = proj₂ (⟦ p ⟧ x)
+  ge : P Z → Car s
+  ge z = BodyR.⟦ geᴮ s {Z} {T} {fl = fl} ⟧ (LinR.gatherAll (idᵃ Z ∷ fromⁱ g ∷ []) (X , Y , lift U.tt) z)
+  n : P T → Car s
+  n = Linear.Einsum.Base.scatterᶠ (Raw s) ⟦ fromⁱ g ⟧ᵃ ge
+  n≡ : ∀ o → n o ≡ count s g X Y o
+  n≡ = scat-cong s ⟦ fromⁱ g ⟧ᵃ I.⟦ g ⟧ (⟦⟧-fromⁱ g)
+         (λ z → cong BodyR.⟦ geᴮ s {Z} {T} {fl = fl} ⟧ (gather2 s g X Y z))
 
 ------------------------------------------------------------------------
 -- lmap: the tangent map of a body
