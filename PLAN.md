@@ -1118,8 +1118,9 @@ below.
 
 **C. Trust, reproducibility and reach** ("Reach and impact" below):
 1. [docs/TRUST.md](docs/TRUST.md) (done 2026-12-22), then a paper;
-   the page records two gaps: no model of `LawfulReal` is constructed,
-   and no one theorem composes the gradient and codegen results;
+   the two gaps it recorded are closed (2026-12-22:
+   `AD.Full.EndToEnd`, `Semantics.Model.Bishop`), the model assuming
+   that `<` is decidable;
 2. reproducible builds (Nix or a container) and CI that runs the
    emitted code (`test-io`, `test-grad`);
 3. a tutorial (unblocked: ergonomics is done);
@@ -2433,6 +2434,8 @@ agda-reals' abstract ones (`Data.Real.Abstract`):
 - CSE inside region bodies.
 
 ## 5. Status
+
+**2026-12-22 (§4, "Open work" C):** `AD.Full.EndToEnd.compiled-gradient`: the SSA block generated for `grad` of a loss computes its true gradient. `Semantics.Model.Reals` / `Bishop`: the first model of `LawfulReal`, `LawfulDeriv` and `LawfulTies`, on Bishop's reals with `<` assumed decidable (the laws for `≥` and `select` are discontinuous, so no constructive model exists). The model is written over abstract reals and applied to Bishop's: stated on them directly it did not check in 10 minutes. The Bishop instance is checked in a run of its own (`AgdaMLIR.Models`): with everything else it exhausts the 4 GB heap.
 
 **2026-12-22 (§4, "Open work" C):** [docs/TRUST.md](docs/TRUST.md) states what is proven, what the theorems assume and what is trusted.
 

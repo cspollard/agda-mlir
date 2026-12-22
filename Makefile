@@ -53,6 +53,7 @@ LINALG_PIPELINE := $(FUSE_PIPELINE) $(SCHEDULE_PIPELINE) \
 
 check: $(LIBS)
 	$(AGDA) src/AgdaMLIR/Everything.agda
+	$(AGDA) src/AgdaMLIR/Models.agda
 
 # The agda-reals upstream ledger (UPSTREAM.md) against src/Upstream.
 upstream:
@@ -62,6 +63,7 @@ upstream:
 HTML_DIR := $(BUILD)/html
 html: $(LIBS)
 	$(AGDA) --html --html-dir=$(HTML_DIR) src/AgdaMLIR/Everything.agda
+	$(AGDA) --html --html-dir=$(HTML_DIR) src/AgdaMLIR/Models.agda
 
 htmlserve: html
 	python3 -m http.server 8888 --directory $(HTML_DIR)
@@ -70,6 +72,7 @@ htmlserve: html
 profile: $(LIBS)
 	rm -rf _build
 	$(AGDA) --profile=modules src/AgdaMLIR/Everything.agda
+	$(AGDA) --profile=modules src/AgdaMLIR/Models.agda
 
 $(GEN): $(SRCS) $(LIBS)
 	@mkdir -p $(BUILD)

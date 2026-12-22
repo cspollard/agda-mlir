@@ -1,6 +1,7 @@
 {-# OPTIONS --without-K --safe #-}
 
--- Every --safe module; `make check` type-checks this.
+-- Every --safe module but those of AgdaMLIR.Models; `make check`
+-- type-checks both.
 module AgdaMLIR.Everything where
 
 import Syntax.Ty
@@ -21,6 +22,8 @@ import AD.Forward.Linalg
 import AD.Forward.Linalg.Syntax
 import AD.Forward.Linalg.Theory
 import AD.Full.Theory
+import AD.Full.EndToEnd
+import Semantics.Model.Reals
 import Signature.Full.Theory
 import AD.Forward.Tangent
 import AD.Forward.Body.Syntax

@@ -26,13 +26,17 @@ definition of what a program means.
 | Fusing the derivative does not change what it pairs to | `AD.Full.Theory` (`dot-fuseˢ`) |
 | The forward derivative is the true derivative, so the reverse derivative computes the true gradient | `AD.Full.Deriv` (`deriv`, `reverse-deriv`, `gradient¹`) |
 | The same for the MNIST training loss, assuming only that each row of logits has a strict maximum | `NN.Loss.Deriv` (`loss-gradient`) |
+| All of the above for a loss at once: the SSA block generated for `grad` of the loss computes its true gradient | `AD.Full.EndToEnd` (`compiled-gradient`) |
+| The scalar assumptions below can be met (classically) | `Semantics.Model.Reals`, `Semantics.Model.Bishop` |
 | An Adam step follows the published formulas, entry by entry | `NN.Adam` (`adam-entry`) |
 | The networks the compiler builds are universal approximators | [UAT.md](../UAT.md) |
 
 `grad`, the function training calls (`AD.Select`), is the reverse
-derivative `Rᵉ` followed by the fusion pass `fuseˢ`. No single theorem
-covers the whole chain from a program to its gradient's SSA block: it is
-`reverse-deriv`, then `dot-fuseˢ`, then `cse-correct`.
+derivative `Rᵉ` followed by the fusion pass `fuseˢ`. `compiled-gradient`
+is `reverse-deriv`, `dot-fuseˢ` and `cse-correct` in one statement: for a
+loss `f` and a seed whose value is 1, along every path in `f`'s domain,
+the derivative of `f` is the pairing of the direction with what the
+generated block computes. It is about the block, not the MLIR text.
 
 ### What the theorems assume
 
@@ -40,11 +44,14 @@ covers the whole chain from a program to its gradient's SSA block: it is
   satisfying `LawfulReal` (an ordered Heyting field with `exp`, `log`,
   `√`, `max`; `Semantics.Lawful`). The derivative theorems also need
   `LawfulDeriv` (Archimedean, trigonometric laws), and `LawfulTies`
-  (the behaviour of `max` and `≥` at ties). **This repository does not
-  construct such a model.** agda-reals has constructions of the reals
-  (Bishop reals among them), but nothing here shows that one of them
-  satisfies these records, so the claim that the assumptions can be met
-  rests on the mathematics and not on a checked instance.
+  (the behaviour of `max` and `≥` at ties). `Semantics.Model.Reals`
+  satisfies all three on any reals with those functions, and
+  `Semantics.Model.Bishop` puts in agda-reals' Bishop reals. **Both
+  assume that `<` on the reals is decidable.** The laws for `≥` and
+  `select` ask for functions that jump at a tie, which no constructive
+  function on the reals does. So the assumptions hold classically, and
+  cannot be met constructively as they stand. Every scalar type is the
+  reals in this model: it says nothing about integers.
 - **A domain.** `÷`, `log` and `√` need their arguments away from the
   bad points, and `max` needs no tie, throughout the interval
   considered. `rev-adjoint-Def` needs the program to be defined at the

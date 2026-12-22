@@ -107,7 +107,7 @@ program = compileᴾ do
 
 | Target | What it does |
 |---|---|
-| `make check` | Type-check everything (`src/AgdaMLIR/Everything.agda`), heap capped at 4 GB |
+| `make check` | Type-check everything (`src/AgdaMLIR/Everything.agda`, then `Models.agda`), heap capped at 4 GB |
 | `make upstream` | Check UPSTREAM.md against `src/Upstream/`: the import rule, every staged lemma listed and every row defined, none already in agda-reals |
 | `make profile` | Type-check from scratch with per-module times (each must be under 60 s) |
 | `make gen` | Build the code generator `build/agda-mlir-gen` (GHC backend) |
