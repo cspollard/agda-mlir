@@ -68,7 +68,10 @@ generated block computes. It is about the block, not the MLIR text.
   `mlp-gradient` that of the two-layer MLP with the loss. Nothing
   corresponding is stated for the CNN.
 - **The hypotheses of `mlp-gradient`** must hold throughout the interval
-  `[l, u]` of the path. No path satisfying them is exhibited. A strict
+  `[l, u]` of the path. They can be met in every model: with zero
+  weights and suitable biases they hold along every path of inputs and
+  targets (`witness-gradient`), so the theorem is not vacuous. Nothing
+  says they hold for the parameters training starts from or reaches. A strict
   maximum must also lie above the model's −∞, which
   `Semantics.Model.Reals` takes to be 0: there, the largest logit of
   each row must be positive.

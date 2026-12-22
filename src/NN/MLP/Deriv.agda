@@ -13,7 +13,8 @@
 --   StrictRows  every row of the logits has a strict maximum
 -- the block the compiler generates for grad computes the true gradient
 -- (mlp-gradient).  These are the only hypotheses on the path; every
--- other domain condition is proven.
+-- other domain condition is proven.  Both can be met in every model
+-- (witness-noKink, witness-strict).
 --
 -- Note.  StrictMax also asks the maximum to be above the model's −∞.
 -- A model may put any value there, and Semantics.Model.Reals puts 0:
@@ -35,24 +36,25 @@ module NN.MLP.Deriv {c ℓ ℓ₂} (Rs : Scalar → Semiring c ℓ)
   (fl₀ : True (isFloat s₀))
   (l u : Semiring.Carrier (Rs s₀)) (l<u : LawfulReal._<_ law l u) where
 
+open import Data.Fin.Base using (zero; suc)
 open import Data.Maybe.Base using (Maybe; just; is-just)
 open import Data.Nat.Base using (ℕ; suc)
 open import Data.Product.Base using (Σ-syntax; _,_; proj₁; proj₂)
-open import Data.Sum.Base using (inj₁; inj₂)
+open import Data.Sum.Base using (_⊎_; inj₁; inj₂)
 open import Data.Unit.Base using () renaming (tt to ⋆)
 open import Relation.Binary.PropositionalEquality.Core as ≡ using (_≡_; refl; subst)
 open import Relation.Binary.PropositionalEquality using (≡-≟-identity)
 open import Relation.Nullary.Decidable.Core using (yes)
 open import Syntax.Ty
 open import Syntax.DecEq using (_≟ˢ_)
-open import Linear.Index as I using (P; ι; _⊗_; π₁ⁱ)
+open import Linear.Index as I using (P; ι; _⊗_; π₁ⁱ; ⟦⟧-π₁)
 open import Signature.Linalg using (Linalg)
 open import Signature.Full using (Σ)
 import Syntax.Free Linalg as FL
 import Syntax.Free Σ as F
 open import Syntax.Free.Subst Linalg Σ using (rename)
 open import NN.Layer using (Par; model)
-open import NN.MLP using (mlp; dense)
+open import NN.MLP using (mlp; dense; module Laws)
 open import NN.Loss using (crossEntropy; Batch)
 import NN.Loop as Loop
 import NN.Loss.Def
@@ -68,12 +70,23 @@ private module Rf = Semantics.Reference (λ s → Semiring.rawSemiring (Rs s))
 import AD.Full.Semantics Rs ops cops s₀ law as FC
 open import Syntax.Free.Universal Σ Rf.RefCC Rf.⟦_⟧ᵀ using (⟦_⟧ₒ; module Interpret)
 open Interpret FC.⟦_⟧ᴳ using (⟦_⟧)
+open Laws Rs ops using (dense-entry)
+import Linear.Sum (Rs s₀) as Sum
+import Linear.Shape as Sh
 
 private
-  open LawfulReal law using (field′)
-  open Semiring (Rs s₀) using (_≈_; _+_; 0#; 1#)
+  open LawfulReal law using (field′; _<_)
+  open Semiring (Rs s₀) using (_≈_; _+_; _*_; 0#; 1#)
   open import Data.Real.Abstract.Field.Bundles using (OrderedHeytingField)
-  open OrderedHeytingField field′ using (trans; +-congˡ; +-identityʳ)
+  open OrderedHeytingField field′
+    using (trans; sym; +-congˡ; +-congʳ; +-identityʳ; +-identityˡ; zeroʳ; 0<1; +-mono-<; <-respˡ-≈; <-respʳ-≈)
+
+  ninf : Car s₀
+  ninf = RealOps.-∞ ops s₀
+
+  ninf<ninf+1 : ninf < ninf + 1#
+  ninf<ninf+1 = <-respˡ-≈ (+-identityˡ ninf)
+                  (<-respʳ-≈ (OrderedHeytingField.+-comm field′ 1# ninf) (+-mono-< ninf 0<1))
 
   lin : ∀ {A C} → A FL.⇒ C → A F.⇒ C
   lin = rename (λ g → inj₂ (inj₁ g))
@@ -150,3 +163,79 @@ module _ (b′ n h m′ : ℕ) where
                         (λ t → dot Inputs (E2E.computes g (q t)) (q′ t))
   mlp-gradient eg q q′ dq nk sm =
     E2E.compiled-gradient one loss eg one≈ q q′ dq (loss-DI q nk sm)
+
+  ----------------------------------------------------------------------
+  -- The hypotheses can be met, in every model: with both weight
+  -- matrices 0, hidden biases 1 and output biases −∞+1, −∞, …, every
+  -- ReLU input is 1 and every row of logits is the output bias, whatever
+  -- the inputs and targets do.  So they hold along every path of inputs
+  -- and targets, and mlp-gradient applies along every differentiable one
+  -- (witness-gradient).  The parameters are held fixed here.
+
+  private
+    W₁ : P (ι n ⊗ ι h) → Car s₀
+    W₁ _ = 0#
+    b₁ : P (ι h) → Car s₀
+    b₁ _ = 1#
+    W₂ : P (ι h ⊗ ι m) → Car s₀
+    W₂ _ = 0#
+    b₂ : P (ι m) → Car s₀
+    b₂ zero    = ninf + 1#
+    b₂ (suc _) = ninf
+
+    -- A dense layer with weights 0 returns its bias.
+    zeroᵂ : ∀ k p (x : P (ι b ⊗ ι k) → Car s₀) (bias : P (ι p) → Car s₀) i j →
+            Sum.∑ (Sh.ι k) (λ a → x (i , a) * 0#) + bias j ≈ bias j
+    zeroᵂ k p x bias i j =
+      trans (+-congʳ (Sum.∑-zero (Sh.ι k) (λ a → zeroʳ (x (i , a))))) (+-identityˡ (bias j))
+
+    constant : ∀ {Z} (a : P Z → Car s₀) → BD.DT s₀ (s₀ ≟ˢ s₀) (λ _ → a) (λ _ _ → 0#)
+    constant {Z} a = subst (λ e → BD.DT s₀ e {Z} (λ _ → a) (λ _ _ → 0#)) (≡.sym yes₀)
+                           (λ p → BD.PR.d-const (a p))
+
+  witness-path : (x : ℝ → P (ι b ⊗ ι n) → Car s₀) (y : ℝ → P (ι b ⊗ ι m) → Car s₀) → ℝ → ⟦ Inputs ⟧ₒ
+  witness-path x y t = (x t , y t) , (W₁ , b₁) , (W₂ , b₂)
+
+  witness-noKink : ∀ x y → NoKink (witness-path x y)
+  witness-noKink x y (i , j) =
+    inj₂ (λ t _ → <-respʳ-≈ (sym (value t)) 0<1)
+    where
+    value : ∀ t → ⟦ hidden ⟧ (witness-path x y t) (i , j) ≈ 1#
+    value t = trans (dense-entry s₀ b n h x₁ W₁ b₁ i j) (zeroᵂ n h x₁ b₁ i j)
+      where x₁ = ⟦ lin prep ⟧ (x t)
+
+  witness-strict : ∀ x y → StrictRows (witness-path x y)
+  witness-strict x y o =
+    (o , zero) , ⟦⟧-π₁ {ι b} {ι m} o zero ,
+    (λ t _ → <-respʳ-≈ (sym (value t o zero)) ninf<ninf+1) , others
+    where
+    value : ∀ t i k → ⟦ logits ⟧ (witness-path x y t) (i , k) ≈ b₂ k
+    value t i k = trans (dense-entry s₀ b h m a W₂ b₂ i k) (zeroᵂ h m a b₂ i k)
+      where
+      -- the ReLU's output
+      a : P (ι b ⊗ ι h) → Car s₀
+      a p = RealOps._⊔_ ops s₀ (⟦ hidden ⟧ (witness-path x y t) p) 0#
+
+    others : ∀ z → I.⟦ π₁ⁱ ⟧ z ≡ o → z ≡ (o , zero) ⊎
+             (∀ t → BD.In t → ⟦ logits ⟧ (witness-path x y t) z < ⟦ logits ⟧ (witness-path x y t) (o , zero))
+    others (i , zero)  e = inj₁ (≡.cong (_, zero) (≡.trans (≡.sym (⟦⟧-π₁ {ι b} {ι m} i zero)) e))
+    others (i , suc k) _ =
+      inj₂ (λ t _ → <-respˡ-≈ (sym (value t i (suc k)))
+                      (<-respʳ-≈ (sym (value t o zero)) ninf<ninf+1))
+
+  witness-D : ∀ x x′ y y′ → D (Batch b n s₀) x x′ → D (Batch b m s₀) y y′ →
+              D Inputs (witness-path x y)
+                       (λ t → (x′ t , y′ t) , ((λ _ → 0#) , (λ _ → 0#)) , ((λ _ → 0#) , (λ _ → 0#)))
+  witness-D x x′ y y′ dx dy =
+    (dx , dy) , (constant W₁ , constant b₁) , (constant W₂ , constant b₂)
+
+  -- The theorem applied there: it is not vacuous.
+  witness-gradient : ∀ {g} → grad one loss ≡ just g →
+                     ∀ x x′ y y′ → D (Batch b n s₀) x x′ → D (Batch b m s₀) y y′ →
+                     BD.Der (λ t → ⟦ loss ⟧ (witness-path x y t) ⋆)
+                            (λ t → dot Inputs (E2E.computes g (witness-path x y t))
+                                     ((x′ t , y′ t) , ((λ _ → 0#) , (λ _ → 0#)) ,
+                                                      ((λ _ → 0#) , (λ _ → 0#))))
+  witness-gradient eg x x′ y y′ dx dy =
+    mlp-gradient eg (witness-path x y) _ (witness-D x x′ y y′ dx dy)
+                 (witness-noKink x y) (witness-strict x y)
