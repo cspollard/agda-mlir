@@ -1092,7 +1092,7 @@ Found by reading and small checks.
 **Open: gaps**
 1. Pull requests do not type-check the proofs (`check.yml` runs on
    `main` only; `test.yml` builds only the generator). `make raw` is not
-   in CI. No passing run of `test.yml` is recorded.
+   in CI. (`test.yml` first passed on 2026-12-23; see "Status".)
 2. Generated `.mlir`/`.ll` are `.PRECIOUS` with no `.DELETE_ON_ERROR`, so
    a failed step leaves a file that looks up to date; the generator does
    not depend on the Makefile or the submodule.
@@ -1133,6 +1133,37 @@ the paper may claim; then the paper.  "Keeping the documents
 current", steps 1–2, are done.
 Gap 1 is deferred (decided 2026-12-22): there are no other developers
 yet, so type-checking on pull requests can wait.
+
+### Emitting at type-checking time (scoped 2026-12-23)
+
+MLIR is emitted at runtime, by the compiled `Driver.Main`. A `--safe`
+reflection macro can instead `normalise` the emitter to a string literal
+during type-checking. Writing it to a file would need `--allow-exec`
+(incompatible with `--safe`, so a second unsafe module) or a script
+around Agda's interaction mode; neither has been tried.
+
+Measured with Agda 2.7.0.1, 4 GB heap (times include about 5-10 s of
+loading interfaces); only the small MLP's text was compared with the
+binary's (identical):
+
+| Program | Time | Peak memory |
+|---|---|---|
+| `poly`, small MLP | 5-7 s | < 1 GB |
+| CNN, MLP and CNN inference at MNIST size | 9 s | 1.2 GB |
+| Small MLP and CNN training | 14-16 s | 1.5 GB |
+| `Testing.Linalg` | 12 s | 2.0 GB |
+| `Testing.Grad` (all cases in one module) | 179 s | 4.4 GB |
+| Training with a seed (in-DSL initialisation) | - | heap exhausted |
+
+Cause of the last row: CSE's equality on `const` (`Signature.DecEq`)
+matches `yes refl` on `m ℕ.≟ n`, and evaluating that proof costs memory
+linear in `m` (4 GB at 10⁶); the RNG's hash constants are about 2.7·10⁹.
+
+**Plan (not done):** decide with `does (m ℕ.≟ n)` while running, and use
+`proof` only in `cse-sound`, so no proof is matched during emission.
+`Syntax.DecEq.Dec₂` returns the equality proof itself, so it has to split
+into a test and a soundness lemma. Sizes that occur in types (`iota`,
+`gather`, `ι n`) would still be matched.
 
 ### Keeping the documents current (proposed 2026-12-22, to review)
 
@@ -1221,7 +1252,7 @@ below.
    that `<` is decidable;
 2. reproducible builds and CI that runs the emitted code: a
    `Dockerfile` and `.github/workflows/test.yml` (committed 2026-12-22;
-   whether a run has passed is not yet recorded: check GitHub Actions);
+   passing since 2026-12-23);
 3. a tutorial (unblocked: ergonomics is done);
 5. multi-core, then GPU and interop (M7);
 6. deeper theorems (the training loop means iterated SGD/Adam on the
@@ -2848,3 +2879,9 @@ Deferred from M2 (they need richer models, so they come with their milestones):
   weights passed as inputs.
 - A reference semantics for plain `Signature.Raw`. Use `Defined.raw`
   with a spec instead.
+
+**2026-12-23 (CI):** `test.yml` passes (run 51332252799). It had failed
+because Ubuntu 24.04's cabal-install 3.8 predates Hackage's 2026 root
+key rotation; the `Dockerfile` now names the root keys of `root.json`
+version 8 (which expires 2027-07-31). Another rotation may need them
+updated.
