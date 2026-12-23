@@ -128,7 +128,7 @@ the 23 release series, not to a patch version.
 
 | Target | What it does |
 |---|---|
-| `make check` | Type-check everything (`src/AgdaMLIR/Everything.agda`, then `Models.agda`), heap capped at 4 GB |
+| `make check` | Type-check everything (`src/AgdaMLIR/Everything.agda`, then `Models.agda`), one Agda process per module ([scripts/check-each.py](scripts/check-each.py)), each capped at 4 GB of heap |
 | `make upstream` | Check UPSTREAM.md against `src/Upstream/`: the import rule, every staged lemma listed and every row defined, none already in agda-reals |
 | `make docs-check` | Links, module names and `make` targets in the current documents, and `upstream`; seconds, no Agda |
 | `make profile` | Type-check from scratch with per-module times (each must be under 60 s) |

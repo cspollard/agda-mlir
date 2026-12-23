@@ -17,7 +17,9 @@ expands it.
   (`src/Signature/`) with every piece it needs:
   - its reference semantics, and its value in the float oracle
     (`Semantics.Float`);
-  - its MLIR printer, and decidable equality (`Signature.DecEq`);
+  - its MLIR printer, and decidable equality (`Signature.DecEq`), which
+    answers `Same`: match the types' equalities, never the generators'
+    (nor a proof about a literal) outside a proof;
   - its derivative: the semantic tangent `Tᴳ` and domain `Defᴳ`
     (`AD.Body.Semantics` / `AD.Full.Semantics`); its linear part `Dᴸ`
     (`AD.Body.Lin.Tangent`, `AD.Linalg.Lin.Tangent` or `AD.Full.Lin`),
@@ -97,11 +99,16 @@ expands it.
 
 - Type-checking must fit in **4 GB of heap**. The Makefile passes
   `+RTS -M4G`. The generator executable is capped too (baked in with
-  `-with-rtsopts=-M4G`).
+  `-with-rtsopts=-M4G`).  The make targets check one module per Agda
+  process (`scripts/check-each.py`), because one process keeps the
+  memory of every module it has checked; do the same rather than
+  checking an aggregate from cold.
 - **Every module must type-check in under 60 s.** Check with
-  `make profile`, which builds from scratch. Today the whole project
-  takes about 270 s (2026-12-22; peak resident 2.8 GB) and the slowest module
-  (`UAT.Link.Transformer`) about 17 s.
+  `make profile`, which builds from scratch.  Each time it prints
+  includes loading the module's dependencies.  Today the whole project
+  takes about 25 min that way (2026-12-23, 288 processes) and the
+  slowest modules are `NN.CNN.Deriv` (about 50 s) and
+  `UAT.Link.Transformer` (about 25 s).
   Split a module that approaches the limit.
 - **Measure small first.** Before running anything large (a long test
   run, a big generated program, a benchmark), measure time and peak

@@ -32,7 +32,7 @@
 
 open import Syntax.Sig using (Sig)
 import Syntax.Free.Core as Core
-open import Syntax.DecEq using (Dec₂; Het₂; uip-T; strip)
+open import Syntax.DecEq using (Dec₂; Same; agreed; unpack; uip-T; strip)
 
 -- eqᴳ decides (soundly) when two generators are the same
 module Syntax.Free.Share (S : Sig) (Th : Core.Theory S) (eqᴳ : Dec₂ S) where
@@ -347,10 +347,17 @@ private
     (tup-old ls τ u o ⨾ p ⨾ ◂ (≈-sym (tup-old ls τ u v′)))
 
   match : (ls : Lets Γ₀ Γ) (τ : S C B) (u : Wires Γ C) (σ : S A Γ′) (v : Wires (Γ × B) A) →
-          Maybe (Het₂ S σ τ) → Maybe (Hit (bind ls τ u) σ v)
+          Maybe (Same S σ τ) → Maybe (Hit (bind ls τ u) σ v)
   match ls τ u σ v nothing     = nothing
-  match ls τ u σ v (just refl) =
-    maybe′ (λ e → just (here′ ls τ u v e)) nothing (wires≟ v (mapAll left u))
+  match ls τ u σ v (just (agreed refl refl p)) =
+    maybe′ (λ e → just (lift′ (here′ ls τ u v e))) nothing (wires≟ v (mapAll left u))
+    where
+    lift′ : Hit (bind ls τ u) τ v → Hit (bind ls τ u) σ v
+    lift′ (o , h) = o , at (unpack p) h
+      where
+      at : σ ≡ τ → tup o ∘ ⟦ bind ls τ u ⟧ ≈ gen τ ∘ (tup v ∘ ⟦ bind ls τ u ⟧) →
+           tup o ∘ ⟦ bind ls τ u ⟧ ≈ gen σ ∘ (tup v ∘ ⟦ bind ls τ u ⟧)
+      at refl h′ = h′
 
   find : (ls : Lets Γ₀ Γ) (σ : S A B) (v : Wires Γ A) → Maybe (Hit ls σ v)
   find ε             σ v = nothing

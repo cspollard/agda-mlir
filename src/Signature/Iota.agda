@@ -69,7 +69,7 @@ open import Codegen.Emit using (PrintGen; showScalar; showTy)
 open import Data.Maybe.Base using (just; nothing; _>>=_)
 import Data.Nat.Properties as ℕ
 open import Relation.Binary.PropositionalEquality.Core using (refl)
-open import Syntax.DecEq using (Dec₂; ⌊_⌋; _≟ˢ_; _≟ᴾ_)
+open import Syntax.DecEq using (Dec₂; yes!; ⌊_⌋; _≟ˢ_; _≟ᴾ_)
 
 data Iota : Sig where
   iota    : (s : Scalar) (n : ℕ) → Iota 𝟙 (Tsr (ι n) s)
@@ -79,13 +79,13 @@ data Iota : Sig where
             Iota (Tsr (ι (suc n) ⊗ Z) s × Tsr Y t) (Tsr (Y ⊗ Z) s)
 
 eqIota : Dec₂ Iota
-eqIota (iota s m) (iota t n) = ⌊ s ≟ˢ t ⌋ >>= λ { refl → ⌊ m ℕ.≟ n ⌋ >>= λ { refl → just refl } }
+eqIota (iota s m) (iota t n) = ⌊ s ≟ˢ t ⌋ >>= λ { refl → ⌊ m ℕ.≟ n ⌋ >>= λ { refl → yes! } }
 eqIota (uitofpᵀ s t Z) (uitofpᵀ s′ t′ Z′) =
-  ⌊ s ≟ˢ s′ ⌋ >>= λ { refl → ⌊ t ≟ˢ t′ ⌋ >>= λ { refl → ⌊ Z ≟ᴾ Z′ ⌋ >>= λ { refl → just refl } } }
-eqIota (scalarᵀ s) (scalarᵀ t) = ⌊ s ≟ˢ t ⌋ >>= λ { refl → just refl }
+  ⌊ s ≟ˢ s′ ⌋ >>= λ { refl → ⌊ t ≟ˢ t′ ⌋ >>= λ { refl → ⌊ Z ≟ᴾ Z′ ⌋ >>= λ { refl → yes! } } }
+eqIota (scalarᵀ s) (scalarᵀ t) = ⌊ s ≟ˢ t ⌋ >>= λ { refl → yes! }
 eqIota (gather s t n Y Z) (gather s′ t′ n′ Y′ Z′) =
   ⌊ s ≟ˢ s′ ⌋ >>= λ { refl → ⌊ t ≟ˢ t′ ⌋ >>= λ { refl → ⌊ n ℕ.≟ n′ ⌋ >>= λ { refl →
-  ⌊ Y ≟ᴾ Y′ ⌋ >>= λ { refl → ⌊ Z ≟ᴾ Z′ ⌋ >>= λ { refl → just refl } } } } }
+  ⌊ Y ≟ᴾ Y′ ⌋ >>= λ { refl → ⌊ Z ≟ᴾ Z′ ⌋ >>= λ { refl → yes! } } } } }
 eqIota _ _ = nothing
 
 module Reference {c ℓ} (R : Scalar → RawSemiring c ℓ) (bits : BitOps R) where

@@ -153,8 +153,27 @@ Het₂ : (F : Obj → Obj → Set) {A B A′ B′ : Obj} → F A B → F A′ B�
 Het₂ F {A} {B} {A′} {B′} x y =
   _≡_ {A = Σ Obj λ A → Σ Obj λ B → F A B} (A , B , x) (A′ , B′ , y)
 
+-- A positive answer.  Consumers match `dom` and `cod` but use `eq` only
+-- in proofs.  Matching `eq` (or building it by matching a sub-proof) in
+-- code that runs would make the type-checker evaluate it, which for a
+-- literal n costs memory linear in n (PLAN.md §4, "Emitting at
+-- type-checking time").
+record Same (F : Obj → Obj → Set) {A B A′ B′ : Obj} (x : F A B) (y : F A′ B′) : Set where
+  constructor agreed
+  field
+    dom : A ≡ A′
+    cod : B ≡ B′
+    eq  : Het₂ F x y
+
+unpack : ∀ {F : Obj → Obj → Set} {A B} {x y : F A B} → Het₂ F x y → x ≡ y
+unpack e = strip uip-O (strip uip-O e)
+
+-- The answer for a generator determined by types already compared.
+yes! : ∀ {F : Obj → Obj → Set} {A B} {x : F A B} → Maybe (Same F x x)
+yes! = just (agreed refl refl refl)
+
 Dec₂ : (F : Obj → Obj → Set) → Set
-Dec₂ F = ∀ {A B A′ B′} (x : F A B) (y : F A′ B′) → Maybe (Het₂ F x y)
+Dec₂ F = ∀ {A B A′ B′} (x : F A B) (y : F A′ B′) → Maybe (Same F x y)
 
 -- A decision as a Maybe.
 ⌊_⌋ : ∀ {a} {A : Set a} {x y : A} → Relation.Nullary.Decidable.Core.Dec (x ≡ y) → Maybe (x ≡ y)

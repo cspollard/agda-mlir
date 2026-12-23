@@ -1142,28 +1142,40 @@ during type-checking. Writing it to a file would need `--allow-exec`
 (incompatible with `--safe`, so a second unsafe module) or a script
 around Agda's interaction mode; neither has been tried.
 
+**Fixed 2026-12-23: seeded training exhausted the heap.** CSE's equality
+on `const` (`Signature.DecEq`) matched `yes refl` on `m ℕ.≟ n`, and the
+type-checker evaluating that proof costs memory linear in `m` (4 GB at
+10⁶); the RNG's hash constants are about 2.7·10⁹. A positive answer of
+`Syntax.DecEq.Dec₂` is now a record (`Same`): consumers match the
+equalities of the types, and the generators' equality is used only in
+proofs. Literals are compared with `does`. The 34 generator commands
+compared (those in `Driver.Main` that take no arguments) emit the same
+text as before.
+
 Measured with Agda 2.7.0.1, 4 GB heap (times include about 5-10 s of
-loading interfaces); only the small MLP's text was compared with the
-binary's (identical):
+loading interfaces); only the small MLP's type-check-time text was
+compared with the binary's (identical):
 
 | Program | Time | Peak memory |
 |---|---|---|
 | `poly`, small MLP | 5-7 s | < 1 GB |
 | CNN, MLP and CNN inference at MNIST size | 9 s | 1.2 GB |
 | Small MLP and CNN training | 14-16 s | 1.5 GB |
+| Small CNN training with a seed | 14 s | 1.4 GB |
+| MNIST MLP and CNN training (seeded) | 14-15 s | 1.6 GB |
 | `Testing.Linalg` | 12 s | 2.0 GB |
-| `Testing.Grad` (all cases in one module) | 179 s | 4.4 GB |
-| Training with a seed (in-DSL initialisation) | - | heap exhausted |
+| `Testing.Grad` (all cases in one module) | 137 s | 4.6 GB resident |
 
-Cause of the last row: CSE's equality on `const` (`Signature.DecEq`)
-matches `yes refl` on `m ℕ.≟ n`, and evaluating that proof costs memory
-linear in `m` (4 GB at 10⁶); the RNG's hash constants are about 2.7·10⁹.
+The rows without a seed, inference and `Testing.Linalg` were measured
+before the fix.
 
-**Plan (not done):** decide with `does (m ℕ.≟ n)` while running, and use
-`proof` only in `cse-sound`, so no proof is matched during emission.
-`Syntax.DecEq.Dec₂` returns the equality proof itself, so it has to split
-into a test and a soundness lemma. Sizes that occur in types (`iota`,
-`gather`, `ι n`) would still be matched.
+**Open**
+- `Testing.Grad` is over the 60 s limit; splitting its cases over modules
+  has not been tried.
+- Sizes that occur in types (`iota`, `gather`, `ι n`) are still compared
+  by matching a proof, at a cost linear in the size: fine at MNIST's
+  60000, probably not near 10⁶.
+- Writing the emitted string to a file.
 
 ### Keeping the documents current (proposed 2026-12-22, to review)
 
@@ -2694,7 +2706,7 @@ can't import it.
 | `Signature.Linalg.Fuse` | (M3) A rewrite pass with proof: `fuse` replaces every `reduce ∘ map` by `mapReduce` when the side condition allows; `fuse-sound : ⟦ fuse f ⟧ x ≡ ⟦ f ⟧ x` in every raw-semiring model. Matches through a view, so there are no stuck catch-alls |
 | `Syntax.Term` | (M3) Named-variable front end: intrinsically typed terms written with Agda lambdas (`fun₁`, `fun₂`, `fun₃`, `let′ x ≔ e ⨾ b`), variables found by position, with a decidable scope check; `compile` into the free cartesian category, with `let′` compiled to `b ∘ ⟨ id , e ⟩`, so e is shared |
 | `Syntax.Term.Sound` | (M3) `compile-sound`: in every Sets model, `⟦ compile t ⟧ ρ ≡ eval t ρ` |
-| `Syntax.DecEq` | Decidable equality of `Scalar`, `Prod`, `Ty`, `Obj` and UIP for them; packed equalities (`Het₂`, `Dec₂`) and `strip`, for comparing indexed families without K |
+| `Syntax.DecEq` | Decidable equality of `Scalar`, `Prod`, `Ty`, `Obj` and UIP for them; packed equalities (`Het₂`), sound decisions (`Dec₂`, answering `Same`) and `strip`, for comparing indexed families without K |
 | `Syntax.Free.DecEq` | Sound syntactic equality of free cartesian morphisms, given one for the generators |
 | `Linear.Index.DecEq` | Equality of axes and index maps |
 | `Signature.DecEq` | Equality of `Arith`, `Real`, `Body` generators and of signature sums |
@@ -2885,3 +2897,16 @@ because Ubuntu 24.04's cabal-install 3.8 predates Hackage's 2026 root
 key rotation; the `Dockerfile` now names the root keys of `root.json`
 version 8 (which expires 2027-07-31). Another rotation may need them
 updated.
+
+**2026-12-23 (equality):** decisions on generators no longer evaluate
+equality proofs when run (§4, "Emitting at type-checking time").
+
+**2026-12-23 (build script):** `scripts/check-each.py` (after
+agda-reals') checks one module per Agda process; `check`, `profile`,
+`html` and the generator build use it.  It was added because `make
+check`, rebuilding most of the tree in one process after a change low in
+the import graph, exhausted 4 GB (a clean single-process check of the
+same sources passed, at 1.8 GB maximum residency).  A from-scratch build
+is now slower, about 25 min against 5, since every process reloads its
+dependencies' interfaces.  `NN.CNN.Deriv`, at about 50 s, is near the
+60 s limit.

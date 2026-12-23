@@ -7,7 +7,9 @@
 -- arguments, results).  An op whose generator and arguments match a
 -- table entry is dropped, and its results are renamed to the entry's.
 -- Generators are compared by a sound decision procedure for the
--- signature (Syntax.DecEq.Dec₂), arguments by variable.
+-- signature (Syntax.DecEq.Dec₂), arguments by variable.  The pass
+-- matches only the equality of the generators' types; their equality
+-- is used in the proof alone, so running the pass never evaluates it.
 --
 -- Soundness: cse c ≈ c, i.e. both unfold to the same dataflow terms,
 -- so (Codegen.Correct.Sem-resp-≈) they agree in every model.  The
@@ -16,7 +18,7 @@
 ------------------------------------------------------------------------
 
 open import Syntax.Sig using (Sig)
-open import Syntax.DecEq using (Dec₂; Het₂; uip-T; strip)
+open import Syntax.DecEq using (Dec₂; Same; agreed; unpack; uip-T; strip)
 
 module Codegen.CSE (Σ : Sig) (eqᴳ : Dec₂ Σ) where
 
@@ -87,8 +89,8 @@ private
   hit₂ (just _) r = just r
   hit₂ nothing  _ = nothing
 
-  hit₁ : ∀ {D} {s : Σ A B} {s′ : Σ C D} → Maybe (Het₂ Σ s s′) → Vals Δ A → Vals Δ C → Vals Δ D → Maybe (Vals Δ B)
-  hit₁ (just refl) x x′ r′ = hit₂ (eqVals x x′) r′
+  hit₁ : ∀ {D} {s : Σ A B} {s′ : Σ C D} → Maybe (Same Σ s s′) → Vals Δ A → Vals Δ C → Vals Δ D → Maybe (Vals Δ B)
+  hit₁ (just (agreed refl refl _)) x x′ r′ = hit₂ (eqVals x x′) r′
   hit₁ nothing     _ _  _  = nothing
 
 -- The results of an earlier op with this generator and arguments.
@@ -136,10 +138,14 @@ private
   hit₂-sound nothing     g ()
 
   hit₁-sound : ∀ {τ : Δ ⇛ Tm X} {C D} {s : Σ A B} {s′ : Σ C D} {x : Vals Δ A} {x′ r′ r}
-               (m : Maybe (Het₂ Σ s s′)) →
+               (m : Maybe (Same Σ s s′)) →
                mapAll τ {D} r′ ≡ results D s′ (mapAll τ {C} x′) →
                hit₁ m x x′ r′ ≡ just r → mapAll τ {B} r ≡ results B s (mapAll τ {A} x)
-  hit₁-sound {x = x} {x′} (just refl) g e = hit₂-sound (eqVals x x′) g e
+  hit₁-sound {τ = τ} {s = s} {s′} {x} {x′} {r′} {r} (just (agreed refl refl p)) g h = go (unpack p) g h
+    where
+    go : ∀ {s″} → s ≡ s″ → mapAll τ {_} r′ ≡ results _ s″ (mapAll τ {_} x′) →
+         hit₂ (eqVals x x′) r′ ≡ just r → mapAll τ {_} r ≡ results _ s (mapAll τ {_} x)
+    go refl = hit₂-sound (eqVals x x′)
   hit₁-sound nothing g ()
 
 hit-sound : ∀ {τ : Δ ⇛ Tm X} (s : Σ A B) (x : Vals Δ A) (e : Entry Δ) {r} → Good τ e →

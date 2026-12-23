@@ -16,6 +16,9 @@ LIBS := $(CURDIR)/build/libraries
 # Type-checking must fit in 4GB of heap; each module should check in
 # under a minute (see `make profile`).
 AGDA := agda --library-file=$(LIBS) +RTS -M4G -RTS
+# One Agda process per module: a single process checking the tree from
+# cold keeps every module's memory and can exceed the cap.
+CHECK := python3 scripts/check-each.py
 # The generated driver is capped too (baked into the executable).
 GHC_FLAGS := --ghc-flag=-with-rtsopts=-M4G
 
@@ -52,8 +55,7 @@ LINALG_PIPELINE := $(FUSE_PIPELINE) $(SCHEDULE_PIPELINE) \
 .PRECIOUS: $(BUILD)/%.mlir $(BUILD)/%.ll
 
 check: $(LIBS)
-	$(AGDA) src/AgdaMLIR/Everything.agda
-	$(AGDA) src/AgdaMLIR/Models.agda
+	$(CHECK) src/AgdaMLIR/Everything.agda src/AgdaMLIR/Models.agda -- $(AGDA)
 
 # The agda-reals upstream ledger (UPSTREAM.md) against src/Upstream.
 upstream:
@@ -66,7 +68,7 @@ docs-check: upstream
 
 # Type-check with HTML output (build/html), then serve it locally.
 HTML_DIR := $(BUILD)/html
-html: $(LIBS)
+html: check
 	$(AGDA) --html --html-dir=$(HTML_DIR) src/AgdaMLIR/Everything.agda
 	$(AGDA) --html --html-dir=$(HTML_DIR) src/AgdaMLIR/Models.agda
 
@@ -76,11 +78,11 @@ htmlserve: html
 # Per-module type-checking times, from scratch.
 profile: $(LIBS)
 	rm -rf _build
-	$(AGDA) --profile=modules src/AgdaMLIR/Everything.agda
-	$(AGDA) --profile=modules src/AgdaMLIR/Models.agda
+	$(CHECK) src/AgdaMLIR/Everything.agda src/AgdaMLIR/Models.agda -- $(AGDA)
 
 $(GEN): $(SRCS) $(LIBS)
 	@mkdir -p $(BUILD)
+	$(CHECK) src/Driver/Main.agda -- $(AGDA)
 	$(AGDA) --compile $(GHC_FLAGS) --compile-dir=$(BUILD)/MAlonzo src/Driver/Main.agda
 	mv $(BUILD)/MAlonzo/Main $(GEN)
 
