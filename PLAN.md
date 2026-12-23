@@ -1069,6 +1069,46 @@ to MLIR's dead-code removal).
 
 ## 4. Immediate next steps
 
+### Restart here (2026-12-23)
+
+Read this section, then only what it points to; the file is long.
+
+**State.** The last code change is 2ed7786 (CI cache); the full
+checklist passed on it locally. No code is left uncommitted.
+
+**First, check CI.** Run 51435714227 ("Typecheck and deploy HTML", on
+2ed7786) was still going when this was written. It starts with no cache,
+so expect about 51 min. `gh run view 51435714227` gives the result and
+`gh cache list --key agda-` should show the entry it saved (about 0.2 GB
+expected). Then run the workflow again (`gh workflow run check.yml`) to
+time it with the cache, and record both times in §5 ("CI cache"). If the
+second run rechecks every module, compare the keys in the restored
+`_build/check-each.json` with those `scripts/check-each.py` computes.
+
+**Next step: do the hypotheses of `cnn-gradient` hold in training?**
+The theorem (`NN.CNN.Deriv`, statement at the end of the file) says that
+the emitted gradient is the true one if, along the path, no ReLU input
+is 0 and the entries of each pooling window and row of logits stay below
+the maximum or equal to it. Nothing says that real training meets this,
+and the paper's claim depends on it.
+- Gap 3 (c) below, ties between image pixels, needs no proof for
+  training: they separate only if the image changes, and training moves
+  the parameters only. docs/TRUST.md ("Ties in the CNN") already states
+  the exclusion for gradients with respect to the image.
+- Measure, with a script beside `test/mnist_train_cnn.py` and on
+  parameters at the start, middle and end of training: (i) how many ReLU
+  inputs are exactly 0; (ii) whether every window tied above zero comes
+  from equal image patches (0.4% of windows are tied; if patches differ,
+  the tie is an accident of rounding and a parameter change separates
+  it); (iii) how many rows have a negative largest logit, which the
+  model with −∞ = 0 excludes (gap 3 (b)). Try a few hundred images first.
+- Then, if (ii) holds, consider a corollary of `cnn-gradient` for paths
+  that keep the image fixed, with the window hypothesis stated on the
+  parameters and the image; and put the measured frequencies in
+  docs/TRUST.md. `NN.CNN.Deriv` takes about 50 s of the 60 s allowed, so
+  a corollary goes in a new module.
+- After that, the paper ("Reach and impact", item 1).
+
 ### Audit 2026-12-22 (findings and proposed order, to review)
 
 Found by reading and small checks.
@@ -1128,8 +1168,8 @@ Found by reading and small checks.
    launch (inference: about 0.3 s, against 0.13 s and 0.17 s repeated).
    Time a second run, in `make numbers` at the latest.
 
-**Proposed order** (ahead of C.1's paper): 3 (c), which bears on what
-the paper may claim; then the paper.  "Keeping the documents
+**Proposed order** (ahead of C.1's paper): 3 (a)–(c), which bear on what
+the paper may claim (see "Restart here"); then the paper.  "Keeping the documents
 current", steps 1–2, are done.
 Gap 1 is deferred (decided 2026-12-22): there are no other developers
 yet, so type-checking on pull requests can wait.
@@ -1642,8 +1682,9 @@ to explain. The result is publishable as it stands.
 
 **What limits its reach, and the order to address it:**
 
-1. *Say exactly what is trusted, and write it up.* One page (README or
-   a new docs/TRUST.md) stating what is proven and what is trusted.
+1. *Say exactly what is trusted, and write it up.* The page is
+   [docs/TRUST.md](docs/TRUST.md) (done 2026-12-22); the paper is open.
+   It states what is proven and what is trusted.
    Proven: reference semantics, codegen to SSA blocks (`Codegen.Correct`,
    against the blocks' dataflow semantics), the fusion and CSE passes,
    AD and its derivative theorems, the named front ends
@@ -1662,11 +1703,12 @@ to explain. The result is publishable as it stands.
    CI job (`.github/workflows/test.yml`) that runs the emitted-code
    tests in it, beside the one that type-checks and deploys the HTML
    (`check.yml`). MNIST needs a data download, so it stays local.
-3. *A tutorial.* After ergonomics step 5, a literate-Agda page, "an MLP
+3. *A tutorial.* (Open; ergonomics step 5 is done.) A literate-Agda page, "an MLP
    in 40 lines, trained, with its gradient proven", in the deployed
    HTML. It should also show how to read a shape error, which today
    is a raw unification error.
-4. *A model people recognise as current.* A small transformer: softmax,
+4. *A model people recognise as current.* (Done 2026-12-21; see
+   "Open work".) A small transformer: softmax,
    matmul, gather (embeddings) and the loop exist; needed are layer
    norm, attention with masking, and Adam ("Later: Adam and AdamW"
    under "Authoring ergonomics"; cheap now that the loop takes the
@@ -1687,8 +1729,7 @@ to explain. The result is publishable as it stands.
    candidates). Universal approximation theorems for the architectures
    we build: [UAT.md](UAT.md) (in `src/UAT/`, to be spun off later).
 
-Items 1 and 2 are mostly writing and packaging and can start at any
-time; 3 waits for ergonomics step 5; 4 for Adam.
+Items 2 and 4 are done, and 1 except for the paper; nothing blocks 3.
 
 ### Set, graph and attention models (planned 2026-12-20; done 2026-12-20, see "As built")
 
