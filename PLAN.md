@@ -1658,11 +1658,10 @@ to explain. The result is publishable as it stands.
    this file.
 2. *Make it reproducible.* The toolchain (Agda 2.7.0.1, stdlib 2.3, a
    pinned agda-categories, the agda-reals submodule, LLVM 23) is
-   heavy to assemble. CI (`.github/workflows/check.yml`) type-checks
-   and deploys the HTML but never runs emitted code. A Nix flake or a
-   container image, and a CI job with LLVM that runs `test-io` and
-   `test-grad` (MNIST needs a data download, so stays local or opt-in),
-   would let anyone check the claims.
+   heavy to assemble. *Done:* a container image (`Dockerfile`), and a
+   CI job (`.github/workflows/test.yml`) that runs the emitted-code
+   tests in it, beside the one that type-checks and deploys the HTML
+   (`check.yml`). MNIST needs a data download, so it stays local.
 3. *A tutorial.* After ergonomics step 5, a literate-Agda page, "an MLP
    in 40 lines, trained, with its gradient proven", in the deployed
    HTML. It should also show how to read a shape error, which today
@@ -2910,3 +2909,19 @@ same sources passed, at 1.8 GB maximum residency).  A from-scratch build
 is now slower, about 25 min against 5, since every process reloads its
 dependencies' interfaces.  `NN.CNN.Deriv`, at about 50 s, is near the
 60 s limit.
+
+**2026-12-23 (CI cache):** at 2dc99b5 the HTML workflow took 51 min,
+against 14 before one process per module (`test.yml`: 21 min, against
+31).  `check.yml` now keeps the `_build` directories of the project,
+agda-reals, the stdlib and agda-categories in the Actions cache, saving
+after failed and cancelled runs too, if anything new was checked.
+`check-each.py` skips by content, not by file times, which a checkout
+resets: a module's key hashes its source, its imports' keys, the
+`.agda-lib` files and the Agda command and version, and is recorded in
+its project's `_build/check-each.json`.  So a change low in the import
+graph, even to a comment, runs a process for every module above it.
+Locally, a first run with no record took 28 min over 431 warm modules
+(2.2 GB maximum residency), and later runs 27 s, also after touching
+every source.  An entry should be about 0.2 GB (the interfaces this
+project imports, zstd), of the repository's 10 GB.  The new CI time is
+not measured; the first run has no cache.

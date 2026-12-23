@@ -18,6 +18,17 @@ jobs:
   build:
     # setup-agda ships a prebuilt Agda 2.7.0.1 binary for 22.04 only (not 24.04 / ubuntu-latest).
     runs-on: ubuntu-22.04
+    env:
+      # The pins (the Dockerfile has its own copy).  They are part of the cache key.
+      AGDA_VERSION: 2.7.0.1
+      STDLIB_VERSION: v2.3
+      CATEGORIES_COMMIT: c2e7c13edfeb3536244777f760265f4cfe960960
+      # Agda's interface files, and check-each.py's records of what it checked.
+      CACHE_PATHS: |
+        _build
+        lib/agda-reals/_build
+        ~/agda-stdlib/_build
+        ~/agda-categories/_build
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,26 +36,50 @@ jobs:
 
       - uses: wenkokke/setup-agda@v2
         with:
-          agda-version: 2.7.0.1
+          agda-version: ${{ env.AGDA_VERSION }}
           agda-stdlib-version: none
 
       # setup-agda only knows stdlib <= 2.1.1, so fetch the pinned libraries ourselves.
       - name: Install libraries
         run: |
-          git clone --depth 1 --branch v2.3 https://github.com/agda/agda-stdlib.git ~/agda-stdlib
+          git clone --depth 1 --branch "$STDLIB_VERSION" https://github.com/agda/agda-stdlib.git ~/agda-stdlib
           git clone https://github.com/agda/agda-categories.git ~/agda-categories
-          git -C ~/agda-categories checkout c2e7c13edfeb3536244777f760265f4cfe960960
-          sed -i 's/^depend: standard-library.*/depend: standard-library-2.3/' ~/agda-categories/agda-categories.agda-lib
+          git -C ~/agda-categories checkout "$CATEGORIES_COMMIT"
+          sed -i 's/^depend: standard-library.*/depend: standard-library-'"${STDLIB_VERSION#v}"'/' ~/agda-categories/agda-categories.agda-lib
           mkdir -p ~/.agda
-          printf 'standard-library-2.3\nagda-categories\n' > ~/.agda/defaults
+          printf 'standard-library-%s\nagda-categories\n' "${STDLIB_VERSION#v}" > ~/.agda/defaults
           {
             echo ~/agda-stdlib/standard-library.agda-lib
             echo ~/agda-categories/agda-categories.agda-lib
           } > ~/.agda/libraries
 
+      # After the clones above, which need their directories to be empty.
+      # Each run saves under its own key and restores the latest one.
+      - name: Restore Agda interfaces
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.CACHE_PATHS }}
+          key: agda-${{ runner.os }}-${{ env.AGDA_VERSION }}-${{ env.STDLIB_VERSION }}-${{ env.CATEGORIES_COMMIT }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: agda-${{ runner.os }}-${{ env.AGDA_VERSION }}-${{ env.STDLIB_VERSION }}-${{ env.CATEGORIES_COMMIT }}-
+
+      - id: restored
+        run: echo "records=${{ hashFiles('_build/check-each.json', 'lib/agda-reals/_build/check-each.json') }}" >> "$GITHUB_OUTPUT"
+
       # make html type-checks the whole tree (4 GB heap cap) and renders build/html.
       - name: Typecheck and render html
         run: make html
+
+      # Also after a failure or a cancellation, to keep the modules that did
+      # check.  Not if nothing new was checked: the 10 GB of caches are shared
+      # with test.yml's docker layers.
+      - name: Save Agda interfaces
+        if: >-
+          always() && steps.restored.outcome == 'success'
+          && hashFiles('_build/check-each.json', 'lib/agda-reals/_build/check-each.json') != steps.restored.outputs.records
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.CACHE_PATHS }}
+          key: agda-${{ runner.os }}-${{ env.AGDA_VERSION }}-${{ env.STDLIB_VERSION }}-${{ env.CATEGORIES_COMMIT }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - run: cp build/html/AgdaMLIR.Everything.html build/html/index.html
 
