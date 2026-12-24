@@ -31,7 +31,7 @@ definition of what a program means.
 | The same for the CNN with that loss, on images divided by 255, assuming no ReLU input is 0, and in each pooling window and row of logits every entry stays below the maximum or equal to it | `NN.CNN.Deriv` (`cnn-gradient`; `cnn-grad`: `grad` succeeds) |
 | The scalar assumptions below can be met (classically) | `Semantics.Model.Reals`, `Semantics.Model.Bishop` |
 | An Adam step follows the published formulas, entry by entry | `NN.Adam` (`adam-entry`) |
-| The networks the compiler builds are universal approximators | [UAT.md](../UAT.md) |
+| The networks the compiler builds are universal approximators | `UAT.Link`, from the theorems of agda-nn ([UAT.md](https://github.com/cspollard/agda-nn/blob/main/UAT.md)) |
 
 `grad`, the function training calls (`AD.Select`), is the reverse
 derivative `Rᵉ` followed by the fusion pass `fuseˢ`. `compiled-gradient`
@@ -103,7 +103,8 @@ generated block computes. It is about the block, not the MLIR text.
 - That the statements say what you want: the reference semantics, the
   definition of derivative (agda-reals' `IsDerivative`), the domain
   predicates and the law records. The definitions come from this
-  repository, agda-reals, the standard library and agda-categories.
+  repository, agda-reals, agda-nn, the standard library and
+  agda-categories.
 
 ### To believe that a binary does what was proven
 
@@ -146,7 +147,7 @@ floats. Agreement is within a tolerance, on the programs tested.
 
 CI type-checks the tree and publishes the HTML
 (`.github/workflows/check.yml`, on pushes to `main`), and builds the
-pinned container and runs `upstream`, `test-harness`, `test-linalg`,
+pinned container and runs `test-harness`, `test-linalg`,
 `test-grad`, `test-forward`, `test-io`, `test-rng` and `test-random`
 (`test.yml`). The MNIST targets and `make raw` run only where someone runs
 them, and pull requests do not type-check the proofs.

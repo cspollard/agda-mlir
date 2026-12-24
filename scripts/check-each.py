@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Type-check ROOTS and every module of src/ and lib/agda-reals/src/ they
-import, one Agda process per module, in dependency order (after
-agda-reals' script of the same name).
+"""Type-check ROOTS and every module of src/, lib/agda-reals/src/ and
+lib/agda-nn/src/ they import, one Agda process per module, in dependency
+order (after agda-reals' script of the same name).
 
 A single process keeps memory from every module it has checked, and a
 cold check of the whole tree can go over the 4 GB cap even though each
@@ -29,7 +29,7 @@ import time
 from pathlib import Path
 
 TOP = Path(__file__).resolve().parent.parent
-PROJECTS = [TOP, TOP / "lib" / "agda-reals"]
+PROJECTS = [TOP, TOP / "lib" / "agda-reals", TOP / "lib" / "agda-nn"]
 IMPORT = re.compile(r"^\s*(?:open\s+)?import\s+([^\s;()]+)", re.M)
 
 

@@ -23,7 +23,7 @@ through MLIR.
   fields), never Agda floats. Emitted code is correct only up to
   floating-point effects, and every known deviation is listed in
   [PLAN.md §1.8](PLAN.md).
-- **Universal approximation theorems** ([UAT.md](UAT.md)) are proved
+- **Universal approximation theorems** ([UAT.md](https://github.com/cspollard/agda-nn/blob/main/UAT.md)) are proved
   for the networks the compiler builds, in their reference semantics:
   MLPs and deep stacks (ReLU and the compiler's other activations;
   abstractly, every non-polynomial activation that is
@@ -88,9 +88,9 @@ program = compileᴾ do
 | [PLAN.md](PLAN.md) | Design (§1), milestones (§2), risks (§3), detailed work log and next steps (§4, including the authoring-ergonomics plan and an assessment of the project's reach, "Reach and impact"), status and module-by-module reference (§5) |
 | [ADPlan.md](ADPlan.md) | The plan for automatic differentiation as CHAD-style functors (forward `D⃗`, reverse `D⃖`) over a linear fibre language: design, stages 0–6, results and log (§7). §0 gives the current state (the restructure is finished, 2026-12-19) and the parked items with their triggers |
 | [DesignRoadmap.md](DesignRoadmap.md) | Review of the architecture, open design questions, the literature notes and spikes behind ADPlan.md |
-| [UAT.md](UAT.md) | Universal approximation theorems (MLPs, general activations, deep sets, graph networks, transformers) in `src/UAT/`: status and open items (§0), conventions, hierarchy, statements, phases as built, literature, and the later spin-off |
+| [UAT.md](https://github.com/cspollard/agda-nn/blob/main/UAT.md) (in agda-nn) | Universal approximation theorems (MLPs, general activations, deep sets, graph networks, transformers): status and open items (§0), conventions, hierarchy, statements, phases as built and literature |
 | [Factorization.md](Factorization.md) | Which parts of the project could be separate libraries |
-| [UPSTREAM.md](UPSTREAM.md) | The ledger of lemmas staged for agda-reals (`src/Upstream/`), proposals, and lemmas dropped because agda-reals has them |
+| [UPSTREAM.md](https://github.com/cspollard/agda-nn/blob/main/UPSTREAM.md) (in agda-nn) | The ledger of lemmas staged for agda-reals (`Upstream.*`), proposals, and lemmas dropped because agda-reals has them |
 | PLAN.md §1.8 | Every place where emitted code deviates from IEEE 754 or from what the proofs say. Must be kept current |
 
 ## Requirements
@@ -99,8 +99,9 @@ program = compileᴾ do
   agda-categories registered in `~/.agda/libraries`. The build copies
   those two entries into a project-local `build/libraries` and never
   modifies `~/.agda/libraries`.
-- agda-reals, as the pinned submodule `lib/agda-reals`, fetched
-  automatically (`git submodule update --init`).
+- agda-reals and agda-nn, as the pinned submodules `lib/agda-reals` and
+  `lib/agda-nn`, fetched automatically (`git submodule update --init`,
+  not `--recursive`: agda-nn's own agda-reals is not used here).
 - LLVM/MLIR 23.x (tested with Homebrew 23.1.7): `mlir-opt`,
   `mlir-translate`, `opt`, `llc` and `clang` from one release. Override
   the location with `make LLVM_BIN=…`. MLIR syntax is not stable
@@ -111,7 +112,7 @@ program = compileᴾ do
 
 [Dockerfile](Dockerfile) holds the pinned toolchain (Agda, the
 libraries and LLVM/MLIR 23) and builds the code generator. With the
-submodule checked out:
+submodules checked out:
 
 ```sh
 git submodule update --init
@@ -129,8 +130,8 @@ the 23 release series, not to a patch version.
 | Target | What it does |
 |---|---|
 | `make check` | Type-check everything (`src/AgdaMLIR/Everything.agda`, then `Models.agda`), one Agda process per module ([scripts/check-each.py](scripts/check-each.py)), each capped at 4 GB of heap; modules unchanged since they last checked are skipped |
-| `make upstream` | Check UPSTREAM.md against `src/Upstream/`: the import rule, every staged lemma listed and every row defined, none already in agda-reals |
-| `make docs-check` | Links, module names and `make` targets in the current documents, and `upstream`; seconds, no Agda |
+| `make pins` | The submodules are checked out at their pins, and agda-nn was checked against the agda-reals pinned here |
+| `make docs-check` | Links, module names and `make` targets in the current documents, and `pins`; seconds, no Agda |
 | `make profile` | Type-check from scratch with per-module times (each must be under 60 s) |
 | `make gen` | Build the code generator `build/agda-mlir-gen` (GHC backend) |
 | `make html`, `make htmlserve` | Type-check with HTML output in `build/html`; serve it on port 8888 |
@@ -166,8 +167,7 @@ Before every commit the full checklist in
 | `src/AD/` | The default reverse mode `grad` is the emission of the transposed forward mode (`Lin/`, `Full/Lin/Emit`, `Select`; ADPlan.md), specified against `Model` and the `*/Semantics` modules and proved adjoint to the tangent map in `Full/Lin/EmitCorrect`. The proofs that the tangents are true derivatives and that `grad` computes the true gradient (`*/Deriv`, `Model/Deriv`; generic linear lemmas in `Linear.Deriv`); the forward-mode bundle functor (`Forward`). The earlier hand-written reverse mode was deleted on 2026-12-19 (ADPlan.md 3b.5) |
 | `src/NN/` | Layers (`Layer`), MLP, CNN, deep sets (`Set`, `Aggregate`, `Stack`), message passing (`Graph`), attention and transformer blocks (`Attention`, `LayerNorm`, `Transformer`), softmax, argmax, losses, optimisers (`Train`), the training loop (`Loop`), inference (`Classify`), random numbers |
 | `src/Surface/` | Surface syntax for tensor programs (`Linalg`, and `Full` over the whole signature) |
-| `src/UAT/` | Universal approximation theorems ([UAT.md](UAT.md)): the setting (`Base`, `Family`, `Series`), network models (`Net/`: shallow, deep, sets, graphs, transformers), piecewise-linear and polynomial approximation (`PL/`, `Poly/`), the theorems for ReLU (`ReLU/`), general activations (`Act/`), deep sets (`Set`, `SetD`), graphs (`Graph/`) and transformers (`Transformer/`), and the link to the compiled `NN` models (`Link/`); imports only the standard library, agda-reals and `Upstream`, except `Link/` |
-| `src/Upstream/` | Lemmas staged for agda-reals ([UPSTREAM.md](UPSTREAM.md)), in modules mirroring their targets; imports only the standard library and agda-reals |
+| `src/UAT/Link/` | Universal approximation for the compiled networks: the `NN` models (MLPs, deep stacks, sets, graphs, transformers) compute the abstract networks of agda-nn, so its theorems hold for them. The rest of `UAT.*` is in agda-nn |
 | `src/Testing/` | Test programs, oracles and generators used by the `make test-*` targets |
 | `src/Driver/Main.agda` | The generator executable (the only module that isn't `--safe`) |
 | `runtime/rt.c` | C runtime: I/O, CSV reader, `memrefCopy` |
@@ -175,3 +175,4 @@ Before every commit the full checklist in
 | `test/` | Test and MNIST scripts, NumPy oracles and replays, `cc.sh` (LLVM IR to executable) |
 | `bench/` | Matmul benchmark |
 | `lib/agda-reals/` | Submodule: constructive reals and abstract real structures |
+| `lib/agda-nn/` | Submodule: [agda-nn](https://github.com/cspollard/agda-nn), the abstract networks and the universal approximation theorems (`UAT.*` except `UAT.Link`), and lemmas staged for agda-reals (`Upstream.*`) |

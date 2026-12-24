@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          submodules: recursive
+          submodules: true
 
       - uses: docker/setup-buildx-action@v3
 
@@ -36,4 +36,4 @@ jobs:
       - name: Run the emitted programs
         run: >
           docker run --rm agda-mlir
-          make upstream test-harness test-linalg test-grad test-forward test-io test-rng test-random N=50 SEED=31
+          make test-harness test-linalg test-grad test-forward test-io test-rng test-random N=50 SEED=31

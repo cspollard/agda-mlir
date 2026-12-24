@@ -125,20 +125,25 @@ expands it.
 
 ## Libraries and environment
 
-- Libraries are stdlib 2.3, agda-categories and agda-reals, the
-  latter as the pinned submodule `lib/agda-reals`. They are found
-  through the generated `build/libraries`. **Never edit
-  `~/.agda/libraries`**, and never change the submodule's contents.
-  Bump the pin deliberately in a commit of its own, and say what the
-  bump brings; run `make upstream` after a bump, since it reports the
-  staged lemmas that agda-reals now has.
+- Libraries are stdlib 2.3, agda-categories, agda-reals and agda-nn, the
+  last two as the pinned submodules `lib/agda-reals` and `lib/agda-nn`.
+  They are found through the generated `build/libraries`. **Never edit
+  `~/.agda/libraries`**, and never change the contents of
+  `lib/agda-reals`. Move a pin deliberately in a commit of its own, and
+  say what it brings; run `make pins` and `make check` after it.
+- **Changing agda-nn.** It is a repository of its own, with its own
+  rules and checklist. Change it on a branch, in `lib/agda-nn` or another
+  clone, and push the commit before pinning it here, or CI cannot fetch
+  it.
+- **One agda-reals.** agda-nn pins agda-reals too, and both pins must
+  agree (`make pins`). Move agda-reals in agda-nn first, then both pins
+  here in one commit. Do not initialise submodules recursively.
 - **Lemmas for agda-reals.** A lemma that is only about agda-reals'
   structures (ordered Heyting fields, pseudo-orders and lattices,
-  `∣_∣`, `Σ[<]`) goes in `src/Upstream/`, in the module that mirrors its
-  agda-reals target, with a row in [UPSTREAM.md](../UPSTREAM.md); not in
-  the module that first needs it. Before writing one, search agda-reals
-  for it (including under another name). `Upstream.*` imports only the
-  standard library, agda-reals and `Upstream.*`.
+  `∣_∣`, `Σ[<]`) goes in agda-nn's `Upstream.*`, with a row in its
+  [UPSTREAM.md](https://github.com/cspollard/agda-nn/blob/main/UPSTREAM.md), also when only this repository needs it;
+  not in the module that first needs it. Before writing one, search
+  agda-reals for it (including under another name).
 - **LLVM/MLIR is pinned** to 23.x. MLIR syntax and transform-dialect
   behaviour change between releases; re-test everything after any bump.
 - **No downloads without explicit permission.** The one download,
@@ -183,7 +188,7 @@ in PLAN.md:
 
 ```
 make check
-make docs-check              # links, module names, make targets, upstream
+make docs-check              # links, module names, make targets, pins
 make test-harness            # the test comparisons and docs-check can fail
 make profile                 # every module < 60 s
 make test-linalg

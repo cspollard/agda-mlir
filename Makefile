@@ -8,10 +8,13 @@ MLIR_OPT       := $(LLVM_BIN)/mlir-opt
 MLIR_TRANSLATE := $(LLVM_BIN)/mlir-translate
 CLANG          := $(LLVM_BIN)/clang
 
-# Libraries: agda-reals is the submodule lib/agda-reals (pinned), found
-# through a project-local libraries file, not ~/.agda/libraries; the
-# stdlib and agda-categories entries are copied from there.
+# Libraries: agda-reals and agda-nn are the submodules lib/agda-reals and
+# lib/agda-nn (pinned), found through a project-local libraries file, not
+# ~/.agda/libraries; the stdlib and agda-categories entries are copied
+# from there.  agda-nn has a submodule for agda-reals too, which stays
+# empty here: agda-reals is registered once (see `make pins`).
 LIBS := $(CURDIR)/build/libraries
+SUBLIBS := lib/agda-reals/agda-reals.agda-lib lib/agda-nn/agda-nn.agda-lib
 
 # Type-checking must fit in 4GB of heap; each module should check in
 # under a minute (see `make profile`).
@@ -24,15 +27,16 @@ GHC_FLAGS := --ghc-flag=-with-rtsopts=-M4G
 
 BUILD := build
 GEN   := $(BUILD)/agda-mlir-gen
-SRCS  := $(shell find src -name '*.agda')
+SRCS  := $(shell find src lib/agda-nn/src -name '*.agda')
 
-$(LIBS): $(HOME)/.agda/libraries lib/agda-reals/agda-reals.agda-lib
+$(LIBS): $(HOME)/.agda/libraries $(SUBLIBS)
 	@mkdir -p $(dir $@)
 	@grep -E '(standard-library|agda-categories)\.agda-lib' $(HOME)/.agda/libraries > $@
-	@echo $(CURDIR)/lib/agda-reals/agda-reals.agda-lib >> $@
+	@printf '%s\n' $(addprefix $(CURDIR)/,$(SUBLIBS)) >> $@
 
-lib/agda-reals/agda-reals.agda-lib:
-	git submodule update --init lib/agda-reals
+# Not --recursive.
+$(SUBLIBS):
+	git submodule update --init $(@D)
 
 # Lowering pipeline (M0/M1: scalars + func + llvm only).
 PIPELINE := --convert-arith-to-llvm --convert-func-to-llvm --reconcile-unrealized-casts
@@ -51,19 +55,20 @@ LINALG_PIPELINE := $(FUSE_PIPELINE) $(SCHEDULE_PIPELINE) \
   --convert-index-to-llvm --convert-func-to-llvm --convert-cf-to-llvm --convert-ub-to-llvm \
   --reconcile-unrealized-casts
 
-.PHONY: docs-check test-harness check upstream html htmlserve profile gen size-forward bench-forward test-forward hello poly raw test-random test-linalg test-io test-grad test-rng mnist mnist-train mnist-train-adam mnist-train-cnn bench clean
+.PHONY: docs-check test-harness check pins html htmlserve profile gen size-forward bench-forward test-forward hello poly raw test-random test-linalg test-io test-grad test-rng mnist mnist-train mnist-train-adam mnist-train-cnn bench clean
 .PRECIOUS: $(BUILD)/%.mlir $(BUILD)/%.ll
 
 check: $(LIBS)
 	$(CHECK) src/AgdaMLIR/Everything.agda src/AgdaMLIR/Models.agda -- $(AGDA)
 
-# The agda-reals upstream ledger (UPSTREAM.md) against src/Upstream.
-upstream:
-	python3 test/upstream.py
+# The submodules are checked out at their pins, and agda-nn was checked
+# against the agda-reals pinned here.
+pins:
+	test/pins.sh
 
-# The documents' links, module names and make targets, and the upstream
-# ledger.  Seconds, no Agda; .githooks/pre-commit runs it.
-docs-check: upstream
+# The documents' links, module names and make targets, and the pins.
+# Seconds, no Agda; .githooks/pre-commit runs it.
+docs-check: pins
 	python3 -I test/docs_check.py
 
 # Type-check with HTML output (build/html), then serve it locally.

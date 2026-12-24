@@ -87,9 +87,10 @@ def current_text(root, name):
 
 
 def modules(root):
-    """Module name to file, for this project and agda-reals."""
+    """Module name to file, for this project, agda-reals and agda-nn."""
     names = {}
-    for top in (root / "lib/agda-reals/src", root / "src"):
+    for top in (root / "lib/agda-reals/src", root / "lib/agda-nn/src",
+                root / "src"):
         for p in top.rglob("*.agda"):
             parts = p.relative_to(top).with_suffix("").parts
             # A document may drop leading components (`Linear.Deriv`), or

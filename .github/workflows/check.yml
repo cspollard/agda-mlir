@@ -27,12 +27,18 @@ jobs:
       CACHE_PATHS: |
         _build
         lib/agda-reals/_build
+        lib/agda-nn/_build
         ~/agda-stdlib/_build
         ~/agda-categories/_build
     steps:
+      # Not recursive: every library is registered once.
       - uses: actions/checkout@v4
         with:
-          submodules: recursive
+          submodules: true
+
+      # Seconds, and no Agda.
+      - name: Check the pins and the documents
+        run: make docs-check
 
       - uses: wenkokke/setup-agda@v2
         with:
@@ -63,7 +69,7 @@ jobs:
           restore-keys: agda-${{ runner.os }}-${{ env.AGDA_VERSION }}-${{ env.STDLIB_VERSION }}-${{ env.CATEGORIES_COMMIT }}-
 
       - id: restored
-        run: echo "records=${{ hashFiles('_build/check-each.json', 'lib/agda-reals/_build/check-each.json') }}" >> "$GITHUB_OUTPUT"
+        run: echo "records=${{ hashFiles('_build/check-each.json', 'lib/agda-reals/_build/check-each.json', 'lib/agda-nn/_build/check-each.json') }}" >> "$GITHUB_OUTPUT"
 
       # make html type-checks the whole tree (4 GB heap cap) and renders build/html.
       - name: Typecheck and render html
@@ -75,7 +81,7 @@ jobs:
       - name: Save Agda interfaces
         if: >-
           always() && steps.restored.outcome == 'success'
-          && hashFiles('_build/check-each.json', 'lib/agda-reals/_build/check-each.json') != steps.restored.outputs.records
+          && hashFiles('_build/check-each.json', 'lib/agda-reals/_build/check-each.json', 'lib/agda-nn/_build/check-each.json') != steps.restored.outputs.records
         uses: actions/cache/save@v4
         with:
           path: ${{ env.CACHE_PATHS }}

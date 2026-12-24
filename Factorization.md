@@ -41,23 +41,27 @@ anything, trace the import graph of the modules involved.
   tied to `Signature.Linalg`. Extract only the shape, sum and `Lin`
   core and leave the einsum machinery here.
 
-### 1d. Universal approximation theorems (ready to extract, not yet done)
+### 1d. Universal approximation theorems (done 2026-12-24: agda-nn)
 
-- Modules: `UAT.*` except `UAT.Link.*` ([UAT.md](UAT.md)). Built for
+- Modules: `UAT.*` except `UAT.Link.*` ([UAT.md](https://github.com/cspollard/agda-nn/blob/main/UAT.md)). Built for
   extraction from the start: they import only the standard library and
-  agda-reals, and `UAT.Link.*` (which relates the network models to
-  `NN`) stays here.
-- When: the condition first set (UAT.md phases 1–2 standing) is long met;
-  the decision is open (PLAN.md §4, D). Where: its own library by default, or
-  parts (`UAT.PL`, `UAT.Poly`, box continuity) upstream to agda-reals,
-  after asking (UAT.md §6).
+  agda-reals. `UAT.Link.*` (which relates the network models to `NN`)
+  stays here.
+- They are now the library
+  [agda-nn](https://github.com/cspollard/agda-nn), used here as the pinned
+  submodule `lib/agda-nn`. The staging folder `Upstream.*` and its ledger
+  went with them, so nothing had to land in agda-reals first. Later,
+  parts (`UAT.PL`, `UAT.Poly`, box continuity) may go on to agda-reals,
+  after asking. The steps, and the chain of libraries it belongs to, are
+  in `OtherLibrariesPlan.md` of the qbs repository ("Splitting off
+  agda-nn").
 
 ## 2. Contributions to agda-reals
 
-Tracked in [UPSTREAM.md](UPSTREAM.md), the ledger, which `make upstream`
-checks against the staging modules `src/Upstream/`. In summary:
+Tracked in [UPSTREAM.md](https://github.com/cspollard/agda-nn/blob/main/UPSTREAM.md), agda-nn's ledger, which its
+`make upstream` checks against the staging modules `Upstream.*`. In summary:
 
-- **Staged lemmas** (`src/Upstream/`, mirroring their targets): order,
+- **Staged lemmas** (agda-nn's `Upstream.*`, mirroring their targets): order,
   lattice, `∣_∣` and field lemmas, among them the two of the former
   `Algebra.Ordered.Lemmas` that agda-reals still lacks (`0<+0≤`,
   `*-cancelʳ`; its other three were already in agda-reals under other
@@ -139,7 +143,8 @@ types.
 
 ## 5. Suggested order
 
-1. Offer the staged lemmas of UPSTREAM.md to agda-reals, after asking.
+1. Offer the staged lemmas of agda-nn's UPSTREAM.md to agda-reals, after
+   asking. (agda-nn itself, §1d, is done.)
 2. Parameterise `Syntax.Ty` over base types inside this repository
    (§1a); everything else is unaffected if it is done right.
 3. Extract the free cartesian category (§1a).
@@ -150,4 +155,4 @@ types.
 6. Consider the `Linear` core (§1c) last.
 
 Steps 3 and 4 produce the two libraries this project would then consume,
-as it consumes agda-reals now.
+as it consumes agda-reals and agda-nn now.

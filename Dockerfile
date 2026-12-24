@@ -1,5 +1,5 @@
 # The pinned toolchain of agda-mlir: Agda 2.7.0.1, stdlib 2.3,
-# agda-categories, LLVM/MLIR 23.  The agda-reals submodule must be
+# agda-categories, LLVM/MLIR 23.  The submodules must be
 # checked out (git submodule update --init).
 #
 #   docker build -t agda-mlir .

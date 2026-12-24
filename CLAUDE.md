@@ -12,9 +12,10 @@ Key rules (details in STYLE.md):
   (`make profile`). Measure small inputs first, and run large jobs one at a time.
 - Proofs are over abstract scalars; never use Agda floats for reals. Record every new
   float deviation in PLAN.md §1.8 in the same change.
-- Never edit `~/.agda/libraries` or the contents of `lib/agda-reals`. Lemmas that
-  belong in agda-reals are staged in `src/Upstream/` and listed in
-  [UPSTREAM.md](UPSTREAM.md) (`make upstream` checks the two agree).
+- Never edit `~/.agda/libraries` or the contents of `lib/agda-reals`. The networks and
+  approximation theorems (`UAT.*` except `UAT.Link`) and the lemmas staged for agda-reals
+  (`Upstream.*`) are in agda-nn, the submodule `lib/agda-nn`: change them there, under its
+  own rules, then move the pin (STYLE.md, "Libraries and environment"; `make pins`).
 - No downloads without the user's explicit permission.
 - Commit only when the user asks, and only after the checklist in STYLE.md
   ("Before committing") passes.
