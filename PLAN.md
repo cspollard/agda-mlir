@@ -1078,15 +1078,15 @@ for agda-reals are now in agda-nn, the submodule `lib/agda-nn` (§5,
 "agda-nn"). That was the last change; the full checklist passed on it
 locally, and it changed no emitted program. No code is left uncommitted.
 
-**First, check CI** on that commit (`gh run list`): it is the first run of
-both workflows, and of the Docker image, with the new submodule. The HTML
-workflow ("Typecheck and deploy HTML") is also the first to start from a
-cache. The `.agda-lib` changed, and with it every module's key, so it
-still runs a process for every module. Run it again afterwards
-(`gh workflow run check.yml`) to time it with a cache that matches, and
-record both times in §5 ("CI cache"). If the second run rechecks every
-module, compare the keys in the restored `_build/check-each.json` with
-those `scripts/check-each.py` computes.
+**First, check CI** on 2ee0592: runs 51589035768 ("Typecheck and deploy
+HTML") and 51589035775 ("Test emitted code") are the first of the changed
+workflows and of the Docker image. The first restored no cache, since
+GitHub matches an entry by its list of paths too and `lib/agda-nn/_build`
+joined it; expect about an hour. Run it again afterwards
+(`gh workflow run check.yml`) to time it with a cache, and record both
+times in §5 ("CI cache"). If the second run rechecks every module,
+compare the keys in the restored `_build/check-each.json` with those
+`scripts/check-each.py` computes.
 
 **Next step: do the hypotheses of `cnn-gradient` hold in training?**
 The theorem (`NN.CNN.Deriv`, statement at the end of the file) says that
