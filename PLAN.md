@@ -1075,12 +1075,12 @@ Read this section, then only what it points to; the file is long.
 
 **State.** The networks, the approximation theorems and the lemmas staged
 for agda-reals are now in agda-nn, the submodule `lib/agda-nn` (§5,
-"agda-nn"). That was the last change; the full checklist passed on it
-locally, and it changed no emitted program. No code is left uncommitted.
+"agda-nn"). The full checklist passed on that change locally, and it
+changed no emitted program. No Agda source has changed since.
 
-**First, check CI** on 2ee0592: runs 51589035768 ("Typecheck and deploy
-HTML") and 51589035775 ("Test emitted code") are the first of the changed
-workflows and of the Docker image. The first restored no cache, since
+**First, check CI** on 2ee0592, the first run of the changed workflows.
+"Test emitted code" passed, with the Docker image. Run 51589035768
+("Typecheck and deploy HTML") was still going; it restored no cache, since
 GitHub matches an entry by its list of paths too and `lib/agda-nn/_build`
 joined it; expect about an hour. Run it again afterwards
 (`gh workflow run check.yml`) to time it with a cache, and record both
@@ -1088,28 +1088,32 @@ times in §5 ("CI cache"). If the second run rechecks every module,
 compare the keys in the restored `_build/check-each.json` with those
 `scripts/check-each.py` computes.
 
-**Next step: do the hypotheses of `cnn-gradient` hold in training?**
-The theorem (`NN.CNN.Deriv`, statement at the end of the file) says that
-the emitted gradient is the true one if, along the path, no ReLU input
-is 0 and the entries of each pooling window and row of logits stay below
-the maximum or equal to it. Nothing says that real training meets this,
-and the paper's claim depends on it.
-- Gap 3 (c) below, ties between image pixels, needs no proof for
-  training: they separate only if the image changes, and training moves
-  the parameters only. docs/TRUST.md ("Ties in the CNN") already states
-  the exclusion for gradients with respect to the image.
-- Measure, with a script beside `test/mnist_train_cnn.py` and on
-  parameters at the start, middle and end of training: (i) how many ReLU
-  inputs are exactly 0; (ii) whether every window tied above zero comes
-  from equal image patches (0.4% of windows are tied; if patches differ,
-  the tie is an accident of rounding and a parameter change separates
-  it); (iii) how many rows have a negative largest logit, which the
-  model with −∞ = 0 excludes (gap 3 (b)). Try a few hundred images first.
-- Then, if (ii) holds, consider a corollary of `cnn-gradient` for paths
-  that keep the image fixed, with the window hypothesis stated on the
-  parameters and the image; and put the measured frequencies in
-  docs/TRUST.md. `NN.CNN.Deriv` takes about 50 s of the 60 s allowed, so
-  a corollary goes in a new module.
+**Done 2026-12-24: do the hypotheses of `cnn-gradient` hold in
+training?** At each step's parameters, yes, at every step but the first;
+along a whole SGD step, never. `test/cnn_hypotheses.py` measures it;
+docs/TRUST.md ("Do they hold in training?") says what may be claimed, and
+§5 has the numbers.
+
+**Next step: a corollary at a point.** `cnn-gradient` is about a path, and
+training needs the gradient at one θ. State: if the hypotheses hold
+strictly at θ, with the images fixed, the emitted gradient is the true one
+at θ. The conditions are on the parameters and the image: no ReLU input is
+0; each window is all negative, or its maximum is positive and attained
+only by equal patches; each row has one largest logit, above −∞.
+- The work is to get an interval around θ on which finitely many strict
+  inequalities persist. Prove that lemma first, alone, for functions with
+  a derivative (agda-reals' `derivative⇒uc` gives their continuity).
+- Then in two stages, a route not yet tried: the ReLU inputs are
+  differentiable along every line in the parameters, so NoKink and
+  UniformWindows persist on some interval; on it the logits are
+  differentiable too, so UniformRows persists on a smaller one. The
+  interval is a module parameter of `NN.CNN.Deriv`, so the corollary
+  applies that module at the one found.
+- `NN.CNN.Deriv` takes about 50 s of the 60 s allowed, so this goes in a
+  new module.
+- *Decide:* the first step. Either the paper says "after the first step",
+  or the biases start at a small nonzero value, which changes the
+  reference accuracies.
 - After that, the paper ("Reach and impact", item 1).
 
 **Independent of that:** offer agda-nn's staged lemmas (`Upstream.*`) to
@@ -1154,8 +1158,11 @@ Found by reading and small checks.
    constant brightness when the parameters move.  Measured on the
    trained CNN (first 6000 training images, NumPy forward pass,
    2026-12-22): 73% of pooling windows are all zero and 0.4% are tied
-   above zero.  Left: (a) nothing says the other hypothesis (no ReLU
-   input is 0) holds on real data; (b) the model's −∞ is 0, so its max
+   above zero.  (2026-12-24, the program's present parameters: 69.6% and
+   8.3%; one filter now has a positive bias, so its blank windows tie
+   above zero.  Which parameters gave the older numbers is not known.)
+   Left: (a) measured 2026-12-24: no ReLU input is 0 at any step but the
+   first; (b) the model's −∞ is 0, so its max
    reductions are `max (0, row)` and the hypothesis asks for a largest
    logit that is not negative; (c) a tie that the path separates (image
    pixels) is not covered, and the function has no derivative there.
@@ -1177,12 +1184,22 @@ Found by reading and small checks.
    Time a second run, in `make numbers` at the latest.
 
 **Proposed order** (ahead of C.1's paper): 3 (a)–(c), which bear on what
-the paper may claim (see "Restart here"); then the paper.  "Keeping the documents
+the paper may claim: measured 2026-12-24, the corollary at a point is left
+(see "Restart here"); then the paper.  "Keeping the documents
 current", steps 1–2, are done.
 Gap 1 is deferred (decided 2026-12-22): there are no other developers
 yet, so type-checking on pull requests can wait.
 
-### Emitting at type-checking time (scoped 2026-12-23)
+### Emitting at type-checking time (scoped 2026-12-23, decided 2026-12-24)
+
+**Decided 2026-12-24: emission stays at runtime,** in the compiled
+`Driver.Main`. Emitting while type-checking works, but would only remove
+the trust in Agda's GHC backend to run the emitter correctly; Agda's
+evaluator, the step that writes the file and MLIR/LLVM would still be
+trusted. It also needs an unsafe module or a script to write the file, and
+`Testing.Grad` is over the time and memory limits. Optional later: a test
+that emits a few programs both ways and compares the text. The findings
+below are kept for that.
 
 MLIR is emitted at runtime, by the compiled `Driver.Main`. A `--safe`
 reflection macro can instead `normalise` the emitter to a string literal
@@ -1217,7 +1234,7 @@ compared with the binary's (identical):
 The rows without a seed, inference and `Testing.Linalg` were measured
 before the fix.
 
-**Open**
+**Open, if this is taken up again**
 - `Testing.Grad` is over the 60 s limit; splitting its cases over modules
   has not been tried.
 - Sizes that occur in types (`iota`, `gather`, `ι n`) are still compared
@@ -2988,6 +3005,27 @@ project imports, zstd), of the repository's 10 GB.  The first run
 (51435714227, at 2ed7786) had no cache: it passed in 62 min and saved an
 entry of 204 MiB.  A run that starts from a cache is not measured yet.
 
+**2026-12-24 (the hypotheses of `cnn-gradient` in training):**
+`test/cnn_hypotheses.py` replays `make mnist-train-cnn` in NumPy and
+decides the three hypotheses in exact integer arithmetic (float64 for the
+logits), at every step's parameters on its own minibatch: 3000 steps,
+1.6·10⁹ ReLU inputs, 4.1·10⁸ windows, 3·10⁵ rows.
+- At a point they hold at 2999 steps. Step 0 fails: 351,200 ReLU inputs
+  are 0, all from blank patches with bias 0, and windows that mix those
+  with negative inputs fail too. No row has a negative or tied maximum,
+  so the model's −∞ = 0 excluded nothing.
+- Windows tied above zero always come from equal patches. In float32, 29
+  windows with different patches tie by rounding.
+- Along the segment to the next step they never hold: 79 or more ReLU
+  inputs reach 0 in every step.
+- At steps 1, 10, 100 and 1500 the replay's gradient of the kernel and the
+  biases agrees with one-sided difference quotients to 1.3·10⁻⁶. At step 0
+  the bias gradient does not (off by 0.02 from the right, 0.09 from the
+  left).
+- The per-step results at points, and the ReLU inputs reaching 0, were
+  confirmed by a second script written separately. One seed; the
+  program's own parameters were seen only at the end.
+
 **2026-12-24 (agda-nn):** `UAT.*` except `UAT.Link.*`, and the staged
 `Upstream.*`, moved to [agda-nn](https://github.com/cspollard/agda-nn),
 pinned here as the submodule `lib/agda-nn` at b7cb3f3
@@ -2996,5 +3034,5 @@ pinned here as the submodule `lib/agda-nn` at b7cb3f3
 initialised recursively, in CI too, so that there is one agda-reals.  The
 generator's 40 outputs compared before and after are byte-identical.
 Checked from scratch with three processes at once: slowest module
-`NN.CNN.Deriv` at 52 s, 3.2 GB peak.  The CI workflows and the Docker
-image were changed but have not run yet.
+`NN.CNN.Deriv` at 52 s, 3.2 GB peak.  In CI, the Docker image builds and "Test emitted code" passes
+(20 min, at 2ee0592).

@@ -88,6 +88,23 @@ generated block computes. It is about the block, not the MLIR text.
   with respect to those pixels is one choice among several.
   `NN.CNN.Witness` shows the hypotheses can be met (`witness-gradient`,
   on an image of isolated bright pixels).
+- **Do they hold in training?** Measured, not proven (2026-12-24;
+  `test/cnn_hypotheses.py`, on the NumPy replay of `make
+  mnist-train-cnn`, one seed): at the parameters of each of the 3000
+  steps, on that step's minibatch and in exact arithmetic, the hypotheses
+  of `cnn-gradient` hold with strict inequalities at every step but the
+  first. No largest logit was negative or tied. By continuity they then
+  hold on a short enough path through those parameters with the images
+  fixed, which is what a derivative needs (an argument on paper, not in
+  Agda).
+  - *The first step fails.* All biases start at 0, so every blank patch
+    gives a ReLU input of exactly 0. The loss has no derivative in the
+    biases there, and the emitted bias gradient is neither one-sided
+    derivative (off by up to 0.09, where the largest entry is 0.09).
+  - *Whole steps fail.* From one step's parameters to the next, some
+    ReLU inputs always change sign (at least 79, 1.8% on average). So
+    the claim is about the gradient at each step, not about a path along
+    training.
 - **The rule at ties is a choice.** A max reduction shares the cotangent
   equally among its maximisers (`AD.Share`, PLAN.md §1.8). Where the
   maximum is differentiable this is its derivative; where it is not, any
