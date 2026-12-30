@@ -202,6 +202,7 @@ import Codegen.Prog
 import NN.Random
 import Testing.RNG
 import Testing.Perm
+import Testing.Kernel
 import UAT.Link.ActMLP
 import UAT.Link.ActRows
 import UAT.Link.ActDeep

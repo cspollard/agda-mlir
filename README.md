@@ -150,6 +150,9 @@ the 23 release series, not to a patch version.
 | `make mnist-train-adam` | The same MLP with AdamW (needs `make mnist`) |
 | `make mnist-train-cnn` | The same for the CNN |
 | `make bench` | Emitted matmul against NumPy |
+| `make test-kernel` | Standalone C-ABI kernels (`llvm.emit_c_interface`) compiled as shared libraries and invoked from Python via `ctypes` (single-core and OpenMP) |
+| `make test-par` | `test-linalg` and `test-grad` lowered through the parallel OpenMP pipeline (`runtime/linalg-par.transform.mlir`) |
+| `make bench-par` | Single-threaded vs. parallel OpenMP matmul benchmark via standalone C-ABI `ctypes` |
 | `make clean` | Remove `build/` and `_build/` |
 
 Before every commit the full checklist in

@@ -1,0 +1,47 @@
+#!/bin/sh
+# Phase 1 test: standalone C-ABI kernels (Testing.Kernel) compiled as
+# shared libraries (no @main, no rt_* stdio calls) and invoked from
+# Python via ctypes, checked against the Agda float oracle under both
+# single-threaded (LINALG_PIPELINE) and OpenMP parallel
+# (LINALG_PAR_PIPELINE) lowerings.
+set -eu
+B=build/kernel
+mkdir -p build
+
+EXT=so
+case "$(uname -s)" in
+  Darwin) EXT=dylib ;;
+esac
+
+build/agda-mlir-gen kernel          > "$B.mlir"
+build/agda-mlir-gen kernel-expected > "$B.expected"
+
+# Confirm the emitted module is a standalone kernel library: no @main, no @rt_.
+if grep -q '@main' "$B.mlir" || grep -q '@rt_' "$B.mlir"; then
+  echo "FAIL: standalone kernel module contains @main or @rt_* declarations"; exit 1
+fi
+if ! grep -q 'llvm.emit_c_interface' "$B.mlir"; then
+  echo "FAIL: standalone kernel module missing llvm.emit_c_interface"; exit 1
+fi
+
+# 1. Single-threaded C-ABI library
+eval "\"\$MLIR_OPT\" $B.mlir $LINALG_PIPELINE" | "$MLIR_TRANSLATE" --mlir-to-llvmir -o "$B.ll"
+test/cc_lib.sh "$B.ll" "$B.$EXT"
+python3 test/kernel.py --test "$B.$EXT" "$B.expected"
+
+# 2. Parallel OpenMP C-ABI library
+eval "\"\$MLIR_OPT\" $B.mlir $LINALG_PAR_PIPELINE" | "$MLIR_TRANSLATE" --mlir-to-llvmir -o "$B.par.ll"
+USE_OMP=1 test/cc_lib.sh "$B.par.ll" "$B.par.$EXT"
+python3 test/kernel.py --test "$B.par.$EXT" "$B.expected"
+
+# 3. Verify that parallel lowering actually emits OpenMP for a large kernel
+#    (n=256 > chunk target 64) and gives exact results via ctypes.
+build/agda-mlir-gen kernel-matmul 256 > "$B.mm256.mlir"
+eval "\"\$MLIR_OPT\" $B.mm256.mlir $LINALG_PAR_PIPELINE" | "$MLIR_TRANSLATE" --mlir-to-llvmir -o "$B.mm256.par.ll"
+OMP_CALLS=$(grep -c '__kmpc_fork_call' "$B.mm256.par.ll" || true)
+if [ "$OMP_CALLS" -lt 1 ]; then
+  echo "FAIL: parallel matmul 256 emitted 0 OpenMP __kmpc_fork_call regions"; exit 1
+fi
+USE_OMP=1 test/cc_lib.sh "$B.mm256.par.ll" "$B.mm256.par.$EXT"
+python3 test/kernel.py --bench-matmul "$B.mm256.par.$EXT" 256 2
+echo "ok: parallel matmul 256 emitted $OMP_CALLS OpenMP fork region(s) and passed exact check"

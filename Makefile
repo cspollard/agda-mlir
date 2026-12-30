@@ -46,16 +46,26 @@ PIPELINE := --convert-arith-to-llvm --convert-func-to-llvm --reconcile-unrealize
 # (runtime/linalg.transform.mlir), bufferize, lower to loops and vectors,
 # then to LLVM.  Executables are built by test/cc.sh (opt, llc with FMAs).
 SCHEDULE := runtime/linalg.transform.mlir
+PAR_SCHEDULE := runtime/linalg-par.transform.mlir
 FUSE_PIPELINE := --canonicalize --cse --linalg-fuse-elementwise-ops --canonicalize --cse
 SCHEDULE_PIPELINE := --transform-preload-library=transform-library-paths=$(SCHEDULE) --transform-interpreter --canonicalize --cse
+PAR_SCHEDULE_PIPELINE := --transform-preload-library=transform-library-paths=$(PAR_SCHEDULE) --transform-interpreter --canonicalize --cse
 LINALG_PIPELINE := $(FUSE_PIPELINE) $(SCHEDULE_PIPELINE) \
   '--one-shot-bufferize=bufferize-function-boundaries allow-return-allocs-from-loops' --buffer-deallocation-pipeline \
   --convert-linalg-to-loops --convert-vector-to-scf=full-unroll=true --convert-scf-to-cf --expand-strided-metadata --lower-affine \
   --finalize-memref-to-llvm --convert-vector-to-llvm --convert-math-to-llvm --convert-arith-to-llvm \
   --convert-index-to-llvm --convert-func-to-llvm --convert-cf-to-llvm --convert-ub-to-llvm \
   --reconcile-unrealized-casts
+LINALG_PAR_PIPELINE := $(FUSE_PIPELINE) $(PAR_SCHEDULE_PIPELINE) \
+  '--one-shot-bufferize=bufferize-function-boundaries allow-return-allocs-from-loops' --buffer-deallocation-pipeline \
+  --convert-linalg-to-loops --convert-vector-to-scf=full-unroll=true \
+  --scf-forall-to-parallel --convert-scf-to-openmp --canonicalize --convert-scf-to-cf \
+  --expand-strided-metadata --lower-affine \
+  --finalize-memref-to-llvm --convert-vector-to-llvm --convert-math-to-llvm --convert-arith-to-llvm \
+  --convert-index-to-llvm --convert-func-to-llvm --convert-cf-to-llvm --convert-openmp-to-llvm --convert-ub-to-llvm \
+  --reconcile-unrealized-casts
 
-.PHONY: docs-check test-harness check pins html htmlserve profile gen size-forward bench-forward test-forward hello poly raw test-random test-linalg test-io test-grad test-rng mnist mnist-train mnist-train-adam mnist-train-cnn bench clean
+.PHONY: docs-check test-harness check pins html htmlserve profile gen size-forward bench-forward test-forward hello poly raw test-random test-linalg test-io test-grad test-rng test-kernel test-par bench-par mnist mnist-train mnist-train-adam mnist-train-cnn bench clean
 .PRECIOUS: $(BUILD)/%.mlir $(BUILD)/%.ll
 
 check: $(LIBS)
@@ -192,6 +202,26 @@ mnist-train-cnn: $(GEN)
 
 bench: $(GEN)
 	LLVM_BIN=$(LLVM_BIN) test/bench.sh
+
+# Phase 1: standalone C-ABI kernels called from Python ctypes (single-core and OpenMP).
+test-kernel: $(GEN)
+	MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) \
+	LINALG_PIPELINE="$(LINALG_PIPELINE)" LINALG_PAR_PIPELINE="$(LINALG_PAR_PIPELINE)" \
+	test/kernel.sh
+
+# Phase 1: run test-linalg and test-grad through the parallel OpenMP pipeline.
+test-par: $(GEN)
+	USE_OMP=1 MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) \
+	FUSE_PIPELINE="$(FUSE_PIPELINE)" SCHEDULE_PIPELINE="$(PAR_SCHEDULE_PIPELINE)" \
+	LINALG_PIPELINE="$(LINALG_PAR_PIPELINE)" test/linalg.sh
+	USE_OMP=1 MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) \
+	LINALG_PIPELINE="$(LINALG_PAR_PIPELINE)" test/grad.sh
+
+# Phase 1: single-threaded vs. parallel OpenMP matmul benchmark via C-ABI ctypes.
+bench-par: $(GEN)
+	MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) \
+	LINALG_PIPELINE="$(LINALG_PIPELINE)" LINALG_PAR_PIPELINE="$(LINALG_PAR_PIPELINE)" \
+	test/bench_par.sh
 
 clean:
 	rm -rf $(BUILD) _build

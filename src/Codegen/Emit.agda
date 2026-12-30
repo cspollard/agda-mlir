@@ -105,9 +105,11 @@ module Emit {Σ : Sig} (printGen : PrintGen Σ) where
   printBlock = printBlockWith "%v"
 
   data TopDecl : Set where
-    rawTop : String → TopDecl
-    func   : String → (A B : Obj) → A ⇒ B → TopDecl
-    code   : String → (A B : Obj) → Code A B → TopDecl   -- already emitted (e.g. optimised)
+    rawTop     : String → TopDecl
+    func       : String → (A B : Obj) → A ⇒ B → TopDecl
+    code       : String → (A B : Obj) → Code A B → TopDecl   -- already emitted (e.g. optimised)
+    kernel     : String → (A B : Obj) → A ⇒ B → TopDecl      -- standalone C-ABI kernel (llvm.emit_c_interface)
+    kernelCode : String → (A B : Obj) → Code A B → TopDecl   -- already emitted C-ABI kernel
 
   private
     typed : List String → List Ty → List String
@@ -121,22 +123,30 @@ module Emit {Σ : Sig} (printGen : PrintGen Σ) where
     if0 [] x _ = x
     if0 _  _ y = y
 
+    renderCodeWith : String → String → (A B : Obj) → Code A B → List String
+    renderCodeWith attrs name A B c =
+      case freshNames "%arg" A 0 of λ (a , _) →
+      case printBlock c (ext ε a) 0 of λ (body , res) →
+      case commaSep (List.map showTy (leaves B)) of λ outTys →
+      ("func.func @" ++ name ++ "(" ++ commaSep (typed (names a) (leaves A)) ++ ") -> (" ++ outTys ++ ")" ++ attrs ++ " {")
+      ∷ List.map indent (body List.++ returnLine (names res) outTys ∷ [])
+      List.++ "}" ∷ []
+      where
+        returnLine : List String → String → String
+        returnLine outs outTys = if0 outs "func.return" ("func.return " ++ commaSep outs ++ " : " ++ outTys)
+
   renderCode : String → (A B : Obj) → Code A B → List String
-  renderCode name A B c =
-    case freshNames "%arg" A 0 of λ (a , _) →
-    case printBlock c (ext ε a) 0 of λ (body , res) →
-    case commaSep (List.map showTy (leaves B)) of λ outTys →
-    ("func.func @" ++ name ++ "(" ++ commaSep (typed (names a) (leaves A)) ++ ") -> (" ++ outTys ++ ") {")
-    ∷ List.map indent (body List.++ returnLine (names res) outTys ∷ [])
-    List.++ "}" ∷ []
-    where
-      returnLine : List String → String → String
-      returnLine outs outTys = if0 outs "func.return" ("func.return " ++ commaSep outs ++ " : " ++ outTys)
+  renderCode = renderCodeWith ""
+
+  renderKernel : String → (A B : Obj) → Code A B → List String
+  renderKernel = renderCodeWith " attributes { llvm.emit_c_interface }"
 
   renderTop : TopDecl → List String
-  renderTop (rawTop s)     = s ∷ []
-  renderTop (func n A B f) = renderCode n A B (emit f)
-  renderTop (code n A B c) = renderCode n A B c
+  renderTop (rawTop s)           = s ∷ []
+  renderTop (func n A B f)       = renderCode n A B (emit f)
+  renderTop (code n A B c)       = renderCode n A B c
+  renderTop (kernel n A B f)     = renderKernel n A B (emit f)
+  renderTop (kernelCode n A B c) = renderKernel n A B c
 
   render : List TopDecl → String
   render ds = unlines (List.concatMap renderTop ds) ++ "\n"

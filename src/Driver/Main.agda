@@ -97,10 +97,11 @@ import Testing.Train as Train
 import Testing.TrainCNN as TrainCNN
 import Testing.RNG as RNG
 import Testing.Perm as Perm
+import Testing.Kernel as Kernel
 import Testing.ForwardBench as FwdBench
 
 usage : String
-usage = "// usage: agda-mlir-gen (hello | poly | raw | random N SEED | expected N SEED | linalg | linalg-expected | io | io-expected | tio | tio-expected | mlp | mlp-expected | mnist | cnn | cnn-expected | cnn-mnist | am | am-expected | grad-check | grad | grad-expected | forward-size (primal | forward | reverse) | forward-check | forward-run | forward-expected | train | train-expected | mnist-train | mnist-trained | train-adam | train-adam-expected | train-adamw | train-adamw-expected | mnist-train-adam | train-cnn | train-cnn-expected | mnist-train-cnn | cnn-mnist-trained | rng | rng-expected | rng-stats | perm | perm-expected | perm-big | forward-bench N (primal | A | B | C) | forward-bench-names | bench-matmul N REPS)\n"
+usage = "// usage: agda-mlir-gen (hello | poly | raw | random N SEED | expected N SEED | linalg | linalg-expected | io | io-expected | tio | tio-expected | mlp | mlp-expected | mnist | cnn | cnn-expected | cnn-mnist | am | am-expected | grad-check | grad | grad-expected | forward-size (primal | forward | reverse) | forward-check | forward-run | forward-expected | train | train-expected | mnist-train | mnist-trained | train-adam | train-adam-expected | train-adamw | train-adamw-expected | mnist-train-adam | train-cnn | train-cnn-expected | mnist-train-cnn | cnn-mnist-trained | rng | rng-expected | rng-stats | perm | perm-expected | perm-big | kernel | kernel-expected | kernel-matmul N | forward-bench N (primal | A | B | C) | forward-bench-names | bench-matmul N REPS)\n"
 
 withNum : (ℕ → String) → Maybe ℕ → String
 withNum k (just n) = k n
@@ -150,6 +151,9 @@ select ("rng-stats" ∷ _) = RNG.statsMlir
 select ("perm" ∷ _) = Perm.mlir
 select ("perm-expected" ∷ _) = Perm.expected
 select ("perm-big" ∷ _) = Perm.bigMlir
+select ("kernel" ∷ _) = Kernel.mlir
+select ("kernel-expected" ∷ _) = Kernel.expected
+select ("kernel-matmul" ∷ n ∷ _) = withNum Kernel.benchMatmul (readMaybe 10 n)
 select ("cnn-mnist" ∷ _) = CNN.mlir CNN.mnist
 select ("bench-matmul" ∷ n ∷ r ∷ _) = withNums Bench.matmul (readMaybe 10 n) (readMaybe 10 r)
 select ("random"   ∷ n ∷ s ∷ _) = withNums Random.mlir     (readMaybe 10 n) (readMaybe 10 s)
