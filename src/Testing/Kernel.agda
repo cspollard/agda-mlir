@@ -38,10 +38,11 @@ open import Linear.Shape using (size)
 open import Linear.Shape.Flat using (fromFin)
 open import Linear.Index using (𝟏; ι; _⊗_; unit; π₁ⁱ)
 open import Signature.Arith using (const)
+open import Signature.Cmp using (cast)
 open import Signature.Real using (Body)
 open import Signature.Linalg using (Linalg; Ins; Tsr; reduce; sumᶜ; map; [])
 import Signature.Linalg.Named as N
-open import Signature.Iota using (gather; scatterAdd; slice; pad; concat; reshape)
+open import Signature.Iota using (iota; uitofpᵀ; scalarᵀ; gather; scatterAdd; slice; pad; concat; reshape)
 open import Signature.Full using (Σ; printΣ; eqΣ)
 import Syntax.Free Body as B
 import Syntax.Free Linalg as L
@@ -50,6 +51,7 @@ import Syntax.Free.Subst Linalg Σ as SubL
 open import NN.MLP using (Batch; Dense; denseᵗ; relu)
 open import NN.Softmax using (softmax)
 open import Surface.Linalg using (fun₁; fun₂; map₁; map₂; id′)
+import Linear.Index.Affine as Aff
 import Surface.Derived as Sd
 open import AD.Select using (grad)
 open import Codegen.Emit using (module Emit)
@@ -59,7 +61,7 @@ open import Testing.Oracle using (⟦_⟧ᴳ)
 open import Semantics.Float using (oracle; oracleCmp)
 open import Semantics.Reference oracle using (RefCC; ⟦_⟧ᵀ)
 open import Syntax.Free.Universal Σ RefCC ⟦_⟧ᵀ using (⟦_⟧ₒ; module Interpret)
-open import Syntax.Prog Σ using (Prog; ret; withFile; write; read; writeBinTᴾ; readBinTᴾ; printTᴾ; stdout; _>>=ᴾ_; _⨾_; pre)
+open import Syntax.Prog Σ using (Prog; ret; withFile; write; read; writeBinTᴾ; readBinTᴾ; printTᴾ; stdout; parFor; _>>=ᴾ_; _⨾_; pre)
 open import Codegen.Prog printΣ eqΣ using (program)
 open import Data.Fin.Base using (zero)
 
@@ -232,11 +234,32 @@ expected = unlines
 binIOMlir : String
 binIOMlir = program
   ( withFile "build/binio.bin" write
-      (writeBinTᴾ zero (ι 2 ⊗ ι 3) f32 (F.gen (inj₂ (inj₂ (reshape f32 (ι 6) (ι 2 ⊗ ι 3) {tt}))) F.∘ F.gen (inj₂ (inj₂ (Signature.Iota.iota f32 6)))))
+      (writeBinTᴾ zero (ι 2 ⊗ ι 3) f32 (F.gen (inj₂ (inj₂ (reshape f32 (ι 6) (ι 2 ⊗ ι 3) {tt}))) F.∘ F.gen (inj₂ (inj₂ (iota f32 6)))))
       (pre F.π₁
         (withFile "build/binio.bin" read
           (readBinTᴾ zero (ι 2 ⊗ ι 3) f32 >>=ᴾ printTᴾ stdout (ι 2 ⊗ ι 3) f32 F.π₂)
           (ret (F.gen (inj₁ (inj₁ (inj₁ (const i32 0)))) F.∘ F.!)))) )
+
+-- Phase 3 parFor (scf.forall) program: computes a 4x3 f64 tensor where
+-- row i is [i, i+1, i+2] in parallel, then prints it to stdout.
+parForMlir : String
+parForMlir = program
+  ( parFor 4 (ι 3) f64 row
+      (printTᴾ stdout (ι 4 ⊗ ι 3) f64 F.π₂
+       ⨾ ret (F.gen (inj₁ (inj₁ (inj₁ (const i32 0)))) F.∘ F.!)) )
+  where
+    iF64 : (𝟙 × ‵ scalar index) F.⇒ Tsr 𝟏 f64
+    iF64 = F.gen (inj₂ (inj₂ (uitofpᵀ i32 f64 𝟏)))
+           F.∘ F.gen (inj₂ (inj₂ (scalarᵀ i32)))
+           F.∘ F.gen (inj₁ (inj₂ (cast index i32)))
+           F.∘ F.π₂
+
+    addRow : (Tsr 𝟏 f64 × Tsr (ι 3) f64) F.⇒ Tsr (ι 3) f64
+    addRow = liftL (fun₂ λ a b →
+      map₂ (Aff.unit {ι 3}) id′ (λ x y → let open Surface.Linalg using (_+_) in x + y) a b)
+
+    row : (𝟙 × ‵ scalar index) F.⇒ Tsr (ι 3) f64
+    row = addRow F.∘ F.⟨ iF64 , F.gen (inj₂ (inj₂ (iota f64 3))) F.∘ F.! ⟩
 
 -- Standalone n×n f32 matmul C-ABI kernel for benchmarking.
 benchMatmul : ℕ → String

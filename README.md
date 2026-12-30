@@ -36,8 +36,10 @@ through MLIR.
   approximation is uniform on boxes, with networks computed from the
   target's modulus of continuity.
 - **Demonstrations:** MLP and CNN inference and training on MNIST,
-  checked against NumPy. The emitted code is single-threaded and
-  competitive with single-threaded NumPy/OpenBLAS.
+  checked against NumPy (competitive with single-threaded NumPy/OpenBLAS),
+  plus standalone C-ABI kernels callable from Python `ctypes`, multi-core
+  OpenMP CPU lowering, upstream MLIR GPU lowering (NVVM PTX & ROCDL AMDGPU),
+  and IREE backend integration ([ExpandPlan.md](ExpandPlan.md)).
 
 ## What a program looks like
 
@@ -88,6 +90,7 @@ program = compileᴾ do
 | [PLAN.md](PLAN.md) | Design (§1), milestones (§2), risks (§3), detailed work log and next steps (§4, including the authoring-ergonomics plan and an assessment of the project's reach, "Reach and impact"), status and module-by-module reference (§5) |
 | [ADPlan.md](ADPlan.md) | The plan for automatic differentiation as CHAD-style functors (forward `D⃗`, reverse `D⃖`) over a linear fibre language: design, stages 0–6, results and log (§7). §0 gives the current state (the restructure is finished, 2026-12-19) and the parked items with their triggers |
 | [DesignRoadmap.md](DesignRoadmap.md) | Review of the architecture, open design questions, the literature notes and spikes behind ADPlan.md |
+| [ExpandPlan.md](ExpandPlan.md) | Expansion roadmap for parallel CPU/GPU lowering, standalone C-ABI kernels, expanded `math.*` / structural / `scatterAdd` primitives, `parFor`, and scientific/statistical domains (Phases 1–3 complete) |
 | [UAT.md](https://github.com/cspollard/agda-nn/blob/main/UAT.md) (in agda-nn) | Universal approximation theorems (MLPs, general activations, deep sets, graph networks, transformers): status and open items (§0), conventions, hierarchy, statements, phases as built and literature |
 | [Factorization.md](Factorization.md) | Which parts of the project could be separate libraries |
 | [UPSTREAM.md](https://github.com/cspollard/agda-nn/blob/main/UPSTREAM.md) (in agda-nn) | The ledger of lemmas staged for agda-reals (`Upstream.*`), proposals, and lemmas dropped because agda-reals has them |
@@ -153,6 +156,8 @@ the 23 release series, not to a patch version.
 | `make test-kernel` | Standalone C-ABI kernels (`llvm.emit_c_interface`) compiled as shared libraries and invoked from Python via `ctypes` (single-core and OpenMP) |
 | `make test-par` | `test-linalg` and `test-grad` lowered through the parallel OpenMP pipeline (`runtime/linalg-par.transform.mlir`) |
 | `make bench-par` | Single-threaded vs. parallel OpenMP matmul benchmark via standalone C-ABI `ctypes` |
+| `make test-gpu` | Upstream MLIR GPU lowering (`runtime/linalg-gpu.transform.mlir`) verifying NVVM PTX and ROCDL AMDGPU ISA generation |
+| `make test-iree` | Compile and validate standalone kernels with IREE (Apple Silicon Metal on macOS; CUDA/Vulkan/ROCm/CPU on Linux) |
 | `make clean` | Remove `build/` and `_build/` |
 
 Before every commit the full checklist in

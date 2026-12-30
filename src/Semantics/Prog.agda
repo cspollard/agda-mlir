@@ -33,13 +33,14 @@ open import Syntax.Ty hiding (lookup)
 module Semantics.Prog {c ℓ} (Σ : Sig) (R : Scalar → RawSemiring c ℓ) where
 
 open import Data.Bool.Base using (Bool; true; false; if_then_else_)
+open import Data.Fin.Base as Fin using (Fin; zero; suc)
 open import Data.Nat.Base using (ℕ; zero; suc)
 open import Data.Product.Base using (_,_)
 open import Data.String.Base as String using (String)
 open import Data.List.Base as List using (List; []; _∷_)
 open import Data.Nat.Base using (_≡ᵇ_)
 open import Linear.NatDiv using (_%′_)
-open import Linear.Prod using (P; positions; dimsᴾ; ⌜_⌝)
+open import Linear.Prod using (Prod; P; positions; dimsᴾ; ⌜_⌝; ι; _⊗_)
 open import Linear.Shape using (size)
 open import Linear.Shape.Flat using (toFin)
 open import Data.Unit.Base using (tt)
@@ -50,7 +51,7 @@ open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl)
 
 open import Semantics.Reference R using (RefCC; ⟦_⟧ᵀ; Car; fromℕ)
 open import Syntax.Free.Universal Σ RefCC ⟦_⟧ᵀ using (Gens; ⟦_⟧ₒ; module Interpret)
-open import Syntax.Free Σ using (_⇒_; _⁂_; id; ⟨_,_⟩)
+open import Syntax.Free Σ using (_⇒_; _∘_; _⁂_; id; π₁; ⟨_,_⟩)
 open import Syntax.Prog Σ
 open import Semantics.IO hiding (Cmd; stdout; stderr; file; Mode; write; append; read; step)
 import Semantics.IO as M
@@ -158,6 +159,7 @@ module Semantics (⟦_⟧ᴳ : Gens) (isTrue : Car i1 → Bool)
     ⟦ while i c b k    ⟧ᴾ ρ x = whileM i c b ρ x   >>= λ y → ⟦ k ⟧ᴾ ρ (x , y)
     ⟦ withFile p m b k ⟧ᴾ ρ x = fileM p m b ρ x    >>= λ y → ⟦ k ⟧ᴾ ρ (x , y)
     ⟦ share g k        ⟧ᴾ ρ x = shareM g x         >>= λ y → ⟦ k ⟧ᴾ ρ (x , y)
+    ⟦ parFor n S s b k ⟧ᴾ ρ x = parForM n S s b x  >>= λ y → ⟦ k ⟧ᴾ ρ (x , y)
 
     callM : Cmd H X Y → Γ ⇒ X → Vec String H → ⟦ Γ ⟧ₒ → IO ⟦ Y ⟧ₒ
     callM c a ρ x = ⟦ c ⟧ᶜ ρ (⟦ a ⟧ x)
@@ -176,6 +178,13 @@ module Semantics (⟦_⟧ᴳ : Gens) (isTrue : Car i1 → Bool)
 
     shareM : Γ ⇒ X → ⟦ Γ ⟧ₒ → IO ⟦ X ⟧ₒ
     shareM g x = pure (⟦ g ⟧ x)
+
+    parForM : (n : ℕ) (S : Prod) (s : Scalar) → (Γ × Index) ⇒ ‵ tensor S s → ⟦ Γ ⟧ₒ → IO ⟦ ‵ tensor (ι n ⊗ S) s ⟧ₒ
+    parForM n S s b x =
+      pure (stack (Data.Vec.Base.tabulate (λ i → ⟦ b ⟧ (x , fromℕ index (Fin.toℕ i)))))
+      where
+        stack : Vec (P S → Car s) n → P (ι n ⊗ S) → Car s
+        stack tbl (i , p) = lookup tbl i p
 
   -- The world a closed program produces, from the empty world.
   exec : Prog 0 𝟙 B → Result ⟦ B ⟧ₒ
@@ -206,6 +215,8 @@ module Semantics (⟦_⟧ᴳ : Gens) (isTrue : Car i1 → Bool)
     >>=-cong (impure {c = openF p m} (λ _ → pre-sem f b (p ∷ ρ) x)) (λ y → pre-sem (f ⁂ id) k ρ (x , y))
   pre-sem f (share g k)        ρ x =
     >>=-cong (≋-refl (shareM g (⟦ f ⟧ x))) (λ y → pre-sem (f ⁂ id) k ρ (x , y))
+  pre-sem f (parFor n S s b k) ρ x =
+    >>=-cong (≋-refl (parForM n S s b (⟦ f ⟧ x))) (λ y → pre-sem (f ⁂ id) k ρ (x , y))
 
   private
     -- The shape of every inductive case below: a step m, then a
@@ -223,6 +234,7 @@ module Semantics (⟦_⟧ᴳ : Gens) (isTrue : Car i1 → Bool)
   seq-sem (while i c b k)    q ρ x = step (whileM i c b ρ x) (λ y → ⟦ k ⟧ᴾ ρ (x , y)) (⟦ q ⟧ᴾ ρ) (λ y → seq-sem k q ρ (x , y))
   seq-sem (withFile p m b k) q ρ x = step (fileM p m b ρ x)  (λ y → ⟦ k ⟧ᴾ ρ (x , y)) (⟦ q ⟧ᴾ ρ) (λ y → seq-sem k q ρ (x , y))
   seq-sem (share g k)        q ρ x = step (shareM g x)       (λ y → ⟦ k ⟧ᴾ ρ (x , y)) (⟦ q ⟧ᴾ ρ) (λ y → seq-sem k q ρ (x , y))
+  seq-sem (parFor n S s b k) q ρ x = step (parForM n S s b x) (λ y → ⟦ k ⟧ᴾ ρ (x , y)) (⟦ q ⟧ᴾ ρ) (λ y → seq-sem k q ρ (x , y))
 
   keep-sem : (g : Δ ⇒ Γ) (p : Prog H Δ B) (ρ : Vec String H) (x : ⟦ Δ ⟧ₒ) →
              ⟦ keep g p ⟧ᴾ ρ x ≋ ((λ b → (⟦ g ⟧ x , b)) <$>ᴹ ⟦ p ⟧ᴾ ρ x)
@@ -233,6 +245,7 @@ module Semantics (⟦_⟧ᴳ : Gens) (isTrue : Car i1 → Bool)
   keep-sem g (while i c b k)    ρ x = step (whileM i c b ρ x) (λ y → ⟦ k ⟧ᴾ ρ (x , y)) (λ b → pure (⟦ g ⟧ x , b)) (λ y → keep-sem _ k ρ (x , y))
   keep-sem g (withFile p m b k) ρ x = step (fileM p m b ρ x)  (λ y → ⟦ k ⟧ᴾ ρ (x , y)) (λ b → pure (⟦ g ⟧ x , b)) (λ y → keep-sem _ k ρ (x , y))
   keep-sem g (share h k)        ρ x = step (shareM h x)       (λ y → ⟦ k ⟧ᴾ ρ (x , y)) (λ b → pure (⟦ g ⟧ x , b)) (λ y → keep-sem _ k ρ (x , y))
+  keep-sem g (parFor n S s b k) ρ x = step (parForM n S s b x) (λ y → ⟦ k ⟧ᴾ ρ (x , y)) (λ b → pure (⟦ g ⟧ x , b)) (λ y → keep-sem (g ∘ π₁) k ρ (x , y))
 
   bind-sem : (p : Prog H Γ Y) (k : Prog H (Γ × Y) B) (ρ : Vec String H) (x : ⟦ Γ ⟧ₒ) →
              ⟦ p >>=ᴾ k ⟧ᴾ ρ x ≋ (⟦ p ⟧ᴾ ρ x >>= λ y → ⟦ k ⟧ᴾ ρ (x , y))

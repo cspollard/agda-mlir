@@ -130,16 +130,19 @@ All work follows `docs/STYLE.md` (`--without-K --safe`, no `with`/`rewrite`/inst
    - Added `writeBinT` / `readBinT` commands and `rt_fwrite_bin_*` / `rt_fread_bin_*` runtime helpers for exact host-endian raw binary tensor I/O.
    - Verified end-to-end in `make test-kernel` (8 C-ABI kernels / 104 elements under single-core and OpenMP, plus 24-byte binary I/O round-trip) and `make test-par`.
 
-### Phase 3 — GPU Backend Lowering
+### Phase 3 — GPU Backend Lowering *(Done 2026-12-30)*
 *Goal: Run the exact same verified pure kernels on GPUs without touching Agda proofs.*
 
-1. **IREE backend (primary, cross-platform including Apple Silicon Metal):**
-   - Feed the clean pre-bufferization `linalg.generic` modules from Phase 1 into `iree-compile` (`--iree-hal-target-device=metal` on macOS; `cuda` / `vulkan` / `rocm` on Linux).
-   - Add a validation target comparing GPU outputs against the Agda float oracle and CPU binaries.
-2. **Upstream MLIR GPU pipeline (optional, for Linux CUDA/ROCm environments):**
-   - Add `runtime/linalg-gpu.transform.mlir` mapping `scf.forall` to `gpu.block` / `gpu.thread` + `--gpu-lower-to-nvvm-pipeline` (or ROCDL).
-3. **Optional high-level parallel hint in Agda (`parFor` / `vmap`):**
-   - Add a pure combinator semantically identical to `for` / `map` that emits `scf.forall` directly, for embarrassingly parallel outer loops (MCMC chains, ensemble runs).
+1. **IREE backend (primary, cross-platform including Apple Silicon Metal)** (`test/iree.sh`, `test/iree_check.py`, `make test-iree`):
+   - Strips `llvm.emit_c_interface` from the clean pre-bufferization `linalg.generic` kernel module and compiles via `iree-compile` (`--iree-hal-target-device=metal` on macOS; `cuda` / `vulkan` / `hip` / `local` on Linux), validating all 8 kernels (104 elements) via `iree-run-module` against the Agda float oracle with zero Python package dependencies.
+   - Gracefully reports installation instructions (`pip install iree-base-compiler iree-base-runtime`) when `iree-compile` is not on `PATH` (or fails when `REQUIRE_IREE=1`).
+2. **Upstream MLIR GPU pipeline** (`runtime/linalg-gpu.transform.mlir`, `test/gpu.sh`, `make test-gpu`):
+   - Added a two-stage transform schedule (`@gpu_tile` pre-bufferization + `@gpu_map` post-bufferization) tiling 3D and 5D contractions (excluding window scatters via `"agda.out"`) into 16×16 GPU thread blocks (`#gpu.block<y/x>`, `#gpu.thread<y/x>`), preserving exact reduction order.
+   - Verified end-to-end ISA generation under LLVM 23.1.8 for both **NVIDIA NVVM PTX** (`--gpu-lower-to-nvvm-pipeline=cubin-format=isa`, `.maxntid 16, 16, 1`) and **AMD ROCDL AMDGPU `gfx90a`** (`--gpu-lower-to-rocdl-pipeline=binary-format=isa chip=gfx90a`): 4 `gpu.binary` modules across `kernel` (including both contractions of `grad_matmul_f64`), 1 for `matmul 256`, and 64 across `test-linalg`.
+3. **Pure parallel `parFor` combinator in Agda** (`Syntax.Prog`, `Semantics.Prog`, `Codegen.Prog`, `Syntax.Prog.Term`, `Syntax.Prog.Term.Sound`):
+   - Added `parFor : (n : ℕ) (S : Prod) (s : Scalar) → (Γ × Index) ⇒ ‵ tensor S s → Prog H (Γ × ‵ tensor (ι n ⊗ S) s) B → Prog H Γ B` (and named-variable `parFor` in `Syntax.Prog.Term`), proved functorial (`pre-sem`, `seq-sem`, `keep-sem`) and sound (`compile-soundᴾ` via finite `Vec.tabulate` without funext).
+   - Emits value-semantics `scf.forall` + `tensor.parallel_insert_slice`, lowering sequentially via `--scf-forall-to-for` (`LINALG_PIPELINE`), to OpenMP via `--scf-forall-to-parallel --convert-scf-to-openmp` (`LINALG_PAR_PIPELINE`), and to GPU blocks via `@gpu_map`.
+   - Verified end-to-end in `make test-kernel` (`kernel-parfor` produces exact results under single-core and OpenMP with 2 fork regions).
 
 ### Phase 4 — Differentiable Loops & Domain Libraries
 *Goal: Demonstrate and stress-test the upgraded DSL on non-MLP/CNN workloads.*

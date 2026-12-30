@@ -19,11 +19,14 @@ open import Syntax.Ty using (Scalar)
 module Syntax.Prog.Term.Sound {c ℓ} (Σ : Sig) (R : Scalar → RawSemiring c ℓ) where
 
 open import Data.Bool.Base using (Bool; true; false; if_then_else_)
+open import Data.Fin.Base as Fin using (Fin; zero; suc)
 open import Data.Nat.Base using (ℕ; zero; suc)
 open import Data.Product.Base using (_,_)
 open import Data.String.Base using (String)
-open import Data.Vec.Base using (Vec; _∷_)
-open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl; cong)
+open import Data.Vec.Base using (Vec; _∷_; lookup; tabulate)
+open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl; cong; cong₂)
+
+open import Linear.Prod using (P; ι; _⊗_)
 
 open import Syntax.Ty using (Obj; scalar; index; i1)
 open import Semantics.Reference R using (RefCC; ⟦_⟧ᵀ; Car; fromℕ)
@@ -31,7 +34,7 @@ open import Syntax.Free.Universal Σ RefCC ⟦_⟧ᵀ using (Gens; ⟦_⟧ₒ)
 open import Semantics.IO using (IO; pure; impure; _>>=_; _≋_; ≋-refl; ≋-trans; >>=-cong; openF)
 open import Semantics.Prog Σ R using (iterIO; iterIO-cong; whileIO; stepIO; module Semantics)
 open import Syntax.Term Σ using (Cx; Tm; _▸_; ⟪_⟫)
-open import Syntax.Prog.Term Σ using (Pg; retᵖ; callᵖ; forᵖ; ifᵖ; whileᵖ; fileᵖ; shareᵖ; compileᴾ)
+open import Syntax.Prog.Term Σ using (Pg; retᵖ; callᵖ; forᵖ; ifᵖ; whileᵖ; fileᵖ; shareᵖ; parForᵖ; compileᴾ)
 
 module _ (⟦_⟧ᴳ : Gens) (isTrue : Car i1 → Bool)
          (show : ∀ s → Car s → String) (parse : ∀ s → String → Car s)
@@ -68,6 +71,11 @@ module _ (⟦_⟧ᴳ : Gens) (isTrue : Car i1 → Bool)
       >>= λ y → evalᴾ k ρ (x , y)
   evalᴾ (fileᵖ p m b k)  ρ x = impure (openF p m , λ _ → evalᴾ b (p ∷ ρ) x) >>= λ y → evalᴾ k ρ (x , y)
   evalᴾ (shareᵖ e k)     ρ x = pure (eval e x) >>= λ y → evalᴾ k ρ (x , y)
+  evalᴾ (parForᵖ n S s b k) ρ x =
+    pure (stack (tabulate (λ i → eval b (x , fromℕ index (Fin.toℕ i))))) >>= λ y → evalᴾ k ρ (x , y)
+    where
+      stack : Vec (P S → Car s) n → P (ι n ⊗ S) → Car s
+      stack tbl (i , p) = lookup tbl i p
 
   private
     if-cong : ∀ {a} {S : Set a} b {m m′ : IO S} {n : IO S} → m ≋ m′ →
@@ -119,3 +127,12 @@ module _ (⟦_⟧ᴳ : Gens) (isTrue : Car i1 → Bool)
     >>=-cong (impure (λ _ → compile-soundᴾ b (p ∷ ρ) x)) (λ y → compile-soundᴾ k ρ (x , y))
   compile-soundᴾ (shareᵖ e k)     ρ x =
     >>=-cong (pure (TS.compile-sound ⟦_⟧ᴳ e x)) (λ y → compile-soundᴾ k ρ (x , y))
+  compile-soundᴾ (parForᵖ n S s b k) ρ x =
+    >>=-cong (pure (cong stack (tab-≡ (λ i → TS.compile-sound ⟦_⟧ᴳ b (x , fromℕ index (Fin.toℕ i))))))
+             (λ y → compile-soundᴾ k ρ (x , y))
+    where
+      stack : Vec (P S → Car s) n → P (ι n ⊗ S) → Car s
+      stack tbl (i , p) = lookup tbl i p
+      tab-≡ : ∀ {a} {Y : Set a} {m} {f g : Fin m → Y} → (∀ i → f i ≡ g i) → tabulate f ≡ tabulate g
+      tab-≡ {m = zero}  _ = refl
+      tab-≡ {m = suc m} h = cong₂ _∷_ (h zero) (tab-≡ (λ i → h (suc i)))

@@ -60,3 +60,27 @@ if [ "$BYTES" -ne 24 ]; then
   echo "FAIL: build/binio.bin size $BYTES != 24 bytes (6 f32)"; exit 1
 fi
 echo "ok: binary tensor I/O round-trip (24 bytes) exact"
+
+# 5. Phase 3 parFor (scf.forall) check under single-core and OpenMP
+build/agda-mlir-gen kernel-parfor > "$B.parfor.mlir"
+if ! grep -q 'scf\.forall' "$B.parfor.mlir"; then
+  echo "FAIL: kernel-parfor missing scf.forall"; exit 1
+fi
+WANT_PF=$(printf '0,1,2\n1,2,3\n2,3,4\n3,4,5')
+eval "\"\$MLIR_OPT\" $B.parfor.mlir $LINALG_PIPELINE" | "$MLIR_TRANSLATE" --mlir-to-llvmir -o "$B.parfor.seq.ll"
+test/cc.sh "$B.parfor.seq.ll" "$B.parfor.seq.exe"
+OUT_SEQ=$("./$B.parfor.seq.exe")
+if [ "$OUT_SEQ" != "$WANT_PF" ]; then
+  echo "FAIL: parFor (single-core) got '$OUT_SEQ', want '$WANT_PF'"; exit 1
+fi
+eval "\"\$MLIR_OPT\" $B.parfor.mlir $LINALG_PAR_PIPELINE" | "$MLIR_TRANSLATE" --mlir-to-llvmir -o "$B.parfor.par.ll"
+PF_OMP=$(grep -c '__kmpc_fork_call' "$B.parfor.par.ll" || true)
+if [ "$PF_OMP" -lt 1 ]; then
+  echo "FAIL: parFor (OpenMP) emitted 0 __kmpc_fork_call regions"; exit 1
+fi
+USE_OMP=1 test/cc.sh "$B.parfor.par.ll" "$B.parfor.par.exe"
+OUT_PAR=$("./$B.parfor.par.exe")
+if [ "$OUT_PAR" != "$WANT_PF" ]; then
+  echo "FAIL: parFor (OpenMP) got '$OUT_PAR', want '$WANT_PF'"; exit 1
+fi
+echo "ok: parFor (scf.forall) exact under single-core and OpenMP ($PF_OMP fork region)"

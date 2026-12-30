@@ -34,7 +34,7 @@ open import Data.String.Base as String using (String; unlines) renaming (_++_ to
 open import Data.String.Properties using (_==_)
 open import Data.Unit.Base using (⊤; tt)
 open import Data.Vec.Base using (Vec; []; _∷_; lookup)
-open import Linear.Prod using (dimsᴾ)
+open import Linear.Prod using (dimsᴾ; ι; _⊗_)
 open import Function.Base using (case_of_)
 
 open import Syntax.Ty hiding (lookup)
@@ -404,6 +404,24 @@ progG (while {X = S} i c b k) η ρ =
     blockArgs [] = ""
     blockArgs as = "(" ⊕ commaSep as ⊕ ")"
 progG (share g k) η ρ = pureG g ρ >>= λ y → progG k η (ρ , y)
+progG (parFor n S s b k) η ρ =
+  fresh >>= λ m →
+  case showTy (tensor (ι n ⊗ S) s) of λ outTy →
+  case showTy (tensor S s) of λ elemTy →
+  case dimsᴾ S of λ ds →
+  capture (pureG b (ρ , ‵ ("%i" ⊕ m))) >>= λ { (bl , ‵ v) →
+  out ( ("%e" ⊕ m ⊕ " = tensor.empty() : " ⊕ outTy)
+      ∷ ("%r" ⊕ m ⊕ " = scf.forall (%i" ⊕ m ⊕ ") in (" ⊕ show n ⊕ ") shared_outs(%o" ⊕ m ⊕ " = %e" ⊕ m ⊕ ") -> (" ⊕ outTy ⊕ ") {")
+      ∷ indent (bl
+                ++ "scf.forall.in_parallel {"
+                ∷ ("  tensor.parallel_insert_slice " ⊕ v ⊕ " into %o" ⊕ m
+                   ⊕ "[" ⊕ commaSep (("%i" ⊕ m) ∷ List.map (λ _ → "0") ds) ⊕ "] ["
+                   ⊕ commaSep ("1" ∷ List.map show ds) ⊕ "] ["
+                   ⊕ commaSep ("1" ∷ List.map (λ _ → "1") ds) ⊕ "] : "
+                   ⊕ elemTy ⊕ " into " ⊕ outTy)
+                ∷ "}" ∷ [])
+      ++ "}" ∷ []) >>
+  progG k η (ρ , ‵ ("%r" ⊕ m)) }
 progG (withFile p md b k) η ρ =
   strPtr p >>= λ pp → strPtr (modeStr md) >>= λ mp → fresh >>= λ m →
   line ("%h" ⊕ m ⊕ " = func.call @rt_open(" ⊕ pp ⊕ ", " ⊕ mp ⊕ ") : (!llvm.ptr, !llvm.ptr) -> !llvm.ptr") >>

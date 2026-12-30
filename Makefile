@@ -47,12 +47,13 @@ PIPELINE := --convert-arith-to-llvm --convert-func-to-llvm --reconcile-unrealize
 # then to LLVM.  Executables are built by test/cc.sh (opt, llc with FMAs).
 SCHEDULE := runtime/linalg.transform.mlir
 PAR_SCHEDULE := runtime/linalg-par.transform.mlir
+GPU_SCHEDULE := runtime/linalg-gpu.transform.mlir
 FUSE_PIPELINE := --canonicalize --cse --linalg-fuse-elementwise-ops --canonicalize --cse
 SCHEDULE_PIPELINE := --transform-preload-library=transform-library-paths=$(SCHEDULE) --transform-interpreter --canonicalize --cse
 PAR_SCHEDULE_PIPELINE := --transform-preload-library=transform-library-paths=$(PAR_SCHEDULE) --transform-interpreter --canonicalize --cse
 LINALG_PIPELINE := $(FUSE_PIPELINE) $(SCHEDULE_PIPELINE) \
   '--one-shot-bufferize=bufferize-function-boundaries allow-return-allocs-from-loops' --buffer-deallocation-pipeline \
-  --convert-linalg-to-loops --convert-vector-to-scf=full-unroll=true --convert-scf-to-cf --expand-strided-metadata --lower-affine \
+  --convert-linalg-to-loops --convert-vector-to-scf=full-unroll=true --scf-forall-to-for --convert-scf-to-cf --expand-strided-metadata --lower-affine \
   --finalize-memref-to-llvm --convert-math-to-libm --convert-vector-to-llvm --convert-math-to-llvm --convert-arith-to-llvm \
   --convert-index-to-llvm --convert-func-to-llvm --convert-cf-to-llvm --convert-ub-to-llvm \
   --reconcile-unrealized-casts
@@ -65,7 +66,7 @@ LINALG_PAR_PIPELINE := $(FUSE_PIPELINE) $(PAR_SCHEDULE_PIPELINE) \
   --convert-index-to-llvm --convert-func-to-llvm --convert-cf-to-llvm --convert-openmp-to-llvm --convert-ub-to-llvm \
   --reconcile-unrealized-casts
 
-.PHONY: docs-check test-harness check pins html htmlserve profile gen size-forward bench-forward test-forward hello poly raw test-random test-linalg test-io test-grad test-rng test-kernel test-par bench-par mnist mnist-train mnist-train-adam mnist-train-cnn bench clean
+.PHONY: docs-check test-harness check pins html htmlserve profile gen size-forward bench-forward test-forward hello poly raw test-random test-linalg test-io test-grad test-rng test-kernel test-par bench-par test-gpu test-iree mnist mnist-train mnist-train-adam mnist-train-cnn bench clean
 .PRECIOUS: $(BUILD)/%.mlir $(BUILD)/%.ll
 
 check: $(LIBS)
@@ -222,6 +223,14 @@ bench-par: $(GEN)
 	MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) \
 	LINALG_PIPELINE="$(LINALG_PIPELINE)" LINALG_PAR_PIPELINE="$(LINALG_PAR_PIPELINE)" \
 	test/bench_par.sh
+
+# Phase 3: upstream MLIR GPU lowering (NVVM PTX + ROCDL AMDGPU ISA).
+test-gpu: $(GEN)
+	MLIR_OPT=$(MLIR_OPT) GPU_SCHEDULE=$(GPU_SCHEDULE) test/gpu.sh
+
+# Phase 3: IREE backend (Apple Silicon Metal on macOS; CUDA/Vulkan/ROCm/CPU on Linux).
+test-iree: $(GEN)
+	test/iree.sh
 
 clean:
 	rm -rf $(BUILD) _build

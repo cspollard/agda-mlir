@@ -40,7 +40,7 @@ open import Data.String.Base using (String)
 open import Syntax.Ty
 open import Syntax.Free Σ hiding (Δ)
 open import Semantics.IO public using (Mode; write; append; read)
-open import Linear.Prod using (Prod)
+open import Linear.Prod using (Prod; ι; _⊗_)
 
 private
   variable
@@ -81,6 +81,12 @@ data Prog : ℕ → Obj → Obj → Set where
   -- last entry.  (ret f >>=ᴾ k substitutes f into k instead, so every
   -- use recomputes it; share-sem: the meaning is the same.)
   share    : Γ ⇒ X → Prog H (Γ × X) B → Prog H Γ B
+  -- Embarrassingly parallel pure loop: evaluates b independently at
+  -- index 0 .. n-1 and stacks the results into a tensor of shape n × S.
+  -- Emits scf.forall (sequential under --scf-forall-to-for, multi-core
+  -- under OpenMP, or GPU blocks under the GPU pipeline).
+  parFor   : (n : ℕ) (S : Prod) (s : Scalar) → (Γ × Index) ⇒ ‵ tensor S s →
+             Prog H (Γ × ‵ tensor (ι n ⊗ S) s) B → Prog H Γ B
 
 ------------------------------------------------------------------------
 -- Freyd structure
@@ -94,6 +100,7 @@ pre f (if c t e k)       = if (c ∘ f) (pre f t) (pre f e) (pre (f ⁂ id) k)
 pre f (while i c b k)    = while (i ∘ f) (c ∘ (f ⁂ id)) (pre (f ⁂ id) b) (pre (f ⁂ id) k)
 pre f (withFile p m b k) = withFile p m (pre f b) (pre (f ⁂ id) k)
 pre f (share g k)        = share (g ∘ f) (pre (f ⁂ id) k)
+pre f (parFor n S s b k) = parFor n S s (b ∘ (f ⁂ id)) (pre (f ⁂ id) k)
 
 -- Kleisli composition: run p, then q on its result.
 infixr 1 _>=>_
@@ -105,6 +112,7 @@ if c t e k       >=> q = if c t e (k >=> q)
 while i c b k    >=> q = while i c b (k >=> q)
 withFile p m b k >=> q = withFile p m b (k >=> q)
 share g k        >=> q = share g (k >=> q)
+parFor n S s b k >=> q = parFor n S s b (k >=> q)
 
 -- Strength: keep (a view g of) the context alongside the result.
 keep : Δ ⇒ Γ → Prog H Δ B → Prog H Δ (Γ × B)
@@ -115,6 +123,7 @@ keep g (if c t e k)       = if c t e (keep (g ∘ π₁) k)
 keep g (while i c b k)    = while i c b (keep (g ∘ π₁) k)
 keep g (withFile p m b k) = withFile p m b (keep (g ∘ π₁) k)
 keep g (share h k)        = share h (keep (g ∘ π₁) k)
+keep g (parFor n S s b k) = parFor n S s b (keep (g ∘ π₁) k)
 
 -- Monadic bind: run p, then k with the context and p's result.
 infixr 1 _>>=ᴾ_
@@ -146,6 +155,9 @@ writeBinTᴾ j S s f = call (writeBinT j S s) f (ret π₂)
 
 readBinTᴾ : Fin H → ∀ S s → Prog H Γ (‵ tensor S s)
 readBinTᴾ j S s = call (readBinT j S s) ! (ret π₂)
+
+parForᴾ : (n : ℕ) (S : Prod) (s : Scalar) → (Γ × Index) ⇒ ‵ tensor S s → Prog H Γ (‵ tensor (ι n ⊗ S) s)
+parForᴾ n S s b = parFor n S s b (ret π₂)
 
 skip : Prog H Γ 𝟙
 skip = ret !

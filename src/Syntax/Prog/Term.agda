@@ -44,7 +44,7 @@ open import Data.Nat.Base using (ℕ; zero; suc; _∸_; _<ᵇ_)
 open import Data.String.Base using (String)
 
 open import Syntax.Ty using (Obj; 𝟙; _×_; ‵_; tensor; scalar; Scalar)
-open import Linear.Prod using (Prod)
+open import Linear.Prod using (Prod; ι; _⊗_)
 open import Syntax.Term Σ
 import Syntax.Prog Σ as Pr
 open Pr public using (Out; stdout; stderr; file; Mode; read; write; append; Index; Bit)
@@ -66,7 +66,9 @@ data Pg : ℕ → Cx → Obj → Set where
   ifᵖ    : Tm Γ Bit → Pg H Γ Y → Pg H Γ Y → Pg H (Γ ▸ Y) B → Pg H Γ B
   whileᵖ : Tm Γ X → Tm (Γ ▸ X) Bit → Pg H (Γ ▸ X) X → Pg H (Γ ▸ X) B → Pg H Γ B
   fileᵖ  : String → Mode → Pg (suc H) Γ Y → Pg H (Γ ▸ Y) B → Pg H Γ B
-  shareᵖ : Tm Γ X → Pg H (Γ ▸ X) B → Pg H Γ B
+  shareᵖ  : Tm Γ X → Pg H (Γ ▸ X) B → Pg H Γ B
+  parForᵖ : (n : ℕ) (S : Prod) (s : Scalar) → Tm (Γ ▸ Index) (‵ tensor S s) →
+            Pg H (Γ ▸ ‵ tensor (ι n ⊗ S) s) B → Pg H Γ B
 
 compileᴾ : Pg H Γ B → Pr.Prog H ⟪ Γ ⟫ B
 compileᴾ (retᵖ t)           = Pr.ret (compile t)
@@ -76,6 +78,7 @@ compileᴾ (ifᵖ c t e k)      = Pr.if (compile c) (compileᴾ t) (compileᴾ e
 compileᴾ (whileᵖ i c b k)   = Pr.while (compile i) (compile c) (compileᴾ b) (compileᴾ k)
 compileᴾ (fileᵖ p m b k)    = Pr.withFile p m (compileᴾ b) (compileᴾ k)
 compileᴾ (shareᵖ e k)       = Pr.share (compile e) (compileᴾ k)
+compileᴾ (parForᵖ n S s b k) = Pr.parFor n S s (compile b) (compileᴾ k)
 
 ------------------------------------------------------------------------
 -- Renaming, and a program used as a step
@@ -88,6 +91,7 @@ renameᴾ ρ (ifᵖ c t e k)    = ifᵖ (rename ρ c) (renameᴾ ρ t) (rename�
 renameᴾ ρ (whileᵖ i c b k) = whileᵖ (rename ρ i) (rename (ext ρ) c) (renameᴾ (ext ρ) b) (renameᴾ (ext ρ) k)
 renameᴾ ρ (fileᵖ p m b k)  = fileᵖ p m (renameᴾ ρ b) (renameᴾ (ext ρ) k)
 renameᴾ ρ (shareᵖ e k)     = shareᵖ (rename ρ e) (renameᴾ (ext ρ) k)
+renameᴾ ρ (parForᵖ n S s b k) = parForᵖ n S s (rename (ext ρ) b) (renameᴾ (ext ρ) k)
 
 -- Run p, then k with p's result: at each final `retᵖ t` of p (in an
 -- extension Γ′ of Γ, reached by ρ), the value t is shared and k runs
@@ -102,6 +106,7 @@ private
   bindᴾ ρ (whileᵖ i c b k) q = whileᵖ i c b (bindᴾ (λ v → there (ρ v)) k q)
   bindᴾ ρ (fileᵖ p m b k)  q = fileᵖ p m b (bindᴾ (λ v → there (ρ v)) k q)
   bindᴾ ρ (shareᵖ e k)     q = shareᵖ e (bindᴾ (λ v → there (ρ v)) k q)
+  bindᴾ ρ (parForᵖ n S s b k) q = parForᵖ n S s b (bindᴾ (λ v → there (ρ v)) k q)
 
 ------------------------------------------------------------------------
 -- Steps: each binds its result, in do notation
@@ -208,6 +213,13 @@ while {Γ = Γ} {X = X} i c b =
 
 if_then_else_ : Tm Γ Bit → Pg H Γ Y → Pg H Γ Y → Step H Γ Y
 if c then t else e = step (ifᵖ c t e)
+
+-- Embarrassingly parallel pure loop over n indices; emits scf.forall.
+parFor : (n : ℕ) (S : Prod) (s : Scalar) →
+         (Var (Γ ▸ Index) Index → Tm (Γ ▸ Index) (‵ tensor S s)) →
+         Step H Γ (‵ tensor (ι n ⊗ S) s)
+parFor {Γ = Γ} n S s b =
+  step (parForᵖ n S s (b (λ {Δ} {ok} → bound {Γ} {Index} {Δ} {ok})))
 
 ------------------------------------------------------------------------
 -- Helpers generic in the context (so with `var here`, not names)
