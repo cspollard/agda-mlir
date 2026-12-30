@@ -229,7 +229,20 @@ printIota (scatterAdd s t n Y Z) (‵ v , ‵ i) (‵ r) =
   (r <> "_init = tensor.empty() : " <> tO)
   ∷ (r <> "_zero = arith.constant " <> literal s 0 <> " : " <> sc)
   ∷ (r <> "_fill = linalg.fill ins(" <> r <> "_zero : " <> sc <> ") outs(" <> r <> "_init : " <> tO <> ") -> " <> tO)
-  ∷ foldLoops (dimsᴾ Y List.++ dimsᴾ Z) 0 r (r <> "_fill") []
+  ∷ (r <> " = linalg.generic {indexing_maps = [" <> mapV <> ", " <> mapI <> ", " <> mapO
+       <> "], iterator_types = [" <> intersperse ", " iters
+       <> "]} ins(" <> v <> ", " <> i <> " : " <> tV <> ", " <> tI
+       <> ") outs(" <> r <> "_fill : " <> tO <> ") {")
+  ∷ ("^bb0(" <> r <> "_v: " <> sc <> ", " <> r <> "_ix: " <> tc <> ", " <> r <> "_acc: " <> sc <> "):")
+  ∷ ("  " <> r <> "_k = linalg.index 0 : index")
+  ∷ ("  " <> r <> "_u = arith.index_castui " <> r <> "_ix : " <> tc <> " to index")
+  ∷ ("  " <> r <> "_n = arith.constant " <> showℕ n <> " : index")
+  ∷ ("  " <> r <> "_j = arith.minui " <> r <> "_u, " <> r <> "_n : index")
+  ∷ ("  " <> r <> "_eq = arith.cmpi eq, " <> r <> "_j, " <> r <> "_k : index")
+  ∷ ("  " <> r <> "_inc = arith.select " <> r <> "_eq, " <> r <> "_v, " <> r <> "_zero : " <> sc)
+  ∷ ("  " <> r <> "_s = " <> addOp <> " " <> r <> "_acc, " <> r <> "_inc : " <> sc)
+  ∷ ("  linalg.yield " <> r <> "_s : " <> sc)
+  ∷ ("} -> " <> tO) ∷ []
   where
     import Data.List.Base as List
     open import Data.String.Base using (intersperse)
@@ -239,39 +252,19 @@ printIota (scatterAdd s t n Y Z) (‵ v , ‵ i) (‵ r) =
     tV = showTy (TTy (Y ⊗ Z) s)
     tI = showTy (TTy Y t)
     addOp = if isFloat s then "arith.addf" else "arith.addi"
-    indent : List String → List String
-    indent = List.map ("  " <>_)
-
-    inner : String → String → List String → List String
-    inner outName acc ivs =
-      (r <> "_ix = tensor.extract " <> i <> "[" <> intersperse ", " yIvs <> "] : " <> tI)
-      ∷ (r <> "_u = arith.index_castui " <> r <> "_ix : " <> tc <> " to index")
-      ∷ (r <> "_n = arith.constant " <> showℕ n <> " : index")
-      ∷ (r <> "_j = arith.minui " <> r <> "_u, " <> r <> "_n : index")
-      ∷ (r <> "_v = tensor.extract " <> v <> "[" <> intersperse ", " ivs <> "] : " <> tV)
-      ∷ (r <> "_c = tensor.extract " <> acc <> "[" <> intersperse ", " ((r <> "_j") ∷ zIvs) <> "] : " <> tO)
-      ∷ (r <> "_s = " <> addOp <> " " <> r <> "_c, " <> r <> "_v : " <> sc)
-      ∷ (outName <> " = tensor.insert " <> r <> "_s into " <> acc <> "[" <> intersperse ", " ((r <> "_j") ∷ zIvs) <> "] : " <> tO)
-      ∷ []
-      where
-        yIvs = List.take (rank Y) ivs
-        zIvs = List.drop (rank Y) ivs
-
-    foldLoops : List ℕ → ℕ → String → String → List String → List String
-    foldLoops []       _ outName acc ivs = inner outName acc (List.reverse ivs)
-    foldLoops (d ∷ ds) k outName acc ivs =
-      (r <> "_lb" <> sk <> " = arith.constant 0 : index")
-      ∷ (r <> "_ub" <> sk <> " = arith.constant " <> showℕ d <> " : index")
-      ∷ (r <> "_st" <> sk <> " = arith.constant 1 : index")
-      ∷ (outName <> " = scf.for " <> iv <> " = " <> r <> "_lb" <> sk <> " to " <> r <> "_ub" <> sk
-         <> " step " <> r <> "_st" <> sk <> " iter_args(" <> a <> " = " <> acc <> ") -> (" <> tO <> ") {")
-      ∷ indent (foldLoops ds (suc k) nextRes a (iv ∷ ivs) List.++ ("scf.yield " <> nextRes <> " : " <> tO) ∷ [])
-      List.++ ("}" ∷ [])
-      where
-        sk = showℕ k
-        iv = r <> "_i" <> sk
-        a  = r <> "_a" <> sk
-        nextRes = r <> "_w" <> sk
+    rz = rank Z
+    ry = rank Y
+    dim : ℕ → String
+    dim k = "d" <> showℕ k
+    allD = List.map dim (List.upTo (suc (rz + ry)))
+    zD   = List.map (λ k → dim (suc k)) (List.upTo rz)
+    yD   = List.map (λ k → dim (suc rz + k)) (List.upTo ry)
+    amap : List String → String
+    amap res = "affine_map<(" <> intersperse ", " allD <> ") -> (" <> intersperse ", " res <> ")>"
+    mapV = amap (yD List.++ zD)
+    mapI = amap yD
+    mapO = amap ("d0" ∷ zD)
+    iters = List.replicate (suc rz) "\"parallel\"" List.++ List.replicate ry "\"reduction\""
 printIota (slice s lo m hi Z) (‵ x) (‵ r) =
   (r <> " = tensor.extract_slice " <> x <> "[" <> intersperse ", " (showℕ lo ∷ zeros) <> "] ["
      <> intersperse ", " (showℕ m ∷ List.map showℕ dz) <> "] ["

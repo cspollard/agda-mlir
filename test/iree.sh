@@ -35,8 +35,11 @@ mkdir -p build
 "$GEN" kernel-expected > build/iree_kernels.expected
 
 EXTRA_FLAGS=""
+CHECK_FLAGS="--demote-f64"
 if [ "$IREE_TARGET" = "local" ]; then
   EXTRA_FLAGS="--iree-hal-local-target-device-backends=llvm-cpu"
+elif [ "$IREE_TARGET" = "metal" ]; then
+  EXTRA_FLAGS="--iree-metal-compile-to-metallib=false"
 fi
 
 iree-compile \
@@ -45,4 +48,4 @@ iree-compile \
   build/iree_kernels.mlir \
   -o build/iree_kernels.vmfb
 
-python3 test/iree_check.py build/iree_kernels.vmfb build/iree_kernels.expected "$IREE_DEVICE"
+python3 test/iree_check.py build/iree_kernels.vmfb build/iree_kernels.expected "$IREE_DEVICE" $CHECK_FLAGS

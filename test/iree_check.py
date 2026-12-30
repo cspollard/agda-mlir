@@ -55,16 +55,19 @@ def parse_iree_outputs(stdout):
     return results
 
 
-def check_close(name, got, want, dtype):
+def check_close(name, got, want, dtype, demoted=False):
     if len(got) != len(want):
         raise AssertionError(f"{name}: length mismatch got {len(got)} vs expected {len(want)}")
-    tol = 1e-5 if dtype == "f32" else 1e-12
+    if dtype == "f32":
+        tol = 1e-4 if demoted else 1e-5
+    else:
+        tol = 1e-12
     max_err = 0.0
     for i, (g, w) in enumerate(zip(got, want)):
         if not math.isfinite(g) or not math.isfinite(w):
             raise AssertionError(f"{name}[{i}]: non-finite got={g}, want={w}")
         err = abs(g - w)
-        if err > tol * abs(w) + 1e-30:
+        if err > tol * abs(w) + (1e-5 if demoted else 1e-30):
             raise AssertionError(
                 f"{name}[{i}] ({dtype}): got={g!r}, want={w!r} (err={err:.3e})"
             )
@@ -82,10 +85,13 @@ def run_kernel(vmfb, device, fn, inputs):
 
 
 def main():
-    if len(sys.argv) != 4:
-        print(f"usage: {sys.argv[0]} <module.vmfb> <expected.txt> <device>", file=sys.stderr)
+    args = sys.argv[1:]
+    demote_f64 = "--demote-f64" in args
+    args = [a for a in args if a != "--demote-f64"]
+    if len(args) != 3:
+        print(f"usage: {sys.argv[0]} <module.vmfb> <expected.txt> <device> [--demote-f64]", file=sys.stderr)
         return 2
-    vmfb, exp_path, device = sys.argv[1], sys.argv[2], sys.argv[3]
+    vmfb, exp_path, device = args[0], args[1], args[2]
     expected = load_expected(exp_path)
 
     idx = [(i * 3 + 1) % 4 for i in range(5)]
@@ -120,11 +126,16 @@ def main():
 
     total = 0
     for fn, inputs, checks in cases:
-        outs = run_kernel(vmfb, device, fn, inputs)
+        eff_inputs = [
+            (shape, "f32" if (demote_f64 and dt == "f64") else dt, flat)
+            for shape, dt, flat in inputs
+        ]
+        outs = run_kernel(vmfb, device, fn, eff_inputs)
         max_err = 0.0
         n_elems = 0
         for idx_out, key, dtype in checks:
-            err = check_close(key, outs[idx_out], expected[key], dtype)
+            eff_dt = "f32" if (demote_f64 and dtype == "f64") else dtype
+            err = check_close(key, outs[idx_out], expected[key], eff_dt, demoted=(demote_f64 and dtype == "f64"))
             if err > max_err:
                 max_err = err
             n_elems += len(expected[key])

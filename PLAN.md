@@ -325,9 +325,12 @@ adds one should add an entry.
   uses a pure Agda non-alternating series / continued fraction accurate
   to ~1e-16; `math.log1p` and `math.expm1` use stabilized double-precision
   formulas in the oracle. For `scatterAdd` (`Signature.Iota`), entries
-  mapping to the same output index are accumulated in the sequential
-  `scf.for` loop order rather than the reference semantics' sum order
-  (and out-of-range unsigned indices clamp to `n`, matching `gather`).
+  mapping to the same output index are accumulated by a pure
+  `linalg.generic` reduction over `Y` with masked `arith.select` (and
+  out-of-range unsigned indices clamp to `n`, matching `gather`). Under
+  IREE (`make test-iree`), `f64` inputs/outputs are demoted to `f32` by
+  default (required on Apple Silicon Metal GPUs, which lack hardware
+  `f64`).
   Measured (`make test-rng`): the oracle (Agda's
   `Float`, whose functions are GHC's calls into the same libm) agrees
   with emitted f64 Box–Muller samples bit for bit, and with f32 ones
