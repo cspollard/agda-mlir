@@ -63,7 +63,8 @@ open import Signature.Arith using (S; add; mul; const; isFloat)
 open import Signature.Real using (Body)
 open import Signature.Cmp using (Cmp; lt; cast; castable)
 open import Signature.Linalg
-open import Signature.Iota using (Iota; iota; uitofpᵀ; scalarᵀ; gather)
+open import Data.Fin.Base using (splitAt)
+open import Signature.Iota using (Iota; iota; uitofpᵀ; scalarᵀ; gather; scatterAdd; slice; pad; concat; reshape; sliceIx; reshapeIx; concatPick)
 open import Signature.Full using (Σ)
 
 private
@@ -153,6 +154,13 @@ Tᴳ (inj₂ (inj₂ (uitofpᵀ s t Z)))         _ _ _ = Sm.0# t
 Tᴳ (inj₂ (inj₂ (scalarᵀ s)))             _ _ _ = Sm.0# s
 Tᴳ (inj₂ (inj₂ (gather s t n Y Z)))      (_ , i) (vx , _) (y , z) =
   vx (Signature.Real.BitOps.clampᵇ (RealOps.bits ops) t n (i y) , z)
+Tᴳ (inj₂ (inj₂ (scatterAdd s t n Y Z)))  (_ , i) (vv , _) =
+  Linear.Einsum.Base.scatterᶠ (Raw s) (λ { (y , z) → Signature.Real.BitOps.clampᵇ (RealOps.bits ops) t n (i y) , z }) vv
+Tᴳ (inj₂ (inj₂ (slice s lo m hi Z)))     _       vx       (i , z) = vx (sliceIx lo m hi i , z)
+Tᴳ (inj₂ (inj₂ (pad s lo m hi Z)))       _       vx               =
+  Linear.Einsum.Base.scatterᶠ (Raw s) (λ { (i , z) → sliceIx lo m hi i , z }) vx
+Tᴳ (inj₂ (inj₂ (concat s m n Z)))        _       (vx , vy) (i , z) = concatPick vx vy (splitAt m i) z
+Tᴳ (inj₂ (inj₂ (reshape s S T {eq})))    _       vx       t       = vx (reshapeIx S T eq t)
 
 Defᴳ : ∀ {A B} → Σ A B → ⟦ A ⟧ₒ → Set ℓ₂
 Defᴳ (inj₁ (inj₁ g))                       = BS.Defᴳ g

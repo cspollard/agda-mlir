@@ -55,6 +55,19 @@ module Float (s : Scalar) .(fl : True (isFloat s)) where
   sin x  = B.op (inj₂ (Re.sin s {fl})) x
   cos x  = B.op (inj₂ (Re.cos s {fl})) x
 
+  tanh log1p expm1 absf erf floor ceil : B.Tm Γ (S s) → B.Tm Γ (S s)
+  tanh x  = B.op (inj₂ (Re.tanh s {fl})) x
+  log1p x = B.op (inj₂ (Re.log1p s {fl})) x
+  expm1 x = B.op (inj₂ (Re.expm1 s {fl})) x
+  absf x  = B.op (inj₂ (Re.absf s {fl})) x
+  erf x   = B.op (inj₂ (Re.erf s {fl})) x
+  floor x = B.op (inj₂ (Re.floor s {fl})) x
+  ceil x  = B.op (inj₂ (Re.ceil s {fl})) x
+
+  powf atan2 : B.Tm Γ (S s) → B.Tm Γ (S s) → B.Tm Γ (S s)
+  powf x y  = B.op (inj₂ (Re.powf s {fl})) (x B., y)
+  atan2 y x = B.op (inj₂ (Re.atan2 s {fl})) (y B., x)
+
 _-_ _/_ max : .{fl : True (isFloat s)} → B.Tm Γ (S s) → B.Tm Γ (S s) → B.Tm Γ (S s)
 _-_ {fl = fl} = Float._-_ _ fl
 _/_ {fl = fl} = Float._/_ _ fl
@@ -70,6 +83,19 @@ sqrt sin cos : .{fl : True (isFloat s)} → B.Tm Γ (S s) → B.Tm Γ (S s)
 sqrt {fl = fl} = Float.sqrt _ fl
 sin {fl = fl}  = Float.sin _ fl
 cos {fl = fl}  = Float.cos _ fl
+
+tanh log1p expm1 absf erf floor ceil : .{fl : True (isFloat s)} → B.Tm Γ (S s) → B.Tm Γ (S s)
+tanh {fl = fl}  = Float.tanh _ fl
+log1p {fl = fl} = Float.log1p _ fl
+expm1 {fl = fl} = Float.expm1 _ fl
+absf {fl = fl}  = Float.absf _ fl
+erf {fl = fl}   = Float.erf _ fl
+floor {fl = fl} = Float.floor _ fl
+ceil {fl = fl}  = Float.ceil _ fl
+
+powf atan2 : .{fl : True (isFloat s)} → B.Tm Γ (S s) → B.Tm Γ (S s) → B.Tm Γ (S s)
+powf {fl = fl}  = Float.powf _ fl
+atan2 {fl = fl} = Float.atan2 _ fl
 
 lit : ∀ {s} → ℕ → B.Tm Γ (S s)
 lit {s = s} n = B.op (inj₁ (Ar.const s n)) B.⟨⟩

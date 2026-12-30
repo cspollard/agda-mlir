@@ -29,7 +29,8 @@ import Signature.Real
 open import Signature.Cmp as Cmp using (Cmp)
 open import Signature.Linalg using (Linalg; map; reduce; mapReduce; scatterᵃ)
 import Signature.Linalg
-open import Signature.Iota using (Iota; iota; uitofpᵀ; scalarᵀ; gather)
+open import Data.Nat.Base using (suc; _+_)
+open import Signature.Iota using (Iota; iota; uitofpᵀ; scalarᵀ; gather; scatterAdd; slice; pad; concat; reshape)
 import Signature.Iota
 open import Linear.Index using (ι; 𝟏; _⊗_)
 
@@ -66,3 +67,8 @@ memo {S} {s} t = fromTable {S} {s} (tabulate (λ i → t (fromFin ⌜ S ⌝ i)))
 ⟦ inj₂ (inj₂ g@(uitofpᵀ s t Z))                ⟧ᴳ x = memo {Z} {t} (IotaR.⟦ g ⟧ᴳ x)
 ⟦ inj₂ (inj₂ g@(scalarᵀ s))                    ⟧ᴳ x = IotaR.⟦ g ⟧ᴳ x
 ⟦ inj₂ (inj₂ g@(gather s t n Y Z))             ⟧ᴳ x = memo {Y ⊗ Z} {s} (IotaR.⟦ g ⟧ᴳ x)
+⟦ inj₂ (inj₂ g@(scatterAdd s t n Y Z))         ⟧ᴳ x = memo {ι (suc n) ⊗ Z} {s} (IotaR.⟦ g ⟧ᴳ x)
+⟦ inj₂ (inj₂ g@(slice s lo m hi Z))            ⟧ᴳ x = memo {ι m ⊗ Z} {s} (IotaR.⟦ g ⟧ᴳ x)
+⟦ inj₂ (inj₂ g@(pad s lo m hi Z))              ⟧ᴳ x = memo {ι (lo + (m + hi)) ⊗ Z} {s} (IotaR.⟦ g ⟧ᴳ x)
+⟦ inj₂ (inj₂ g@(concat s m n Z))               ⟧ᴳ x = memo {ι (m + n) ⊗ Z} {s} (IotaR.⟦ g ⟧ᴳ x)
+⟦ inj₂ (inj₂ g@(reshape s S T))                ⟧ᴳ x = memo {T} {s} (IotaR.⟦ g ⟧ᴳ x)

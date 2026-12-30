@@ -79,3 +79,14 @@ module _ (s : Scalar) .(fl : True (isFloat s)) where
   -- x ≳ 88 at f32).
   softplus : ∀ {Γ} → B.Tm Γ (S s) → B.Tm Γ (S s)
   softplus x = Su.max {fl = fl} x (lit 0) + log (lit 1 + exp (neg (abs x)))
+
+  -- GELU: 0.5 · x · (1 + erf (x / √2)), using math.erf.
+  gelu : ∀ {Γ} → B.Tm Γ (S s) → B.Tm Γ (S s)
+  gelu x = (lit 1 / lit 2) * x * (lit 1 + Su.Float.erf s fl (x / Su.Float.sqrt s fl (lit 2)))
+
+  -- Numerically accurate softplus and ELU using math.log1p and math.expm1.
+  softplusAccurate : ∀ {Γ} → B.Tm Γ (S s) → B.Tm Γ (S s)
+  softplusAccurate x = Su.max {fl = fl} x (lit 0) + Su.Float.log1p s fl (exp (neg (Su.Float.absf s fl x)))
+
+  eluAccurate : ℕ → ℕ → ∀ {Γ} → B.Tm Γ (S s) → B.Tm Γ (S s)
+  eluAccurate p q x = Su.max {fl = fl} x (lit 0) + (lit p / lit q) * Su.Float.expm1 s fl (min x (lit 0))

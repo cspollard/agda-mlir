@@ -53,7 +53,7 @@ PAR_SCHEDULE_PIPELINE := --transform-preload-library=transform-library-paths=$(P
 LINALG_PIPELINE := $(FUSE_PIPELINE) $(SCHEDULE_PIPELINE) \
   '--one-shot-bufferize=bufferize-function-boundaries allow-return-allocs-from-loops' --buffer-deallocation-pipeline \
   --convert-linalg-to-loops --convert-vector-to-scf=full-unroll=true --convert-scf-to-cf --expand-strided-metadata --lower-affine \
-  --finalize-memref-to-llvm --convert-vector-to-llvm --convert-math-to-llvm --convert-arith-to-llvm \
+  --finalize-memref-to-llvm --convert-math-to-libm --convert-vector-to-llvm --convert-math-to-llvm --convert-arith-to-llvm \
   --convert-index-to-llvm --convert-func-to-llvm --convert-cf-to-llvm --convert-ub-to-llvm \
   --reconcile-unrealized-casts
 LINALG_PAR_PIPELINE := $(FUSE_PIPELINE) $(PAR_SCHEDULE_PIPELINE) \
@@ -61,7 +61,7 @@ LINALG_PAR_PIPELINE := $(FUSE_PIPELINE) $(PAR_SCHEDULE_PIPELINE) \
   --convert-linalg-to-loops --convert-vector-to-scf=full-unroll=true \
   --scf-forall-to-parallel --convert-scf-to-openmp --canonicalize --convert-scf-to-cf \
   --expand-strided-metadata --lower-affine \
-  --finalize-memref-to-llvm --convert-vector-to-llvm --convert-math-to-llvm --convert-arith-to-llvm \
+  --finalize-memref-to-llvm --convert-math-to-libm --convert-vector-to-llvm --convert-math-to-llvm --convert-arith-to-llvm \
   --convert-index-to-llvm --convert-func-to-llvm --convert-cf-to-llvm --convert-openmp-to-llvm --convert-ub-to-llvm \
   --reconcile-unrealized-casts
 

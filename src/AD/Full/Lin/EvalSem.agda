@@ -28,9 +28,12 @@ open import Data.Bool.Base using () renaming (T to True)
 import Data.Bool.Base
 open import Data.List.Base using (List; []; _∷_; _++_)
 open import Data.Maybe.Base using (Maybe; just; nothing; _>>=_)
-open import Data.Nat.Base using (suc)
+open import Data.Fin.Base using (Fin; _↑ˡ_; _↑ʳ_; splitAt)
+open import Data.Nat.Base using (ℕ; suc; _+_)
+open import Data.Nat.Properties using (+-identityʳ)
+open import Signature.Iota using (sliceIx; reshapeIx; concatPick)
 open import Data.Product.Base using (_,_; proj₁; proj₂) renaming (_×_ to _∧ₚ_)
-open import Data.Sum.Base using (inj₁; inj₂)
+open import Data.Sum.Base using (_⊎_; inj₁; inj₂)
 open import Data.Unit.Polymorphic.Base using (⊤; tt)
 import Data.Unit.Base as U
 open import Level using (lift)
@@ -380,7 +383,104 @@ evI-sem (lgatherIx i1 t n Y Z)      p x v′ v e = tt
 evI-sem (lgatherIx i32 t n Y Z)     p x v′ v e = tt
 evI-sem (lgatherIx i64 t n Y Z)     p x v′ v e = tt
 evI-sem (lgatherIx index t n Y Z)   p x v′ v e = tt
-evI-sem (lscatterIx s t n Y Z)      p = tt
+evI-sem (lscatterIx f32 t n Y Z {w}) p x v′ v e =
+  scat-cong f32 (FA.φ t n (proj₂ (⟦ p ⟧ x))) (FA.φ t n (proj₂ (⟦ p ⟧ x))) (λ _ → refl) e
+  , eq-zero (TanO (Tsr Y t)) {𝟙} tt
+evI-sem (lscatterIx f64 t n Y Z {w}) p x v′ v e =
+  scat-cong f64 (FA.φ t n (proj₂ (⟦ p ⟧ x))) (FA.φ t n (proj₂ (⟦ p ⟧ x))) (λ _ → refl) e
+  , eq-zero (TanO (Tsr Y t)) {𝟙} tt
+evI-sem (lscatterIx i1 t n Y Z)     p x v′ v e = tt , eq-zero (TanO (Tsr Y t)) {𝟙} tt
+evI-sem (lscatterIx i32 t n Y Z)    p x v′ v e = tt , eq-zero (TanO (Tsr Y t)) {𝟙} tt
+evI-sem (lscatterIx i64 t n Y Z)    p x v′ v e = tt , eq-zero (TanO (Tsr Y t)) {𝟙} tt
+evI-sem (lscatterIx index t n Y Z)  p x v′ v e = tt , eq-zero (TanO (Tsr Y t)) {𝟙} tt
+evI-sem (lslice f32 lo m hi Z)      p x v′ v e = λ { (i , z) → e (sliceIx lo m hi i , z) }
+evI-sem (lslice f64 lo m hi Z)      p x v′ v e = λ { (i , z) → e (sliceIx lo m hi i , z) }
+evI-sem (lslice i1 lo m hi Z)       p x v′ v e = tt
+evI-sem (lslice i32 lo m hi Z)      p x v′ v e = tt
+evI-sem (lslice i64 lo m hi Z)      p x v′ v e = tt
+evI-sem (lslice index lo m hi Z)    p x v′ v e = tt
+evI-sem (lpad f32 lo m hi Z)        p x v′ v e =
+  scat-cong f32 (λ { (i , z) → sliceIx lo m hi i , z }) (λ { (i , z) → sliceIx lo m hi i , z }) (λ _ → refl) e
+evI-sem (lpad f64 lo m hi Z)        p x v′ v e =
+  scat-cong f64 (λ { (i , z) → sliceIx lo m hi i , z }) (λ { (i , z) → sliceIx lo m hi i , z }) (λ _ → refl) e
+evI-sem (lpad i1 lo m hi Z)         p x v′ v e = tt
+evI-sem (lpad i32 lo m hi Z)        p x v′ v e = tt
+evI-sem (lpad i64 lo m hi Z)        p x v′ v e = tt
+evI-sem (lpad index lo m hi Z)      p x v′ v e = tt
+evI-sem (lconcat f32 m n Z)         p x (u′ , w′) (u , w) (e₁ , e₂) = λ { (i , z) → pick (splitAt m i) z }
+  where
+    pick : (s′ : Fin m ⊎ Fin n) (z : P Z) → concatPick u′ w′ s′ z ≡ concatPick u w s′ z
+    pick (inj₁ a) z = e₁ (a , z)
+    pick (inj₂ b) z = e₂ (b , z)
+evI-sem (lconcat f64 m n Z)         p x (u′ , w′) (u , w) (e₁ , e₂) = λ { (i , z) → pick (splitAt m i) z }
+  where
+    pick : (s′ : Fin m ⊎ Fin n) (z : P Z) → concatPick u′ w′ s′ z ≡ concatPick u w s′ z
+    pick (inj₁ a) z = e₁ (a , z)
+    pick (inj₂ b) z = e₂ (b , z)
+evI-sem (lconcat i1 m n Z)          p x v′ v e = tt
+evI-sem (lconcat i32 m n Z)         p x v′ v e = tt
+evI-sem (lconcat i64 m n Z)         p x v′ v e = tt
+evI-sem (lconcat index m n Z)       p x v′ v e = tt
+evI-sem (lsplit f32 m n Z)          p x v′ v e =
+  (λ { (a , z) → e (a ↑ˡ n , z) })
+  , splitR f32 m n Z v′ v e
+  where
+    subst-zero : ∀ {a b} (eq : a ≡ b) → subst Fin (cong suc eq) Data.Fin.Base.zero ≡ Data.Fin.Base.zero
+    subst-zero refl = refl
+    subst-suc : ∀ {a b} (eq : a ≡ b) (x : Fin a) →
+                subst Fin (cong suc eq) (Data.Fin.Base.suc x) ≡ Data.Fin.Base.suc (subst Fin eq x)
+    subst-suc refl _ = refl
+    ↑ˡ0-id : ∀ {k} (b : Fin k) → subst Fin (+-identityʳ k) (b ↑ˡ 0) ≡ b
+    ↑ˡ0-id {suc _} Data.Fin.Base.zero    = subst-zero (+-identityʳ _)
+    ↑ˡ0-id {suc _} (Data.Fin.Base.suc b) =
+      trans (subst-suc (+-identityʳ _) (b ↑ˡ 0)) (cong Data.Fin.Base.suc (↑ˡ0-id b))
+    splitR : ∀ s m n Z (v′ v : P (ι (m + n) ⊗ Z) → Car s) → (∀ p → v′ p ≡ v p) →
+             ∀ bz → ⟦ subst (λ k → Tsr (ι (m + k) ⊗ Z) s ⇒ Tsr (ι n ⊗ Z) s) (+-identityʳ n)
+                            (gen (inj₂ (inj₂ (Signature.Iota.slice s m n 0 Z)))) ⟧ v′ bz
+                    ≡ v (m ↑ʳ proj₁ bz , proj₂ bz)
+    splitR s m n Z v′ v e (b , z) =
+      trans (go (+-identityʳ n) v′) (trans (cong (λ j → v′ (m ↑ʳ j , z)) (↑ˡ0-id b)) (e (m ↑ʳ b , z)))
+      where
+        go : ∀ {k} (eq : n + 0 ≡ k) (w : P (ι (m + k) ⊗ Z) → Car s) →
+             ⟦ subst (λ j → Tsr (ι (m + j) ⊗ Z) s ⇒ Tsr (ι n ⊗ Z) s) eq
+                     (gen (inj₂ (inj₂ (Signature.Iota.slice s m n 0 Z)))) ⟧ w (b , z)
+             ≡ w (m ↑ʳ subst Fin eq (b ↑ˡ 0) , z)
+        go refl w = refl
+evI-sem (lsplit f64 m n Z)          p x v′ v e =
+  (λ { (a , z) → e (a ↑ˡ n , z) })
+  , splitR f64 m n Z v′ v e
+  where
+    subst-zero : ∀ {a b} (eq : a ≡ b) → subst Fin (cong suc eq) Data.Fin.Base.zero ≡ Data.Fin.Base.zero
+    subst-zero refl = refl
+    subst-suc : ∀ {a b} (eq : a ≡ b) (x : Fin a) →
+                subst Fin (cong suc eq) (Data.Fin.Base.suc x) ≡ Data.Fin.Base.suc (subst Fin eq x)
+    subst-suc refl _ = refl
+    ↑ˡ0-id : ∀ {k} (b : Fin k) → subst Fin (+-identityʳ k) (b ↑ˡ 0) ≡ b
+    ↑ˡ0-id {suc _} Data.Fin.Base.zero    = subst-zero (+-identityʳ _)
+    ↑ˡ0-id {suc _} (Data.Fin.Base.suc b) =
+      trans (subst-suc (+-identityʳ _) (b ↑ˡ 0)) (cong Data.Fin.Base.suc (↑ˡ0-id b))
+    splitR : ∀ s m n Z (v′ v : P (ι (m + n) ⊗ Z) → Car s) → (∀ p → v′ p ≡ v p) →
+             ∀ bz → ⟦ subst (λ k → Tsr (ι (m + k) ⊗ Z) s ⇒ Tsr (ι n ⊗ Z) s) (+-identityʳ n)
+                            (gen (inj₂ (inj₂ (Signature.Iota.slice s m n 0 Z)))) ⟧ v′ bz
+                    ≡ v (m ↑ʳ proj₁ bz , proj₂ bz)
+    splitR s m n Z v′ v e (b , z) =
+      trans (go (+-identityʳ n) v′) (trans (cong (λ j → v′ (m ↑ʳ j , z)) (↑ˡ0-id b)) (e (m ↑ʳ b , z)))
+      where
+        go : ∀ {k} (eq : n + 0 ≡ k) (w : P (ι (m + k) ⊗ Z) → Car s) →
+             ⟦ subst (λ j → Tsr (ι (m + j) ⊗ Z) s ⇒ Tsr (ι n ⊗ Z) s) eq
+                     (gen (inj₂ (inj₂ (Signature.Iota.slice s m n 0 Z)))) ⟧ w (b , z)
+             ≡ w (m ↑ʳ subst Fin eq (b ↑ˡ 0) , z)
+        go refl w = refl
+evI-sem (lsplit i1 m n Z)           p x v′ v e = tt , tt
+evI-sem (lsplit i32 m n Z)          p x v′ v e = tt , tt
+evI-sem (lsplit i64 m n Z)          p x v′ v e = tt , tt
+evI-sem (lsplit index m n Z)        p x v′ v e = tt , tt
+evI-sem (lreshape f32 S T {eq})     p x v′ v e = λ t → e (reshapeIx S T eq t)
+evI-sem (lreshape f64 S T {eq})     p x v′ v e = λ t → e (reshapeIx S T eq t)
+evI-sem (lreshape i1 S T)           p x v′ v e = tt
+evI-sem (lreshape i32 S T)          p x v′ v e = tt
+evI-sem (lreshape i64 S T)          p x v′ v e = tt
+evI-sem (lreshape index S T)        p x v′ v e = tt
 
 -- At an integer type the tuple of directions is all zero objects.
 intEq-i1 : ∀ Ss {a : ⟦ lobj (TanO (Ins Ss i1)) ⟧ₒ} {u : Vec (TanO (Ins Ss i1))} → Eq (TanO (Ins Ss i1)) a u

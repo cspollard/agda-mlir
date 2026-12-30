@@ -33,7 +33,7 @@ open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl; cong;
 
 open import Syntax.Lin.Obj using (LObj; 𝟘; ⌈_⌉) renaming (_⊕_ to _⊕ˡ_)
 open import Signature.Arith using (S; add; mul; const; isFloat; isWord)
-open import Signature.Real using (module Reference; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp; select)
+open import Signature.Real using (module Reference; sub; div; max; ge; exp; log; sqrt; sin; cos; tanh; log1p; expm1; absf; erf; floor; ceil; powf; atan2; xori; shrui; shli; remui; uitofp; select)
 open import Syntax.Free Body as F hiding (Δ)
 import AD.Forward Body Body as Fwd
 open import AD.Forward.Body.Syntax using (Dᴳ; bodyD)
@@ -224,6 +224,15 @@ Dᴳ-ok (inj₂ (log s {fl}))  = byFloat (λ s .fl → Ok (inj₂ (log s {fl})))
 Dᴳ-ok (inj₂ (sqrt s {fl})) = byFloat (λ s .fl → Ok (inj₂ (sqrt s {fl}))) (λ _ _ _ → refl) (λ _ _ _ → refl) s fl
 Dᴳ-ok (inj₂ (sin s {fl}))  = byFloat (λ s .fl → Ok (inj₂ (sin s {fl}))) (λ _ _ _ → refl) (λ _ _ _ → refl) s fl
 Dᴳ-ok (inj₂ (cos s {fl}))  = byFloat (λ s .fl → Ok (inj₂ (cos s {fl}))) (λ _ _ _ → refl) (λ _ _ _ → refl) s fl
+Dᴳ-ok (inj₂ (tanh s {fl})) = byFloat (λ s .fl → Ok (inj₂ (tanh s {fl}))) (λ _ _ _ → refl) (λ _ _ _ → refl) s fl
+Dᴳ-ok (inj₂ (log1p s {fl})) = byFloat (λ s .fl → Ok (inj₂ (log1p s {fl}))) (λ _ _ _ → refl) (λ _ _ _ → refl) s fl
+Dᴳ-ok (inj₂ (expm1 s {fl})) = byFloat (λ s .fl → Ok (inj₂ (expm1 s {fl}))) (λ _ _ _ → refl) (λ _ _ _ → refl) s fl
+Dᴳ-ok (inj₂ (absf s {fl})) = byFloat (λ s .fl → Ok (inj₂ (absf s {fl}))) (λ _ _ _ → refl) (λ _ _ _ → refl) s fl
+Dᴳ-ok (inj₂ (erf s {fl}))  = byFloat (λ s .fl → Ok (inj₂ (erf s {fl}))) (λ _ _ _ → refl) (λ _ _ _ → refl) s fl
+Dᴳ-ok (inj₂ (floor s {fl})) = byFloat (λ s .fl → Ok (inj₂ (floor s {fl}))) (λ _ _ _ → refl) (λ _ _ _ → refl) s fl
+Dᴳ-ok (inj₂ (ceil s {fl})) = byFloat (λ s .fl → Ok (inj₂ (ceil s {fl}))) (λ _ _ _ → refl) (λ _ _ _ → refl) s fl
+Dᴳ-ok (inj₂ (powf s {fl})) = byFloat (λ s .fl → Ok (inj₂ (powf s {fl}))) (λ _ _ _ → refl) (λ _ _ _ → refl) s fl
+Dᴳ-ok (inj₂ (atan2 s {fl})) = byFloat (λ s .fl → Ok (inj₂ (atan2 s {fl}))) (λ _ _ _ → refl) (λ _ _ _ → refl) s fl
 Dᴳ-ok (inj₂ (xori s {w}))  = byWord (λ s .w → Ok (inj₂ (xori s {w}))) (λ _ _ _ → refl) (λ _ _ _ → refl) s w
 Dᴳ-ok (inj₂ (shrui s {w})) = byWord (λ s .w → Ok (inj₂ (shrui s {w}))) (λ _ _ _ → refl) (λ _ _ _ → refl) s w
 Dᴳ-ok (inj₂ (shli s {w}))  = byWord (λ s .w → Ok (inj₂ (shli s {w}))) (λ _ _ _ → refl) (λ _ _ _ → refl) s w

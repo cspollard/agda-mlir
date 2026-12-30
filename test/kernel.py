@@ -74,8 +74,8 @@ def make_input(values, shape, dtype):
     )
 
 
-def _read_and_free(mr, shape, dtype):
-    """Copy a returned MemRef into a Python list and free its heap allocation."""
+def _read_memref(mr, shape, dtype):
+    """Copy a returned MemRef into a Python list and return (values, allocated_ptr)."""
     n = 1
     for d in shape:
         n *= d
@@ -83,9 +83,7 @@ def _read_and_free(mr, shape, dtype):
     ptr = ctypes.cast(mr.aligned, ctypes.POINTER(ctype))
     offset = mr.offset
     out = [ptr[offset + i] for i in range(n)]
-    if mr.allocated:
-        _LIBC.free(mr.allocated)
-    return out
+    return out, mr.allocated
 
 
 def call_kernel(lib, name, inputs, out_specs):
@@ -97,25 +95,37 @@ def call_kernel(lib, name, inputs, out_specs):
     fn = getattr(lib, f"_mlir_ciface_{name}")
     keepalive = []
     in_mrs = []
+    in_ptrs = set()
     for vals, shape, dtype in inputs:
         buf, mr = make_input(vals, shape, dtype)
         keepalive.append(buf)
         in_mrs.append(mr)
+        if mr.allocated:
+            in_ptrs.add(mr.allocated)
 
     if len(out_specs) == 1:
         shape, dtype = out_specs[0]
         out_struct = memref_type(len(shape))()
         fn(ctypes.byref(out_struct), *[ctypes.byref(m) for m in in_mrs])
-        return [_read_and_free(out_struct, shape, dtype)]
+        vals, alloc = _read_memref(out_struct, shape, dtype)
+        if alloc and alloc not in in_ptrs:
+            _LIBC.free(alloc)
+        return [vals]
 
     fields = [(f"r{i}", memref_type(len(shape))) for i, (shape, _) in enumerate(out_specs)]
     ret_cls = type(f"RetStruct_{len(out_specs)}", (ctypes.Structure,), {"_fields_": fields})
     out_struct = ret_cls()
     fn(ctypes.byref(out_struct), *[ctypes.byref(m) for m in in_mrs])
-    return [
-        _read_and_free(getattr(out_struct, f"r{i}"), shape, dtype)
-        for i, (shape, dtype) in enumerate(out_specs)
-    ]
+    results = []
+    to_free = set()
+    for i, (shape, dtype) in enumerate(out_specs):
+        vals, alloc = _read_memref(getattr(out_struct, f"r{i}"), shape, dtype)
+        results.append(vals)
+        if alloc and alloc not in in_ptrs:
+            to_free.add(alloc)
+    for ptr in to_free:
+        _LIBC.free(ptr)
+    return results
 
 
 def _val(a, b, k):
@@ -190,8 +200,50 @@ def run_test(lib_path, expected_path):
     _check_close("grad_matmul_f64_0", g0, expected["grad_matmul_f64_0"], "f64")
     _check_close("grad_matmul_f64_1", g1, expected["grad_matmul_f64_1"], "f64")
 
-    total = len(out_mm) + len(out_sm) + len(out_dr) + len(g0) + len(g1)
-    print(f"ok: 4 C-ABI kernels ({total} output elements) agree with the oracle")
+    # 5. math_ops_f64 (tanh, log1p, expm1, absf, erf, floor, ceil, powf, atan2, gelu)
+    [out_math] = call_kernel(
+        lib,
+        "math_ops_f64",
+        [(_mk1(4, 3, 1), (4,), "f64"), (_mk1(4, 5, 2), (4,), "f64")],
+        [((4,), "f64")],
+    )
+    _check_close("math_ops_f64", out_math, expected["math_ops_f64"], "f64")
+
+    # 6. grad_math_f64 (reverse-mode AD of smooth math.* composite)
+    gm0, gm1 = call_kernel(
+        lib,
+        "grad_math_f64",
+        [(_mk1(4, 3, 1), (4,), "f64"), (_mk1(4, 5, 2), (4,), "f64")],
+        [((4,), "f64"), ((4,), "f64")],
+    )
+    _check_close("grad_math_f64_0", gm0, expected["grad_math_f64_0"], "f64")
+    _check_close("grad_math_f64_1", gm1, expected["grad_math_f64_1"], "f64")
+
+    # 7. grad_gather_f64 (reverse-mode AD through gather -> scatterAdd)
+    idx = [(i * 3 + 1) % 4 for i in range(5)]
+    gg0, _gg1 = call_kernel(
+        lib,
+        "grad_gather_f64",
+        [(_mk2(4, 2, 3, 1), (4, 2), "f64"), (idx, (5,), "i32")],
+        [((4, 2), "f64"), ((5,), "i32")],
+    )
+    _check_close("grad_gather_f64_0", gg0, expected["grad_gather_f64_0"], "f64")
+
+    # 8. grad_struct_f64 (reverse-mode AD through concat, pad, slice, reshape)
+    gs0, gs1 = call_kernel(
+        lib,
+        "grad_struct_f64",
+        [(_mk2(2, 3, 3, 1), (2, 3), "f64"), (_mk2(2, 3, 5, 2), (2, 3), "f64")],
+        [((2, 3), "f64"), ((2, 3), "f64")],
+    )
+    _check_close("grad_struct_f64_0", gs0, expected["grad_struct_f64_0"], "f64")
+    _check_close("grad_struct_f64_1", gs1, expected["grad_struct_f64_1"], "f64")
+
+    total = (
+        len(out_mm) + len(out_sm) + len(out_dr) + len(g0) + len(g1)
+        + len(out_math) + len(gm0) + len(gm1) + len(gg0) + len(gs0) + len(gs1)
+    )
+    print(f"ok: 8 C-ABI kernels ({total} output elements) agree with the oracle")
 
 
 def run_bench_matmul(lib_path, n, reps):
@@ -206,7 +258,9 @@ def run_bench_matmul(lib_path, n, reps):
     # Warmup + exactness check on 3 entries (same as Testing.Bench)
     out = m2()
     fn(ctypes.byref(out), ctypes.byref(ma), ctypes.byref(mb))
-    res = _read_and_free(out, (n, n), "f32")
+    res, alloc = _read_memref(out, (n, n), "f32")
+    if alloc:
+        _LIBC.free(alloc)
     for (r, c) in [(0, 0), (n - 1, n - 1), (n // 2, n // 3)]:
         want = sum(
             float((7 * r + 3 * k + 1) % 11) * float((5 * k + 2 * c + 1) % 13)

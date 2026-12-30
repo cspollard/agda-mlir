@@ -35,7 +35,7 @@ open import Syntax.Ty
 open import Syntax.Lin.Obj using (LObj; 𝟘; ⌈_⌉; _⊕_)
 open import Syntax.Lin.Space using (module Vec)
 open import Signature.Arith using (S; add; mul; const; isFloat; isWord)
-open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp; select)
+open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; tanh; log1p; expm1; absf; erf; floor; ceil; powf; atan2; xori; shrui; shli; remui; uitofp; select)
 open import Syntax.Free Body hiding (Δ)
 open import AD.Tan using (Tan; TanSig; TanO)
 open import AD.Body.Lin
@@ -185,6 +185,39 @@ linkΣ (inj₂ (sin s {fl})) = byFloat (λ s .fl → Ok (inj₂ (sin s {fl})))
 linkΣ (inj₂ (cos s {fl})) = byFloat (λ s .fl → Ok (inj₂ (cos s {fl})))
   (λ _ x v u r fl′ → cong (λ a → O._−_ f32 (Sm.0# f32) (Sm._*_ f32 (O.sine f32 x) a)) (r fl′))
   (λ _ x v u r fl′ → cong (λ a → O._−_ f64 (Sm.0# f64) (Sm._*_ f64 (O.sine f64 x) a)) (r fl′)) s fl
+linkΣ (inj₂ (tanh s {fl})) = byFloat (λ s .fl → Ok (inj₂ (tanh s {fl})))
+  (λ _ x v u r fl′ → cong (Sm._*_ f32 _) (r fl′))
+  (λ _ x v u r fl′ → cong (Sm._*_ f64 _) (r fl′)) s fl
+linkΣ (inj₂ (log1p s {fl})) = byFloat (λ s .fl → Ok (inj₂ (log1p s {fl})))
+  (λ _ x v u r fl′ → cong (λ a → O._÷_ f32 a _) (r fl′))
+  (λ _ x v u r fl′ → cong (λ a → O._÷_ f64 a _) (r fl′)) s fl
+linkΣ (inj₂ (expm1 s {fl})) = byFloat (λ s .fl → Ok (inj₂ (expm1 s {fl})))
+  (λ _ x v u r fl′ → cong (Sm._*_ f32 (O.e^ f32 x)) (r fl′))
+  (λ _ x v u r fl′ → cong (Sm._*_ f64 (O.e^ f64 x)) (r fl′)) s fl
+linkΣ (inj₂ (absf s {fl})) = byFloat (λ s .fl → Ok (inj₂ (absf s {fl})))
+  (λ _ x v u r fl′ → cong (Sm._*_ f32 _) (r fl′))
+  (λ _ x v u r fl′ → cong (Sm._*_ f64 _) (r fl′)) s fl
+linkΣ (inj₂ (erf s {fl})) = byFloat (λ s .fl → Ok (inj₂ (erf s {fl})))
+  (λ _ x v u r fl′ → cong (Sm._*_ f32 _) (r fl′))
+  (λ _ x v u r fl′ → cong (Sm._*_ f64 _) (r fl′)) s fl
+linkΣ (inj₂ (floor s)) = λ x v u r → zeroR s
+linkΣ (inj₂ (ceil s))  = λ x v u r → zeroR s
+linkΣ (inj₂ (powf s {fl})) = byFloat (λ s .fl → Ok (inj₂ (powf s {fl})))
+  (λ _ (x , y) (v , w) (u , u′) (r , r′) fl′ →
+     cong₂ (Sm._+_ f32)
+       (cong (λ a → O._÷_ f32 (Sm._*_ f32 (Sm._*_ f32 (O.powᶜ f32 x y) y) a) x) (r fl′))
+       (cong (Sm._*_ f32 (Sm._*_ f32 (O.powᶜ f32 x y) (O.ln f32 x))) (r′ fl′)))
+  (λ _ (x , y) (v , w) (u , u′) (r , r′) fl′ →
+     cong₂ (Sm._+_ f64)
+       (cong (λ a → O._÷_ f64 (Sm._*_ f64 (Sm._*_ f64 (O.powᶜ f64 x y) y) a) x) (r fl′))
+       (cong (Sm._*_ f64 (Sm._*_ f64 (O.powᶜ f64 x y) (O.ln f64 x))) (r′ fl′))) s fl
+linkΣ (inj₂ (atan2 s {fl})) = byFloat (λ s .fl → Ok (inj₂ (atan2 s {fl})))
+  (λ _ (y , x) (dy , dx) (u , u′) (r , r′) fl′ →
+     cong (λ a → O._÷_ f32 a (Sm._+_ f32 (Sm._*_ f32 x x) (Sm._*_ f32 y y)))
+       (cong₂ (O._−_ f32) (cong (Sm._*_ f32 x) (r fl′)) (cong (Sm._*_ f32 y) (r′ fl′))))
+  (λ _ (y , x) (dy , dx) (u , u′) (r , r′) fl′ →
+     cong (λ a → O._÷_ f64 a (Sm._+_ f64 (Sm._*_ f64 x x) (Sm._*_ f64 y y)))
+       (cong₂ (O._−_ f64) (cong (Sm._*_ f64 x) (r fl′)) (cong (Sm._*_ f64 y) (r′ fl′)))) s fl
 linkΣ (inj₂ (xori s))  = λ x v u r → zeroR s
 linkΣ (inj₂ (shrui s)) = λ x v u r → zeroR s
 linkΣ (inj₂ (shli s))  = λ x v u r → zeroR s

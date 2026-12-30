@@ -35,7 +35,7 @@ open import Relation.Nullary.Decidable.Core using (Dec; yes; no)
 open import Syntax.Ty
 open import Syntax.DecEq using (_≟ˢ_)
 open import Signature.Arith using (add; mul; const)
-open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp; select)
+open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; tanh; log1p; expm1; absf; erf; floor; ceil; powf; atan2; xori; shrui; shli; remui; uitofp; select)
 open import Syntax.Free Body using (_⇒_; id; _∘_; gen; !; π₁; π₂; ⟨_,_⟩)
 open import AD.Body.Lin.Tangent using (Dᴸ; tan)
 
@@ -129,6 +129,50 @@ Defᴳ-tan (inj₂ (cos i1 {()}))    x d
 Defᴳ-tan (inj₂ (cos i32 {()}))   x d
 Defᴳ-tan (inj₂ (cos i64 {()}))   x d
 Defᴳ-tan (inj₂ (cos index {()})) x d
+Defᴳ-tan (inj₂ (tanh f32))  x d = tt
+Defᴳ-tan (inj₂ (tanh f64))  x d = tt
+Defᴳ-tan (inj₂ (tanh i1 {()}))    x d
+Defᴳ-tan (inj₂ (tanh i32 {()}))   x d
+Defᴳ-tan (inj₂ (tanh i64 {()}))   x d
+Defᴳ-tan (inj₂ (tanh index {()})) x d
+Defᴳ-tan (inj₂ (log1p f32)) x d = d
+Defᴳ-tan (inj₂ (log1p f64)) x d = d
+Defᴳ-tan (inj₂ (log1p i1 {()}))    x d
+Defᴳ-tan (inj₂ (log1p i32 {()}))   x d
+Defᴳ-tan (inj₂ (log1p i64 {()}))   x d
+Defᴳ-tan (inj₂ (log1p index {()})) x d
+Defᴳ-tan (inj₂ (expm1 f32)) x d = tt
+Defᴳ-tan (inj₂ (expm1 f64)) x d = tt
+Defᴳ-tan (inj₂ (expm1 i1 {()}))    x d
+Defᴳ-tan (inj₂ (expm1 i32 {()}))   x d
+Defᴳ-tan (inj₂ (expm1 i64 {()}))   x d
+Defᴳ-tan (inj₂ (expm1 index {()})) x d
+Defᴳ-tan (inj₂ (absf f32))  x d = tt
+Defᴳ-tan (inj₂ (absf f64))  x d = tt
+Defᴳ-tan (inj₂ (absf i1 {()}))    x d
+Defᴳ-tan (inj₂ (absf i32 {()}))   x d
+Defᴳ-tan (inj₂ (absf i64 {()}))   x d
+Defᴳ-tan (inj₂ (absf index {()})) x d
+Defᴳ-tan (inj₂ (erf f32))   x d = tt
+Defᴳ-tan (inj₂ (erf f64))   x d = tt
+Defᴳ-tan (inj₂ (erf i1 {()}))    x d
+Defᴳ-tan (inj₂ (erf i32 {()}))   x d
+Defᴳ-tan (inj₂ (erf i64 {()}))   x d
+Defᴳ-tan (inj₂ (erf index {()})) x d
+Defᴳ-tan (inj₂ (floor s))   x d = tt
+Defᴳ-tan (inj₂ (ceil s))    x d = tt
+Defᴳ-tan (inj₂ (powf f32))  (x , y) d = ((tt , tt) , logD f32 (f32 ≟ˢ s₀) x d) , (tt , tt)
+Defᴳ-tan (inj₂ (powf f64))  (x , y) d = ((tt , tt) , logD f64 (f64 ≟ˢ s₀) x d) , (tt , tt)
+Defᴳ-tan (inj₂ (powf i1 {()}))    x d
+Defᴳ-tan (inj₂ (powf i32 {()}))   x d
+Defᴳ-tan (inj₂ (powf i64 {()}))   x d
+Defᴳ-tan (inj₂ (powf index {()})) x d
+Defᴳ-tan (inj₂ (atan2 f32)) (y , x) d = (((tt , tt) , (tt , tt)) , tt) , d
+Defᴳ-tan (inj₂ (atan2 f64)) (y , x) d = (((tt , tt) , (tt , tt)) , tt) , d
+Defᴳ-tan (inj₂ (atan2 i1 {()}))    x d
+Defᴳ-tan (inj₂ (atan2 i32 {()}))   x d
+Defᴳ-tan (inj₂ (atan2 i64 {()}))   x d
+Defᴳ-tan (inj₂ (atan2 index {()})) x d
 Defᴳ-tan (inj₂ (xori s))    x d = tt
 Defᴳ-tan (inj₂ (shrui s))   x d = tt
 Defᴳ-tan (inj₂ (shli s))    x d = tt

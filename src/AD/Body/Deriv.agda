@@ -55,7 +55,7 @@ open import Data.Empty using (⊥; ⊥-elim)
 open import Data.Product.Base using (Σ-syntax; _,_; proj₁; proj₂) renaming (_×_ to _∧_)
 open import Data.Sum.Base using (inj₁; inj₂)
 open import Data.Unit.Polymorphic.Base using (⊤; tt)
-open import Level using (_⊔_)
+open import Level using (_⊔_; Lift; lower)
 open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl; cong; cong₂)
   renaming (sym to ≡sym)
 open import Relation.Nullary.Decidable.Core using (Dec; yes; no; recompute; T?)
@@ -64,7 +64,7 @@ open import Syntax.Ty
 open import Syntax.DecEq using (_≟ˢ_)
 import Linear.Prod as I
 open import Signature.Arith using (add; mul; const; isWord)
-open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp; select; BitOps)
+open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; tanh; log1p; expm1; absf; erf; floor; ceil; powf; atan2; xori; shrui; shli; remui; uitofp; select; BitOps)
 
 private
   Raw : Scalar → _
@@ -127,6 +127,15 @@ DIᴳ (inj₂ (sqrt s)) q = DI₁ s (s ≟ˢ s₀) Pos q
 DIᴳ (inj₂ (max s))  q = DI₂ s (s ≟ˢ s₀) NoTie (λ t → proj₁ (q t)) (λ t → proj₂ (q t))
 DIᴳ (inj₂ (ge s))   q = DI₂ s (s ≟ˢ s₀) NoTie (λ t → proj₁ (q t)) (λ t → proj₂ (q t))
 DIᴳ (inj₂ (select s)) q = DI₁ s (s ≟ˢ s₀) PR.Switched (λ t → proj₁ (q t))
+DIᴳ (inj₂ (tanh s))   q = DI₁ s (s ≟ˢ s₀) (λ _ → Lift (c ⊔ ℓ₂) ⊥) q
+DIᴳ (inj₂ (log1p s))  q = DI₁ s (s ≟ˢ s₀) (λ _ → Lift (c ⊔ ℓ₂) ⊥) q
+DIᴳ (inj₂ (expm1 s))  q = DI₁ s (s ≟ˢ s₀) (λ _ → Lift (c ⊔ ℓ₂) ⊥) q
+DIᴳ (inj₂ (absf s))   q = DI₁ s (s ≟ˢ s₀) (λ _ → Lift (c ⊔ ℓ₂) ⊥) q
+DIᴳ (inj₂ (erf s))    q = DI₁ s (s ≟ˢ s₀) (λ _ → Lift (c ⊔ ℓ₂) ⊥) q
+DIᴳ (inj₂ (floor s))  q = DI₁ s (s ≟ˢ s₀) (λ _ → Lift (c ⊔ ℓ₂) ⊥) q
+DIᴳ (inj₂ (ceil s))   q = DI₁ s (s ≟ˢ s₀) (λ _ → Lift (c ⊔ ℓ₂) ⊥) q
+DIᴳ (inj₂ (powf s))   q = DI₁ s (s ≟ˢ s₀) (λ _ → Lift (c ⊔ ℓ₂) ⊥) (λ t → proj₁ (q t))
+DIᴳ (inj₂ (atan2 s))  q = DI₁ s (s ≟ˢ s₀) (λ _ → Lift (c ⊔ ℓ₂) ⊥) (λ t → proj₁ (q t))
 DIᴳ _               q = ⊤
 
 module MD = RD.Model ⟦_⟧ᴳ dotᵗ Tᴳ Defᴳ
@@ -243,6 +252,60 @@ genD (inj₂ (cos s)) q q′ dx _ = go s (s ≟ˢ s₀) _ _ dx
   where go : ∀ s → G₁ s (O.cosine s) (λ x v → O._−_ s (S.0# s) (S._*_ s (O.sine s x) v))
         go s (yes refl) x v dx = PR.d-cos dx
         go s (no _)     x v dx = const₁ (O.cosine s) dx
+genD (inj₂ (tanh s {fl})) q q′ dx d = noDer₁ s (s ≟ˢ s₀) (O.tanhᶜ s) (λ t → Tᴳ (inj₂ (tanh s {fl})) (q t) (q′ t)) q q′ dx d
+  where noDer₁ : ∀ s e (f : Car s → Car s) (g′ x v : P → Car s) →
+                 DS s e x v → DI₁ s e (λ _ → Lift (c ⊔ ℓ₂) ⊥) x →
+                 DS s e (λ t → f (x t)) g′
+        noDer₁ s (yes refl) _ _ _ _ _  d = ⊥-elim (lower d)
+        noDer₁ s (no _)     f _ _ _ dx _ = const₁ f dx
+genD (inj₂ (log1p s {fl})) q q′ dx d = noDer₁ s (s ≟ˢ s₀) (O.log1pᶜ s) (λ t → Tᴳ (inj₂ (log1p s {fl})) (q t) (q′ t)) q q′ dx d
+  where noDer₁ : ∀ s e (f : Car s → Car s) (g′ x v : P → Car s) →
+                 DS s e x v → DI₁ s e (λ _ → Lift (c ⊔ ℓ₂) ⊥) x →
+                 DS s e (λ t → f (x t)) g′
+        noDer₁ s (yes refl) _ _ _ _ _  d = ⊥-elim (lower d)
+        noDer₁ s (no _)     f _ _ _ dx _ = const₁ f dx
+genD (inj₂ (expm1 s {fl})) q q′ dx d = noDer₁ s (s ≟ˢ s₀) (O.expm1ᶜ s) (λ t → Tᴳ (inj₂ (expm1 s {fl})) (q t) (q′ t)) q q′ dx d
+  where noDer₁ : ∀ s e (f : Car s → Car s) (g′ x v : P → Car s) →
+                 DS s e x v → DI₁ s e (λ _ → Lift (c ⊔ ℓ₂) ⊥) x →
+                 DS s e (λ t → f (x t)) g′
+        noDer₁ s (yes refl) _ _ _ _ _  d = ⊥-elim (lower d)
+        noDer₁ s (no _)     f _ _ _ dx _ = const₁ f dx
+genD (inj₂ (absf s {fl})) q q′ dx d = noDer₁ s (s ≟ˢ s₀) (O.absᶜ s) (λ t → Tᴳ (inj₂ (absf s {fl})) (q t) (q′ t)) q q′ dx d
+  where noDer₁ : ∀ s e (f : Car s → Car s) (g′ x v : P → Car s) →
+                 DS s e x v → DI₁ s e (λ _ → Lift (c ⊔ ℓ₂) ⊥) x →
+                 DS s e (λ t → f (x t)) g′
+        noDer₁ s (yes refl) _ _ _ _ _  d = ⊥-elim (lower d)
+        noDer₁ s (no _)     f _ _ _ dx _ = const₁ f dx
+genD (inj₂ (erf s {fl})) q q′ dx d = noDer₁ s (s ≟ˢ s₀) (O.erfᶜ s) (λ t → Tᴳ (inj₂ (erf s {fl})) (q t) (q′ t)) q q′ dx d
+  where noDer₁ : ∀ s e (f : Car s → Car s) (g′ x v : P → Car s) →
+                 DS s e x v → DI₁ s e (λ _ → Lift (c ⊔ ℓ₂) ⊥) x →
+                 DS s e (λ t → f (x t)) g′
+        noDer₁ s (yes refl) _ _ _ _ _  d = ⊥-elim (lower d)
+        noDer₁ s (no _)     f _ _ _ dx _ = const₁ f dx
+genD (inj₂ (floor s)) q q′ dx d = noDer₁ s (s ≟ˢ s₀) (O.floorᶜ s) (λ _ → S.0# s) q q′ dx d
+  where noDer₁ : ∀ s e (f : Car s → Car s) (g′ x v : P → Car s) →
+                 DS s e x v → DI₁ s e (λ _ → Lift (c ⊔ ℓ₂) ⊥) x →
+                 DS s e (λ t → f (x t)) g′
+        noDer₁ s (yes refl) _ _ _ _ _  d = ⊥-elim (lower d)
+        noDer₁ s (no _)     f _ _ _ dx _ = const₁ f dx
+genD (inj₂ (ceil s)) q q′ dx d = noDer₁ s (s ≟ˢ s₀) (O.ceilᶜ s) (λ _ → S.0# s) q q′ dx d
+  where noDer₁ : ∀ s e (f : Car s → Car s) (g′ x v : P → Car s) →
+                 DS s e x v → DI₁ s e (λ _ → Lift (c ⊔ ℓ₂) ⊥) x →
+                 DS s e (λ t → f (x t)) g′
+        noDer₁ s (yes refl) _ _ _ _ _  d = ⊥-elim (lower d)
+        noDer₁ s (no _)     f _ _ _ dx _ = const₁ f dx
+genD (inj₂ (powf s {fl})) q q′ (dx , dy) d = noDer₂ s (s ≟ˢ s₀) (O.powᶜ s) (λ t → Tᴳ (inj₂ (powf s {fl})) (q t) (q′ t)) _ _ _ _ dx dy d
+  where noDer₂ : ∀ s e (f : Car s → Car s → Car s) (g′ x y v w : P → Car s) →
+                 DS s e x v → DS s e y w → DI₁ s e (λ _ → Lift (c ⊔ ℓ₂) ⊥) x →
+                 DS s e (λ t → f (x t) (y t)) g′
+        noDer₂ s (yes refl) _ _ _ _ _ _ _  _  d = ⊥-elim (lower d)
+        noDer₂ s (no _)     f _ _ _ _ _ dx dy _ = const₂ f dx dy
+genD (inj₂ (atan2 s {fl})) q q′ (dx , dy) d = noDer₂ s (s ≟ˢ s₀) (O.atan2ᶜ s) (λ t → Tᴳ (inj₂ (atan2 s {fl})) (q t) (q′ t)) _ _ _ _ dx dy d
+  where noDer₂ : ∀ s e (f : Car s → Car s → Car s) (g′ x y v w : P → Car s) →
+                 DS s e x v → DS s e y w → DI₁ s e (λ _ → Lift (c ⊔ ℓ₂) ⊥) x →
+                 DS s e (λ t → f (x t) (y t)) g′
+        noDer₂ s (yes refl) _ _ _ _ _ _ _  _  d = ⊥-elim (lower d)
+        noDer₂ s (no _)     f _ _ _ _ _ dx dy _ = const₂ f dx dy
 genD (inj₂ (xori s {w}))  q q′ (dx , dy) _ = bits s w (B.xorᵇ s) (s ≟ˢ s₀) _ _ _ _ dx dy
 genD (inj₂ (shrui s {w})) q q′ (dx , dy) _ = bits s w (B.shrᵇ s) (s ≟ˢ s₀) _ _ _ _ dx dy
 genD (inj₂ (shli s {w}))  q q′ (dx , dy) _ = bits s w (B.shlᵇ s) (s ≟ˢ s₀) _ _ _ _ dx dy
@@ -281,6 +344,27 @@ defᴳ (inj₂ (sqrt s))      q d t t∈ = go s (s ≟ˢ s₀) _ d
         go s (no _)     x _  = tt
 defᴳ (inj₂ (sin s))       q d t t∈ = tt
 defᴳ (inj₂ (cos s))       q d t t∈ = tt
+defᴳ (inj₂ (tanh s))      q d t t∈ = tt
+defᴳ (inj₂ (log1p s))     q d t t∈ = go s (s ≟ˢ s₀) q d
+  where go : ∀ s e (x : P → Car s) → DI₁ s e (λ _ → Lift (c ⊔ ℓ₂) ⊥) x →
+             DefS s e (λ y → LawfulReal._#_ law y 0#) (S._+_ s (⟦ inj₁ (const s 1) ⟧ᴳ _) (x t))
+        go s (yes refl) _ d = ⊥-elim (lower d)
+        go s (no _)     _ _ = tt
+defᴳ (inj₂ (expm1 s))     q d t t∈ = tt
+defᴳ (inj₂ (absf s))      q d t t∈ = tt
+defᴳ (inj₂ (erf s))       q d t t∈ = tt
+defᴳ (inj₂ (floor s))     q d t t∈ = tt
+defᴳ (inj₂ (ceil s))      q d t t∈ = tt
+defᴳ (inj₂ (powf s))      q d t t∈ = go s (s ≟ˢ s₀) (λ τ → proj₁ (q τ)) d
+  where go : ∀ s e (x : P → Car s) → DI₁ s e (λ _ → Lift (c ⊔ ℓ₂) ⊥) x →
+             DefS s e (λ x → LawfulReal._<_ law 0# x) (x t)
+        go s (yes refl) _ d = ⊥-elim (lower d)
+        go s (no _)     _ _ = tt
+defᴳ (inj₂ (atan2 s))     q d t t∈ = go s (s ≟ˢ s₀) (λ τ → proj₁ (q τ)) (λ τ → proj₂ (q τ)) d
+  where go : ∀ s e (y x : P → Car s) → DI₁ s e (λ _ → Lift (c ⊔ ℓ₂) ⊥) y →
+             DefS s e (λ r → LawfulReal._#_ law r 0#) (S._+_ s (S._*_ s (x t) (x t)) (S._*_ s (y t) (y t)))
+        go s (yes refl) _ _ d = ⊥-elim (lower d)
+        go s (no _)     _ _ _ = tt
 defᴳ (inj₂ (xori s))      q d t t∈ = tt
 defᴳ (inj₂ (shrui s))     q d t t∈ = tt
 defᴳ (inj₂ (shli s))      q d t t∈ = tt

@@ -22,7 +22,7 @@ open import Data.Sum.Base using (inj₁; inj₂)
 
 open import Syntax.Ty
 open import Signature.Arith using (S; add; mul; const)
-open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp; select)
+open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; tanh; log1p; expm1; absf; erf; floor; ceil; powf; atan2; xori; shrui; shli; remui; uitofp; select)
 open import Syntax.Free Body hiding (Δ)
 import AD.Forward Body Body as Fwd
 
@@ -80,6 +80,34 @@ Dᴳ (inj₂ (sin s {fl})) = ⟨ gen (inj₂ (sin s {fl})) ∘ x₁ , mulᴮ s (
 Dᴳ (inj₂ (cos s {fl})) =
   ⟨ gen (inj₂ (cos s {fl})) ∘ x₁
   , gen (inj₂ (sub s {fl})) ∘ ⟨ zeroᴮ s , mulᴮ s (gen (inj₂ (sin s {fl})) ∘ x₁) x₁′ ⟩ ⟩
+Dᴳ (inj₂ (tanh s {fl})) =
+  ⟨ t , mulᴮ s (gen (inj₂ (sub s {fl})) ∘ ⟨ gen (inj₁ (const s 1)) ∘ ! , mulᴮ s t t ⟩) x₁′ ⟩
+  where t = gen (inj₂ (tanh s {fl})) ∘ x₁
+Dᴳ (inj₂ (log1p s {fl})) =
+  ⟨ gen (inj₂ (log1p s {fl})) ∘ x₁
+  , gen (inj₂ (div s {fl})) ∘ ⟨ x₁′ , addᴮ s (gen (inj₁ (const s 1)) ∘ !) x₁ ⟩ ⟩
+Dᴳ (inj₂ (expm1 s {fl})) =
+  ⟨ gen (inj₂ (expm1 s {fl})) ∘ x₁ , mulᴮ s (gen (inj₂ (exp s {fl})) ∘ x₁) x₁′ ⟩
+Dᴳ (inj₂ (absf s {fl})) =
+  ⟨ gen (inj₂ (absf s {fl})) ∘ x₁
+  , mulᴮ s (gen (inj₂ (sub s {fl})) ∘ ⟨ addᴮ s g g , gen (inj₁ (const s 1)) ∘ ! ⟩) x₁′ ⟩
+  where g = gen (inj₂ (ge s {fl})) ∘ ⟨ x₁ , zeroᴮ s ⟩
+Dᴳ (inj₂ (erf s {fl})) =
+  ⟨ gen (inj₂ (erf s {fl})) ∘ x₁
+  , mulᴮ s (mulᴮ s c2spi (gen (inj₂ (exp s {fl})) ∘ (gen (inj₂ (sub s {fl})) ∘ ⟨ zeroᴮ s , mulᴮ s x₁ x₁ ⟩))) x₁′ ⟩
+  where
+    one   = gen (inj₁ (const s 1)) ∘ !
+    pi    = mulᴮ s (gen (inj₁ (const s 4)) ∘ !) (gen (inj₂ (atan2 s {fl})) ∘ ⟨ one , one ⟩)
+    c2spi = gen (inj₂ (div s {fl})) ∘ ⟨ gen (inj₁ (const s 2)) ∘ ! , gen (inj₂ (sqrt s {fl})) ∘ pi ⟩
+Dᴳ (inj₂ (floor s {fl})) = ⟨ gen (inj₂ (floor s {fl})) ∘ x₁ , zeroᴮ s ⟩
+Dᴳ (inj₂ (ceil s {fl}))  = ⟨ gen (inj₂ (ceil s {fl})) ∘ x₁ , zeroᴮ s ⟩
+Dᴳ (inj₂ (powf s {fl})) =
+  ⟨ p , addᴮ s (gen (inj₂ (div s {fl})) ∘ ⟨ mulᴮ s (mulᴮ s p y₂) x₂′ , x₂ ⟩)
+               (mulᴮ s (mulᴮ s p (gen (inj₂ (log s {fl})) ∘ x₂)) y₂′) ⟩
+  where p = gen (inj₂ (powf s {fl})) ∘ ⟨ x₂ , y₂ ⟩
+Dᴳ (inj₂ (atan2 s {fl})) =
+  ⟨ gen (inj₂ (atan2 s {fl})) ∘ ⟨ x₂ , y₂ ⟩
+  , gen (inj₂ (div s {fl})) ∘ ⟨ gen (inj₂ (sub s {fl})) ∘ ⟨ mulᴮ s y₂ x₂′ , mulᴮ s x₂ y₂′ ⟩ , addᴮ s (mulᴮ s y₂ y₂) (mulᴮ s x₂ x₂) ⟩ ⟩
 Dᴳ (inj₂ (xori s {w}))  = ⟨ gen (inj₂ (xori s {w})) ∘ ⟨ x₂ , y₂ ⟩ , zeroᴮ s ⟩
 Dᴳ (inj₂ (shrui s {w})) = ⟨ gen (inj₂ (shrui s {w})) ∘ ⟨ x₂ , y₂ ⟩ , zeroᴮ s ⟩
 Dᴳ (inj₂ (shli s {w}))  = ⟨ gen (inj₂ (shli s {w})) ∘ ⟨ x₂ , y₂ ⟩ , zeroᴮ s ⟩

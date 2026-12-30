@@ -64,6 +64,8 @@ oracle f64   = Float-rawSemiring
 -- placeholders.
 
 open import Data.Bool.Base using (if_then_else_)
+open import Data.Integer.Base as ℤ₀ using (ℤ)
+open import Data.Maybe.Base as Maybe₀ using (Maybe; just; nothing)
 open import Signature.Real using (RealOps; BitOps)
 
 private
@@ -90,6 +92,56 @@ private
   negInf f32 = F.- (1.0 F.÷ 0.0)
   negInf f64 = F.- (1.0 F.÷ 0.0)
   negInf s   = RawSemiring.0# (oracle s)
+
+  absF : Float → Float
+  absF x = if x F.<ᵇ 0.0 then F.- x else x
+
+  log1pF : Float → Float
+  log1pF x = go (1.0 F.+ x)
+    where
+      go : Float → Float
+      go u = if u F.≡ᵇ 1.0 then x else (F.log u F.* x) F.÷ (u F.- 1.0)
+
+  expm1F : Float → Float
+  expm1F x =
+    if absF x F.<ᵇ 1.0e-5
+    then x F.+ (0.5 F.* x F.* x) F.+ (x F.* x F.* x F.÷ 6.0)
+    else F.e^ x F.- 1.0
+
+  -- erf(x) to ~1e-16: non-alternating positive-term series for |x| <= 4.0,
+  -- Lentz/backward continued fraction for 4.0 < |x| < 6.0, ±1 for |x| >= 6.0.
+  erfPos : Float → Float
+  erfPos x =
+    if 6.0 F.≤ᵇ x then 1.0
+    else if x F.≤ᵇ 4.0 then series 65 (2.0 F.* x F.* x) (F.fromℕ 1) 1.0 1.0
+    else 1.0 F.- cf 20 (x F.* x) 0.0
+    where
+      twoOverSqrtPi : Float
+      twoOverSqrtPi = 1.1283791670955126
+      invSqrtPi : Float
+      invSqrtPi = 0.5641895835477563
+      series : ℕ → Float → Float → Float → Float → Float
+      series 0          _   _ _    acc = twoOverSqrtPi F.* F.e^ (F.- (x F.* x)) F.* x F.* acc
+      series (ℕ.suc k)  tx2 d term acc =
+        let d′ = d F.+ 2.0
+            t′ = term F.* (tx2 F.÷ d′)
+        in series k tx2 d′ t′ (acc F.+ t′)
+      cf : ℕ → Float → Float → Float
+      cf 0         x2 q = invSqrtPi F.* F.e^ (F.- x2) F.÷ (x F.+ q)
+      cf (ℕ.suc k) x2 q = cf k x2 ((0.5 F.* F.fromℕ (ℕ.suc k)) F.÷ (x F.+ q))
+
+  erfF : Float → Float
+  erfF x = if x F.<ᵇ 0.0 then F.- (erfPos (F.- x)) else erfPos x
+
+  fromMaybeℤ : Float → Maybe ℤ → Float
+  fromMaybeℤ _ (just z) = F.fromℤ z
+  fromMaybeℤ x nothing  = x
+
+  floorF : Float → Float
+  floorF x = fromMaybeℤ x (F.⌊ x ⌋)
+
+  ceilF : Float → Float
+  ceilF x = fromMaybeℤ x (F.⌈ x ⌉)
 
 ------------------------------------------------------------------------
 -- Bit operations on ℤ/2^b (b = 32, 64), exactly as the machine: xor
@@ -185,6 +237,15 @@ oracleOps = record
   ; √   = lift₁ F.sqrt
   ; sine = lift₁ F.sin
   ; cosine = lift₁ F.cos
+  ; tanhᶜ = lift₁ F.tanh
+  ; log1pᶜ = lift₁ log1pF
+  ; expm1ᶜ = lift₁ expm1F
+  ; absᶜ = lift₁ absF
+  ; erfᶜ = lift₁ erfF
+  ; floorᶜ = lift₁ floorF
+  ; ceilᶜ = lift₁ ceilF
+  ; powᶜ = lift₂ F._**_
+  ; atan2ᶜ = lift₂ F.atan2
   ; bits = oracleBits
   }
 

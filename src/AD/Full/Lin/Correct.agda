@@ -37,7 +37,7 @@ open import Data.Bool.Base using (_∧_) renaming (T to True)
 open import Data.Product.Base using (_,_; proj₁; proj₂) renaming (_×_ to _∧ₚ_)
 open import Data.Sum.Base using (inj₁; inj₂)
 import Data.Unit.Base as U
-open import Data.Nat.Base using (suc)
+open import Data.Nat.Base using (suc; _+_)
 open import Data.Unit.Polymorphic.Base using (⊤; tt)
 open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl; cong; trans; sym; subst)
 
@@ -45,13 +45,16 @@ open import Syntax.Ty
 open import Syntax.Lin.Obj using (LObj; 𝟘; ⌈_⌉; _⊕_)
 open import Syntax.Lin.Space using (module Vec)
 open import Signature.Arith using (S; isFloat; add; mul; const)
-open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp; select)
+open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; tanh; log1p; expm1; absf; erf; floor; ceil; powf; atan2; xori; shrui; shli; remui; uitofp; select)
 open import Signature.Cmp using (Cmp; lt; cast)
 open import Signature.Linalg using (Linalg; map; reduce; mapReduce; scatterᵃ; sumᶜ; maxᶜ; Maps; Ins; Args; Tsr)
-open import Signature.Iota using (Iota; iota; uitofpᵀ; scalarᵀ; gather)
+open import Data.Fin.Base using (Fin; splitAt)
+open import Data.Sum.Base using (_⊎_; inj₁; inj₂)
+open import Signature.Iota using (Iota; iota; uitofpᵀ; scalarᵀ; gather; scatterAdd; slice; pad; concat; reshape; sliceIx; reshapeIx; concatPick)
 open import Signature.Full using (Σ)
-open import Linear.Index using (P; ι; _⊗_)
+open import Linear.Index using (P; ι; _⊗_; ⌜_⌝)
 open import Linear.Index.Affine using (⟦_⟧ᵃ)
+import Linear.Sum.Base
 import Linear.Einsum.Base
 open import AD.Tan using (TanO)
 open import AD.Full.Lin
@@ -114,6 +117,15 @@ outRel (inj₂ (log s))     v u r = r
 outRel (inj₂ (sqrt s))    v u r = r
 outRel (inj₂ (sin s))     v u r = r
 outRel (inj₂ (cos s))     v u r = r
+outRel (inj₂ (tanh s))    v u r = r
+outRel (inj₂ (log1p s))   v u r = r
+outRel (inj₂ (expm1 s))   v u r = r
+outRel (inj₂ (absf s))    v u r = r
+outRel (inj₂ (erf s))     v u r = r
+outRel (inj₂ (floor s))   v u r = r
+outRel (inj₂ (ceil s))    v u r = r
+outRel (inj₂ (powf s))    v u r = r
+outRel (inj₂ (atan2 s))   v u r = r
 outRel (inj₂ (xori s))    v u r = r
 outRel (inj₂ (shrui s))   v u r = r
 outRel (inj₂ (shli s))    v u r = r
@@ -198,6 +210,24 @@ Tᴳ-rel (inj₂ (inj₂ (uitofpᵀ s t Z)))    x v u r = zeroRel t Z
 Tᴳ-rel (inj₂ (inj₂ (scalarᵀ s)))        x v u r = zeroRel s _
 Tᴳ-rel (inj₂ (inj₂ (gather s t n Y Z))) (_ , i) (vx , _) (ux , _) (r₁ , _) = λ fl → λ { (y , z) →
   trans (r₁ fl (φ t n i (y , z))) (sym (fvt s (Y ⊗ Z) fl _ (y , z))) }
+Tᴳ-rel (inj₂ (inj₂ (scatterAdd s t n Y Z))) (_ , i) (vv , _) (uv , _) (r₁ , _) = λ fl t′ →
+  trans (Linear.Sum.Base.∑-cong≡ (Raw s) (Linear.Index.⌜ Y ⊗ Z ⌝) (λ yz →
+           cong (Sm._*_ s _) (r₁ fl yz)))
+        (sym (fvt s (ι (suc n) ⊗ Z) fl _ t′))
+Tᴳ-rel (inj₂ (inj₂ (slice s lo m hi Z))) _ vx ux r = λ fl → λ { (i , z) →
+  trans (r fl (sliceIx lo m hi i , z)) (sym (fvt s (ι m ⊗ Z) fl _ (i , z))) }
+Tᴳ-rel (inj₂ (inj₂ (pad s lo m hi Z))) _ vx ux r = λ fl t′ →
+  trans (Linear.Sum.Base.∑-cong≡ (Raw s) (⌜ ι m ⊗ Z ⌝) (λ yz → cong (Sm._*_ s _) (r fl yz)))
+        (sym (fvt s (ι (lo + (m + hi)) ⊗ Z) fl _ t′))
+Tᴳ-rel (inj₂ (inj₂ (concat s m n Z))) _ (vx , vy) (ux , uy) (r₁ , r₂) = λ fl → λ { (i , z) →
+  trans (pick fl (splitAt m i) z) (sym (fvt s (ι (m + n) ⊗ Z) fl _ (i , z))) }
+  where
+    pick : ∀ .(fl : True (isFloat s)) (s′ : Fin m ⊎ Fin n) (z : P Z) →
+           concatPick vx vy s′ z ≡ concatPick (fromVec s (tensor (ι m ⊗ Z) s) ux) (fromVec s (tensor (ι n ⊗ Z) s) uy) s′ z
+    pick fl (inj₁ a) z = r₁ fl (a , z)
+    pick fl (inj₂ b) z = r₂ fl (b , z)
+Tᴳ-rel (inj₂ (inj₂ (reshape s S T {eq}))) _ vx ux r = λ fl t →
+  trans (r fl (reshapeIx S T eq t)) (sym (fvt s T fl _ t))
 
 ------------------------------------------------------------------------
 -- Every morphism

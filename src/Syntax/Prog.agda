@@ -61,8 +61,10 @@ data Out (H : ℕ) : Set where
 data Cmd (H : ℕ) : Obj → Obj → Set where
   puts   : Out H → String → Cmd H 𝟙 𝟙                              -- a string
   print  : Out H → (s : Scalar) → Cmd H (‵ scalar s) 𝟙               -- a scalar, in decimal
-  printT : Out H → (S : Prod) (s : Scalar) → Cmd H (‵ tensor S s) 𝟙  -- a tensor, as CSV
-  readT  : Fin H → (S : Prod) (s : Scalar) → Cmd H 𝟙 (‵ tensor S s)  -- a tensor, from a file
+  printT    : Out H → (S : Prod) (s : Scalar) → Cmd H (‵ tensor S s) 𝟙  -- a tensor, as CSV
+  readT     : Fin H → (S : Prod) (s : Scalar) → Cmd H 𝟙 (‵ tensor S s)  -- a tensor, from a file (CSV)
+  writeBinT : Fin H → (S : Prod) (s : Scalar) → Cmd H (‵ tensor S s) 𝟙  -- a tensor, raw binary
+  readBinT  : Fin H → (S : Prod) (s : Scalar) → Cmd H 𝟙 (‵ tensor S s)  -- a tensor, from raw binary
 
 Index Bit : Obj
 Index = ‵ scalar index
@@ -138,6 +140,12 @@ printTᴾ o S s f = call (printT o S s) f (ret π₂)
 
 readTᴾ : Fin H → ∀ S s → Prog H Γ (‵ tensor S s)
 readTᴾ j S s = call (readT j S s) ! (ret π₂)
+
+writeBinTᴾ : Fin H → ∀ S s → Γ ⇒ ‵ tensor S s → Prog H Γ 𝟙
+writeBinTᴾ j S s f = call (writeBinT j S s) f (ret π₂)
+
+readBinTᴾ : Fin H → ∀ S s → Prog H Γ (‵ tensor S s)
+readBinTᴾ j S s = call (readBinT j S s) ! (ret π₂)
 
 skip : Prog H Γ 𝟙
 skip = ret !

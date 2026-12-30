@@ -180,6 +180,20 @@ private
       widen index = "arith.index_cast"
       widen _     = "arith.extsi"
 
+  writeBinScalar : String → Scalar → String → G ⊤
+  writeBinScalar h f32 v = line ("func.call @rt_fwrite_bin_f32(" ⊕ h ⊕ ", " ⊕ v ⊕ ") : (!llvm.ptr, f32) -> ()")
+  writeBinScalar h f64 v = line ("func.call @rt_fwrite_bin_f64(" ⊕ h ⊕ ", " ⊕ v ⊕ ") : (!llvm.ptr, f64) -> ()")
+  writeBinScalar h i64 v = line ("func.call @rt_fwrite_bin_i64(" ⊕ h ⊕ ", " ⊕ v ⊕ ") : (!llvm.ptr, i64) -> ()")
+  writeBinScalar h s   v =
+    fresh >>= λ k →
+    line ("%x" ⊕ k ⊕ " = " ⊕ widen s ⊕ " " ⊕ v ⊕ " : " ⊕ showScalar s ⊕ " to i64") >>
+    writeBinScalar h i64 ("%x" ⊕ k)
+    where
+      widen : Scalar → String
+      widen i1    = "arith.extui"
+      widen index = "arith.index_cast"
+      widen _     = "arith.extsi"
+
 private
   bounds : String → ℕ → List String
   bounds k n =
@@ -256,6 +270,21 @@ private
       narrow t     x = callR x "rt_fread_i64" "i64" >>
                        line (x ⊕ "n = arith.trunci " ⊕ x ⊕ " : i64 to " ⊕ showScalar t) >> return (x ⊕ "n")
 
+  readBinScalar : String → Scalar → G String
+  readBinScalar h s =
+    fresh >>= λ k → case "%x" ⊕ k of λ x → narrow s x
+    where
+      callR : String → String → String → G ⊤
+      callR x fn ty = line (x ⊕ " = func.call @" ⊕ fn ⊕ "(" ⊕ h ⊕ ") : (!llvm.ptr) -> " ⊕ ty)
+      narrow : Scalar → String → G String
+      narrow f32   x = callR x "rt_fread_bin_f32" "f32" >> return x
+      narrow f64   x = callR x "rt_fread_bin_f64" "f64" >> return x
+      narrow i64   x = callR x "rt_fread_bin_i64" "i64" >> return x
+      narrow index x = callR x "rt_fread_bin_i64" "i64" >>
+                       line (x ⊕ "n = arith.index_cast " ⊕ x ⊕ " : i64 to index") >> return (x ⊕ "n")
+      narrow t     x = callR x "rt_fread_bin_i64" "i64" >>
+                       line (x ⊕ "n = arith.trunci " ⊕ x ⊕ " : i64 to " ⊕ showScalar t) >> return (x ⊕ "n")
+
 cmdG : Vec String H → Cmd H X Y → Names X → G (Names Y)
 cmdG η (puts o s) _ =
   handleG η o >>= λ h → strPtr s >>= λ p →
@@ -275,6 +304,21 @@ cmdG η (readT j S s) _ =
   line ("%e" ⊕ k ⊕ " = tensor.empty() : " ⊕ ty) >>
   foldEach (dimsᴾ S) ty ("%e" ⊕ k) (λ ivs acc →
     readScalar (lookup η j) s >>= λ x → fresh >>= λ m →
+    line ("%n" ⊕ m ⊕ " = tensor.insert " ⊕ x ⊕ " into " ⊕ acc ⊕ "[" ⊕ commaSep ivs ⊕ "] : " ⊕ ty) >>
+    return ("%n" ⊕ m)) >>= λ r →
+  return (‵ r)
+cmdG η (writeBinT j S s) (‵ t) =
+  forEach (dimsᴾ S) (λ ivs →
+    fresh >>= λ k →
+    line ("%e" ⊕ k ⊕ " = tensor.extract " ⊕ t ⊕ "[" ⊕ commaSep ivs ⊕ "] : " ⊕ showTy (tensor S s)) >>
+    writeBinScalar (lookup η j) s ("%e" ⊕ k)) >>
+  return ⟨⟩
+cmdG η (readBinT j S s) _ =
+  case showTy (tensor S s) of λ ty →
+  fresh >>= λ k →
+  line ("%e" ⊕ k ⊕ " = tensor.empty() : " ⊕ ty) >>
+  foldEach (dimsᴾ S) ty ("%e" ⊕ k) (λ ivs acc →
+    readBinScalar (lookup η j) s >>= λ x → fresh >>= λ m →
     line ("%n" ⊕ m ⊕ " = tensor.insert " ⊕ x ⊕ " into " ⊕ acc ⊕ "[" ⊕ commaSep ivs ⊕ "] : " ⊕ ty) >>
     return ("%n" ⊕ m)) >>= λ r →
   return (‵ r)
@@ -386,6 +430,12 @@ runtimeDecls =
   ∷ "func.func private @rt_fread_i64(!llvm.ptr) -> i64"
   ∷ "func.func private @rt_fread_f32(!llvm.ptr) -> f32"
   ∷ "func.func private @rt_fread_f64(!llvm.ptr) -> f64"
+  ∷ "func.func private @rt_fwrite_bin_i64(!llvm.ptr, i64)"
+  ∷ "func.func private @rt_fwrite_bin_f32(!llvm.ptr, f32)"
+  ∷ "func.func private @rt_fwrite_bin_f64(!llvm.ptr, f64)"
+  ∷ "func.func private @rt_fread_bin_i64(!llvm.ptr) -> i64"
+  ∷ "func.func private @rt_fread_bin_f32(!llvm.ptr) -> f32"
+  ∷ "func.func private @rt_fread_bin_f64(!llvm.ptr) -> f64"
   ∷ "func.func private @rt_open(!llvm.ptr, !llvm.ptr) -> !llvm.ptr"
   ∷ "func.func private @rt_close(!llvm.ptr) -> i32"
   ∷ []

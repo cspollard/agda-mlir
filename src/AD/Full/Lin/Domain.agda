@@ -43,7 +43,7 @@ open import Signature.Real using (Body)
 open import Signature.Cmp using (lt; cast; castable)
 open import Data.Bool.Base using () renaming (T to True)
 open import Signature.Linalg using (Linalg; map; reduce; mapReduce; scatterᵃ; sumᶜ; maxᶜ)
-open import Signature.Iota using (iota; uitofpᵀ; scalarᵀ; gather)
+open import Signature.Iota using (iota; uitofpᵀ; scalarᵀ; gather; scatterAdd; slice; pad; concat; reshape)
 open import Signature.Full using (Σ)
 open import AD.Full.Lin
 import AD.Body.Lin as BL
@@ -126,6 +126,11 @@ Defᴳ-tan (inj₂ (inj₂ (iota s n)))          x d = tt
 Defᴳ-tan (inj₂ (inj₂ (uitofpᵀ s t Z)))     x d = tt
 Defᴳ-tan (inj₂ (inj₂ (scalarᵀ s)))         x d = tt
 Defᴳ-tan (inj₂ (inj₂ (gather s t n Y Z)))  x d = tt
+Defᴳ-tan (inj₂ (inj₂ (scatterAdd s t n Y Z))) x d = (tt , tt) , tt
+Defᴳ-tan (inj₂ (inj₂ (slice s lo m hi Z)))    x d = tt
+Defᴳ-tan (inj₂ (inj₂ (pad s lo m hi Z)))      x d = tt
+Defᴳ-tan (inj₂ (inj₂ (concat s m n Z)))       x d = tt
+Defᴳ-tan (inj₂ (inj₂ (reshape s S T)))        x d = tt
 
 ------------------------------------------------------------------------
 -- Every morphism

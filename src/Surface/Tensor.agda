@@ -64,6 +64,13 @@ sum[ g ] {v} x = op (inj (La.reduce _ sumᶜ g {v})) x
 max[_] : (g : Z ⇒ⁱ T) → .{True (validReduce s maxᶜ g)} → Tm Δ (Tsr Z s) → Tm Δ (Tsr T s)
 max[ g ] {v} x = op (inj (La.reduce _ maxᶜ g {v})) x
 
+-- Min reduction derived via -max(-x): inherits verified AD, fusion and derivatives.
+min[_] : .{fl : True (isFloat s)} (g : Z ⇒ⁱ T) → .{True (validReduce s maxᶜ g)} →
+         Tm Δ (Tsr Z s) → Tm Δ (Tsr T s)
+min[_] {fl = fl} g {v} x =
+  map₁ (idᵃ _) (λ a → Surface.Body.lit 0 - a) (max[ g ] {v} (map₁ (idᵃ _) (λ a → Surface.Body.lit 0 - a) x))
+  where open Surface.Body.Float _ fl using (_-_)
+
 -- The identity index map, for an input read at the iteration point.
 id′ : Z ⇒ᵃ Z
 id′ = idᵃ _

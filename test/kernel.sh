@@ -45,3 +45,18 @@ fi
 USE_OMP=1 test/cc_lib.sh "$B.mm256.par.ll" "$B.mm256.par.$EXT"
 python3 test/kernel.py --bench-matmul "$B.mm256.par.$EXT" 256 2
 echo "ok: parallel matmul 256 emitted $OMP_CALLS OpenMP fork region(s) and passed exact check"
+
+# 4. Phase 2 binary tensor I/O round-trip check
+build/agda-mlir-gen kernel-binio > "$B.binio.mlir"
+eval "\"\$MLIR_OPT\" $B.binio.mlir $LINALG_PIPELINE" | "$MLIR_TRANSLATE" --mlir-to-llvmir -o "$B.binio.ll"
+test/cc.sh "$B.binio.ll" "$B.binio.exe"
+OUT=$("./$B.binio.exe")
+WANT=$(printf '0,1,2\n3,4,5')
+if [ "$OUT" != "$WANT" ]; then
+  echo "FAIL: binary tensor I/O round-trip got '$OUT', want '$WANT'"; exit 1
+fi
+BYTES=$(wc -c < build/binio.bin | tr -d ' ')
+if [ "$BYTES" -ne 24 ]; then
+  echo "FAIL: build/binio.bin size $BYTES != 24 bytes (6 f32)"; exit 1
+fi
+echo "ok: binary tensor I/O round-trip (24 bytes) exact"

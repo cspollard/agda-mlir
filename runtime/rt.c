@@ -29,6 +29,18 @@ void rt_fprint_i64(void *h, int64_t x) { fprintf((FILE *)h, "%lld", (long long)x
 void rt_fprint_f32(void *h, float x) { fprintf((FILE *)h, "%.9g", (double)x); }
 void rt_fprint_f64(void *h, double x) { fprintf((FILE *)h, "%.17g", x); }
 
+// Raw binary tensor element I/O (host endian, exact bit-for-bit).
+static void rt_bin_failed(void) {
+  fputs("rt: binary I/O error\n", stderr);
+  exit(1);
+}
+void rt_fwrite_bin_i64(void *h, int64_t x) { if (fwrite(&x, sizeof(x), 1, (FILE *)h) != 1) rt_bin_failed(); }
+void rt_fwrite_bin_f32(void *h, float x)   { if (fwrite(&x, sizeof(x), 1, (FILE *)h) != 1) rt_bin_failed(); }
+void rt_fwrite_bin_f64(void *h, double x)  { if (fwrite(&x, sizeof(x), 1, (FILE *)h) != 1) rt_bin_failed(); }
+int64_t rt_fread_bin_i64(void *h) { int64_t x; if (fread(&x, sizeof(x), 1, (FILE *)h) != 1) rt_bin_failed(); return x; }
+float   rt_fread_bin_f32(void *h) { float   x; if (fread(&x, sizeof(x), 1, (FILE *)h) != 1) rt_bin_failed(); return x; }
+double  rt_fread_bin_f64(void *h) { double  x; if (fread(&x, sizeof(x), 1, (FILE *)h) != 1) rt_bin_failed(); return x; }
+
 #include <time.h>
 // Monotonic wall-clock seconds (benchmarks).
 double rt_clock(void) {

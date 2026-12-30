@@ -103,7 +103,9 @@ open import Linear.Index.Affine using (⟦_⟧ᵃ)
 open import Signature.Arith using (S; isWord)
 open import Signature.Cmp using (lt; cast)
 open import Signature.Linalg using (map; reduce; mapReduce; scatterᵃ; sumᶜ; maxᶜ; Maps; []; _∷_; Ins; Args)
-open import Signature.Iota using (iota; uitofpᵀ; scalarᵀ; gather)
+open import Data.Fin.Base using (Fin; splitAt)
+open import Data.Sum.Base using (_⊎_; inj₁; inj₂)
+open import Signature.Iota using (iota; uitofpᵀ; scalarᵀ; gather; scatterAdd; slice; pad; concat; reshape; sliceIx; reshapeIx; concatPick)
 open import Signature.Full using (Σ)
 import Signature.Real
 import Signature.Linalg.Pointwise
@@ -282,6 +284,30 @@ private
     where k = constIn t et (word≢ w) (di y)
           p = (Bt.clampᵇ t n (proj₁ k) , z)
 
+  scatterAddD : ∀ s e t et .(w : True (isWord t)) n {Y Z : LP.Prod}
+                (v vv : ℝ → LP.P (Y ⊗ Z) → Car s) (i vi : ℝ → LP.P Y → Car t) →
+                DT s e v vv → DT t et i vi →
+                DT s e (λ τ → Linear.Einsum.Base.scatterᶠ (Raw s) (λ { (y , z) → Bt.clampᵇ t n (i τ y) , z }) (v τ))
+                       (λ τ → Linear.Einsum.Base.scatterᶠ (Raw s) (λ { (y , z) → Bt.clampᵇ t n (i τ y) , z }) (vv τ))
+  scatterAddD s (yes refl) t et w n {Y} {Z} v vv i vi dv di k =
+    derivative-resp-f (λ τ τ∈ → reflexive (Linear.Sum.Base.∑-cong≡ (Raw s₀) (LP.⌜ Y ⊗ Z ⌝) (λ { (y , z) →
+      cong (λ a → Sm._*_ s₀ (Linear.Sum.Base.δ (Raw s₀) (LP.⌜ ι (suc n) ⊗ Z ⌝) k (Bt.clampᵇ t n a , z)) (v τ (y , z)))
+           (≡.sym (proj₂ (kᵢ y) τ τ∈)) })))
+      (derivative-resp-f′ (λ τ τ∈ → reflexive (Linear.Sum.Base.∑-cong≡ (Raw s₀) (LP.⌜ Y ⊗ Z ⌝) (λ { (y , z) →
+        cong (λ a → Sm._*_ s₀ (Linear.Sum.Base.δ (Raw s₀) (LP.⌜ ι (suc n) ⊗ Z ⌝) k (Bt.clampᵇ t n a , z)) (vv τ (y , z)))
+             (≡.sym (proj₂ (kᵢ y) τ τ∈)) })))
+        (pushD s₀ (yes refl) (λ { (y , z) → Bt.clampᵇ t n (proj₁ (kᵢ y)) , z }) dv k))
+    where import Linear.Sum.Base
+          kᵢ = λ y → constIn t et (word≢ w) (di y)
+  scatterAddD s (no _) t et w n {Y} {Z} v vv i vi dv di k =
+    Linear.Einsum.Base.scatterᶠ (Raw s) φ₀ (λ yz → proj₁ (dv yz)) k
+    , λ τ τ∈ → Linear.Sum.Base.∑-cong≡ (Raw s) (LP.⌜ Y ⊗ Z ⌝) (λ { (y , z) →
+        ≡.cong₂ (λ a b → Sm._*_ s (Linear.Sum.Base.δ (Raw s) (LP.⌜ ι (suc n) ⊗ Z ⌝) k (Bt.clampᵇ t n a , z)) b)
+              (proj₂ (kᵢ y) τ τ∈) (proj₂ (dv (y , z)) τ τ∈) })
+    where import Linear.Sum.Base
+          kᵢ = λ y → constIn t et (word≢ w) (di y)
+          φ₀ = λ { (y , z) → Bt.clampᵇ t n (proj₁ (kᵢ y)) , z }
+
 genD : ∀ {A B} (σ : Σ A B) → PD.GD σ
 genD {A} {B} (inj₁ (inj₁ σ)) q q′ dq d = fromB B (BD.genD σ q q′ (toB A dq) d)
 genD (inj₁ (inj₂ (lt s))) q q′ (dx , dy) d =
@@ -304,6 +330,19 @@ genD (inj₂ (inj₂ (scalarᵀ s {w}))) q q′ dq _ = λ _ →
 genD (inj₂ (inj₂ (gather s t n Y Z {w}))) q q′ (dx , di) _ =
   gatherD s (s ≟ˢ s₀) t (t ≟ˢ s₀) w n (λ τ → proj₁ (q τ)) (λ τ → proj₁ (q′ τ))
           (λ τ → proj₂ (q τ)) (λ τ → proj₂ (q′ τ)) dx di
+genD (inj₂ (inj₂ (scatterAdd s t n Y Z {w}))) q q′ (dv , di) _ =
+  scatterAddD s (s ≟ˢ s₀) t (t ≟ˢ s₀) w n (λ τ → proj₁ (q τ)) (λ τ → proj₁ (q′ τ))
+              (λ τ → proj₂ (q τ)) (λ τ → proj₂ (q′ τ)) dv di
+genD (inj₂ (inj₂ (slice s lo m hi Z))) q q′ dq _ = λ { (i , z) → dq (sliceIx lo m hi i , z) }
+genD (inj₂ (inj₂ (pad s lo m hi Z))) q q′ dq _ = pushD s (s ≟ˢ s₀) (λ { (i , z) → sliceIx lo m hi i , z }) dq
+genD (inj₂ (inj₂ (concat s m n Z))) q q′ (dx , dy) _ = λ { (i , z) → pick (splitAt m i) z }
+  where
+    pick : (s′ : Fin m ⊎ Fin n) (z : LP.P Z) →
+           DS s (s ≟ˢ s₀) (λ τ → concatPick (proj₁ (q τ)) (proj₂ (q τ)) s′ z)
+                          (λ τ → concatPick (proj₁ (q′ τ)) (proj₂ (q′ τ)) s′ z)
+    pick (inj₁ a) z = dx (a , z)
+    pick (inj₂ b) z = dy (b , z)
+genD (inj₂ (inj₂ (reshape s S T {eq}))) q q′ dq _ = λ t → dq (reshapeIx S T eq t)
 
 open PD.Proof genD public using (deriv)
 

@@ -41,7 +41,10 @@ open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl; sym; 
   renaming (subst₂ to ≡-subst₂)
 
 import Linear.Index as I
-open import Linear.Index using (P; ⌜_⌝)
+open import Data.Fin.Base using (Fin; splitAt)
+open import Data.Sum.Base using (_⊎_; inj₁; inj₂)
+open import Data.Nat.Base using (suc; _+_)
+open import Linear.Index using (P; ⌜_⌝; ι; _⊗_)
 open import Linear.Sum.Base using (∑-cong≡; δ)
 open import Linear.Index.Affine using (⟦_⟧ᵃ; _⇒ᵃ_; Proj)
 import Linear.Einsum.Base
@@ -49,10 +52,11 @@ open import Syntax.Ty hiding (fst; snd)
 open import Syntax.DecEq using (_≟ˢ_)
 open import Signature.Arith using (S; add; mul; const; isFloat)
 open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos;
+  tanh; log1p; expm1; absf; erf; floor; ceil; powf; atan2;
   xori; shrui; shli; remui; uitofp; select)
 open import Signature.Cmp using (Cmp; lt; cast)
 open import Signature.Linalg
-open import Signature.Iota using (Iota; iota; uitofpᵀ; scalarᵀ; gather)
+open import Signature.Iota using (Iota; iota; uitofpᵀ; scalarᵀ; gather; scatterAdd; slice; pad; concat; reshape; sliceIx; reshapeIx; concatPick)
 open import Signature.Linalg.MapFuse.Base using (append; precomp; _++ᵐ_; L; R)
 open import Signature.Full using (Σ)
 open import Signature.Full.Theory
@@ -119,6 +123,15 @@ bodyIn (inj₂ (log s))      = one
 bodyIn (inj₂ (sqrt s))     = one
 bodyIn (inj₂ (sin s))      = one
 bodyIn (inj₂ (cos s))      = one
+bodyIn (inj₂ (tanh s))     = one
+bodyIn (inj₂ (log1p s))    = one
+bodyIn (inj₂ (expm1 s))    = one
+bodyIn (inj₂ (absf s))     = one
+bodyIn (inj₂ (erf s))      = one
+bodyIn (inj₂ (floor s))    = one
+bodyIn (inj₂ (ceil s))     = one
+bodyIn (inj₂ (powf s))     = two
+bodyIn (inj₂ (atan2 s))    = two
 bodyIn (inj₂ (xori s))     = two
 bodyIn (inj₂ (shrui s))    = two
 bodyIn (inj₂ (shli s))     = two
@@ -139,6 +152,15 @@ bodyOut (inj₂ (log s))      e = e
 bodyOut (inj₂ (sqrt s))     e = e
 bodyOut (inj₂ (sin s))      e = e
 bodyOut (inj₂ (cos s))      e = e
+bodyOut (inj₂ (tanh s))     e = e
+bodyOut (inj₂ (log1p s))    e = e
+bodyOut (inj₂ (expm1 s))    e = e
+bodyOut (inj₂ (absf s))     e = e
+bodyOut (inj₂ (erf s))      e = e
+bodyOut (inj₂ (floor s))    e = e
+bodyOut (inj₂ (ceil s))     e = e
+bodyOut (inj₂ (powf s))     e = e
+bodyOut (inj₂ (atan2 s))    e = e
 bodyOut (inj₂ (xori s))     e = e
 bodyOut (inj₂ (shrui s))    e = e
 bodyOut (inj₂ (shli s))     e = e
@@ -180,6 +202,20 @@ respᴳ (inj₂ (inj₂ (uitofpᵀ s t Z)))   ex = λ p → cong (RealOps.bits o
 respᴳ (inj₂ (inj₂ (scalarᵀ s)))       ex = λ _ → ex
 respᴳ (inj₂ (inj₂ (gather s t n Y Z))) {_ , _} {x′ , _} (ex , ei) (y , z) =
   trans (ex _) (cong (λ k → x′ (Signature.Real.BitOps.clampᵇ (RealOps.bits ops) t n k , z)) (ei y))
+respᴳ (inj₂ (inj₂ (scatterAdd s t n Y Z))) {_ , i} {_ , j} (ev , ei) k =
+  ∑-cong≡ (Raw s) (⌜ Y ⊗ Z ⌝) λ { (y , z) →
+    cong₂ (λ a b → Semiring._*_ (Rs s) (δ (Raw s) (⌜ ι (suc n) ⊗ Z ⌝) k a) b)
+          (cong (λ c → Signature.Real.BitOps.clampᵇ (RealOps.bits ops) t n c , z) (ei y))
+          (ev (y , z)) }
+respᴳ (inj₂ (inj₂ (slice s lo m hi Z))) ex (i , z) = ex (sliceIx lo m hi i , z)
+respᴳ (inj₂ (inj₂ (pad s lo m hi Z))) ex k =
+  ∑-cong≡ (Raw s) (⌜ ι m ⊗ Z ⌝) (λ p → cong (Semiring._*_ (Rs s) _) (ex p))
+respᴳ (inj₂ (inj₂ (concat s m n Z))) {x , y} {x′ , y′} (ex , ey) (i , z) = pick (splitAt m i)
+  where
+    pick : (s′ : Fin m ⊎ Fin n) → concatPick x y s′ z ≡ concatPick x′ y′ s′ z
+    pick (inj₁ a) = ex (a , z)
+    pick (inj₂ b) = ey (b , z)
+respᴳ (inj₂ (inj₂ (reshape s S T {eq}))) ex t = ex (reshapeIx S T eq t)
 
 Tᴳ-resp : ∀ (g : Σ A C) {x y v w} → Eq A x y → Eq A v w → Eq C (Tᴳ g x v) (Tᴳ g y w)
 Tᴳ-resp (inj₁ (inj₁ g)) ex ev =
@@ -204,6 +240,20 @@ Tᴳ-resp (inj₂ (inj₂ (uitofpᵀ s t Z))) ex ev = λ _ → refl
 Tᴳ-resp (inj₂ (inj₂ (scalarᵀ s)))     ex ev = λ _ → refl
 Tᴳ-resp (inj₂ (inj₂ (gather s t n Y Z))) {_ , i} {_ , j} {_ , _} {w′ , _} (ex , ei) (ev , _) (y , z) =
   trans (ev _) (cong (λ k → w′ (Signature.Real.BitOps.clampᵇ (RealOps.bits ops) t n k , z)) (ei y))
+Tᴳ-resp (inj₂ (inj₂ (scatterAdd s t n Y Z))) {_ , i} {_ , j} (ex , ei) (ev , _) k =
+  ∑-cong≡ (Raw s) (⌜ Y ⊗ Z ⌝) λ { (y , z) →
+    cong₂ (λ a b → Semiring._*_ (Rs s) (δ (Raw s) (⌜ ι (suc n) ⊗ Z ⌝) k a) b)
+          (cong (λ c → Signature.Real.BitOps.clampᵇ (RealOps.bits ops) t n c , z) (ei y))
+          (ev (y , z)) }
+Tᴳ-resp (inj₂ (inj₂ (slice s lo m hi Z))) _ ev (i , z) = ev (sliceIx lo m hi i , z)
+Tᴳ-resp (inj₂ (inj₂ (pad s lo m hi Z))) _ ev k =
+  ∑-cong≡ (Raw s) (⌜ ι m ⊗ Z ⌝) (λ p → cong (Semiring._*_ (Rs s) _) (ev p))
+Tᴳ-resp (inj₂ (inj₂ (concat s m n Z))) {_} {_} {v , w} {v′ , w′} _ (ev , ew) (i , z) = pick (splitAt m i)
+  where
+    pick : (s′ : Fin m ⊎ Fin n) → concatPick v w s′ z ≡ concatPick v′ w′ s′ z
+    pick (inj₁ a) = ev (a , z)
+    pick (inj₂ b) = ew (b , z)
+Tᴳ-resp (inj₂ (inj₂ (reshape s S T {eq}))) _ ev t = ev (reshapeIx S T eq t)
 
 open Rel.Resp Rᵗ Rᵗ-eq ⟦_⟧ᴳ respᴳ using (resp; module Over)
 

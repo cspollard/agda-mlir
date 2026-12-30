@@ -32,12 +32,15 @@ module AD.Full.Lin.Adjoint {c ℓ ℓ₂} (Rs : Scalar → Semiring c ℓ)
 
 open import Data.Bool.Base using () renaming (T to True)
 open import Data.Empty using (⊥)
-open import Data.Nat.Base using (suc)
+open import Data.Fin.Base using (Fin; zero; suc; _↑ˡ_; _↑ʳ_; splitAt; cast)
+import Data.Fin.Properties as FinP
+open import Data.Nat.Base using (ℕ; zero; suc; _≡ᵇ_) renaming (_+_ to _+ₙ_)
+open import Data.Nat.Properties using (≡ᵇ⇒≡)
 open import Data.Product.Base using (_,_; proj₁; proj₂) renaming (_×_ to _∧ₚ_)
 open import Data.Sum.Base using (inj₁; inj₂)
 open import Data.Unit.Polymorphic.Base using (⊤; tt)
 open import Level using (Lift; lift)
-open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl; cong)
+open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl; cong) renaming (sym to ≡sym; trans to ≡trans)
 open import Relation.Nullary.Negation.Core using (¬_)
 open import Relation.Nullary.Decidable.Core using (Dec; yes; no)
 
@@ -49,11 +52,14 @@ open import Signature.Arith using (S; isFloat)
 open import Signature.Real using (Body)
 open import Signature.Cmp using (Cmp)
 open import Signature.Linalg using (Linalg; Tsr)
-open import Signature.Iota using (Iota)
+open import Signature.Iota using (Iota; sliceIx; reshapeIx; sizeEqSym; concatPick)
 open import Signature.Arith using (isWord)
 import Signature.Real
 open import Signature.Full using (Σ)
-open import Linear.Index using (P; ⌜_⌝; ι; _⊗_)
+open import Linear.Index using (Prod; P; ⌜_⌝; ι; _⊗_)
+open import Linear.Shape using (Shape; Pos; size) renaming (𝟏 to 𝟏ˢ; ι to ιˢ; _⊗_ to _⊗ˢ_; _⊕_ to _⊕ˢ_)
+open import Linear.Shape.Flat using (toFin; fromFin; fromFin-toFin; toFin-fromFin)
+import Linear.Sum as LSum
 import Linear.Einsum.Base
 open import AD.Tan using (TanO)
 open import AD.Full.Lin
@@ -112,6 +118,19 @@ open import AD.Full.Semantics Rs ops cops s₀ law using (⟦_⟧ᴳ)
   toVec s (tensor (ι (suc n) ⊗ Z) s)
     (Linear.Einsum.Base.scatterᶠ (Raw s) (φ t n i) (fromVec s (tensor (Y ⊗ Z) s) w))
   , zeroV (TanO (Tsr Y t))
+⟦ inj₂ (inj₂ (lslice s lo m hi Z)) ⟧ᴸ _ u =
+  toVec s (tensor (ι m ⊗ Z) s) (λ { (i , z) → fromVec s (tensor (ι (lo +ₙ (m +ₙ hi)) ⊗ Z) s) u (sliceIx lo m hi i , z) })
+⟦ inj₂ (inj₂ (lpad s lo m hi Z)) ⟧ᴸ _ u =
+  toVec s (tensor (ι (lo +ₙ (m +ₙ hi)) ⊗ Z) s)
+    (Linear.Einsum.Base.scatterᶠ (Raw s) (λ { (i , z) → sliceIx lo m hi i , z }) (fromVec s (tensor (ι m ⊗ Z) s) u))
+⟦ inj₂ (inj₂ (lconcat s m n Z)) ⟧ᴸ _ (u , v) =
+  toVec s (tensor (ι (m +ₙ n) ⊗ Z) s) λ { (i , z) →
+    concatPick (fromVec s (tensor (ι m ⊗ Z) s) u) (fromVec s (tensor (ι n ⊗ Z) s) v) (splitAt m i) z }
+⟦ inj₂ (inj₂ (lsplit s m n Z)) ⟧ᴸ _ w =
+  toVec s (tensor (ι m ⊗ Z) s) (λ { (a , z) → fromVec s (tensor (ι (m +ₙ n) ⊗ Z) s) w (a ↑ˡ n , z) })
+  , toVec s (tensor (ι n ⊗ Z) s) (λ { (b , z) → fromVec s (tensor (ι (m +ₙ n) ⊗ Z) s) w (m ↑ʳ b , z) })
+⟦ inj₂ (inj₂ (lreshape s S T {eq})) ⟧ᴸ _ u =
+  toVec s (tensor T s) (λ t → fromVec s (tensor S s) u (reshapeIx S T eq t))
 
 -- A cast of the tangent needs neither float to be s₀.
 Defᴸ : ∀ {P X Y} → ΛF P X Y → ⟦ P ⟧ₒ → Set ℓ₂
@@ -229,6 +248,163 @@ adjΛ {X = X} (inj₂ (inj₁ l)) q b v d =
         (LA.adjΛ l q b v d)
 adjΛ (inj₂ (inj₂ (lgatherIx s t n Y Z {w}))) q b v d = gatherIxAdj s t n Y Z {w} q b v
 adjΛ (inj₂ (inj₂ (lscatterIx s t n Y Z {w}))) q b v d = scatterIxAdj s t n Y Z {w} q b v
+adjΛ (inj₂ (inj₂ (lslice s lo m hi Z))) q b v d = sliceAdj s lo m hi Z b v
+  where
+    sliceAdj : ∀ s lo m hi Z b v →
+               dot (TanO (Tsr (ι (lo +ₙ (m +ₙ hi)) ⊗ Z) s)) (⟦ inj₂ (inj₂ (lpad s lo m hi Z)) ⟧ᴸ q b) v
+               ≈ dot (TanO (Tsr (ι m ⊗ Z) s)) b (⟦ inj₂ (inj₂ (lslice s lo m hi Z)) ⟧ᴸ q v)
+    sliceAdj f32 lo m hi Z b v =
+      trans (dotC (TanO (Tsr (ι (lo +ₙ (m +ₙ hi)) ⊗ Z) f32)) _ _)
+            (trans (sym (gs-float f32 U.tt _ _ (λ _ → refl) v b))
+                   (dotC (TanO (Tsr (ι m ⊗ Z) f32)) _ _))
+    sliceAdj f64 lo m hi Z b v =
+      trans (dotC (TanO (Tsr (ι (lo +ₙ (m +ₙ hi)) ⊗ Z) f64)) _ _)
+            (trans (sym (gs-float f64 U.tt _ _ (λ _ → refl) v b))
+                   (dotC (TanO (Tsr (ι m ⊗ Z) f64)) _ _))
+    sliceAdj i1    _ _ _ _ _ _ = ≈refl
+    sliceAdj i32   _ _ _ _ _ _ = ≈refl
+    sliceAdj i64   _ _ _ _ _ _ = ≈refl
+    sliceAdj index _ _ _ _ _ _ = ≈refl
+adjΛ (inj₂ (inj₂ (lpad s lo m hi Z))) q b v d = padAdj s lo m hi Z b v
+  where
+    padAdj : ∀ s lo m hi Z b v →
+             dot (TanO (Tsr (ι m ⊗ Z) s)) (⟦ inj₂ (inj₂ (lslice s lo m hi Z)) ⟧ᴸ q b) v
+             ≈ dot (TanO (Tsr (ι (lo +ₙ (m +ₙ hi)) ⊗ Z) s)) b (⟦ inj₂ (inj₂ (lpad s lo m hi Z)) ⟧ᴸ q v)
+    padAdj f32 lo m hi Z b v = gs-float f32 U.tt _ _ (λ _ → refl) b v
+    padAdj f64 lo m hi Z b v = gs-float f64 U.tt _ _ (λ _ → refl) b v
+    padAdj i1    _ _ _ _ _ _ = ≈refl
+    padAdj i32   _ _ _ _ _ _ = ≈refl
+    padAdj i64   _ _ _ _ _ _ = ≈refl
+    padAdj index _ _ _ _ _ _ = ≈refl
+adjΛ (inj₂ (inj₂ (lconcat s m n Z))) q b v d = concatAdj s m n Z b v
+  where
+    open CommutativeRing CR using (+-identityˡ; +-assoc)
+    open LSum (Rs s₀) using (∑; ∑ᶠ; ∑-cong)
+    open Semiring (Rs s₀) using (_*_)
+    open BA using () renaming (dotTE to dotT)
+    sumSplit : ∀ m n (f : Fin (m +ₙ n) → Car s₀) →
+               ∑ᶠ m (λ a → f (a ↑ˡ n)) + ∑ᶠ n (λ b → f (m ↑ʳ b)) ≈ ∑ᶠ (m +ₙ n) f
+    sumSplit zero    n f = +-identityˡ _
+    sumSplit (suc m) n f = trans (+-assoc _ _ _) (+-cong ≈refl (sumSplit m n (λ i → f (suc i))))
+    concatE : ∀ s e m n Z (b : P (ι (m +ₙ n) ⊗ Z) → Car s) (u : P (ι m ⊗ Z) → Car s) (v : P (ι n ⊗ Z) → Car s) →
+              (∀ a → _≡_ (splitAt m {n} (a ↑ˡ n)) (inj₁ a)) →
+              (∀ b′ → _≡_ (splitAt m {n} (m ↑ʳ b′)) (inj₂ b′)) →
+              (dotT s (ι m ⊗ Z) e (λ { (a , z) → b (a ↑ˡ n , z) }) u + dotT s (ι n ⊗ Z) e (λ { (b′ , z) → b (m ↑ʳ b′ , z) }) v)
+              ≈ dotT s (ι (m +ₙ n) ⊗ Z) e b (λ { (i , z) → concatPick u v (splitAt m {n} i) z })
+    concatE s (yes refl) m n Z b u v eL eR =
+      trans (+-cong (∑-cong ⌜ ι m ⊗ Z ⌝ (λ { (a , z) → reflexive (cong (λ r → b (a ↑ˡ n , z) * concatPick u v r z) (≡sym (eL a))) }))
+                    (∑-cong ⌜ ι n ⊗ Z ⌝ (λ { (b′ , z) → reflexive (cong (λ r → b (m ↑ʳ b′ , z) * concatPick u v r z) (≡sym (eR b′))) })))
+            (sumSplit m n (λ i → ∑ ⌜ Z ⌝ (λ z → b (i , z) * concatPick u v (splitAt m {n} i) z)))
+    concatE s (no _) m n Z b u v _ _ = +-identityʳ _
+    concatAdj : ∀ s m n Z b v →
+                dot (TanO (Tsr (ι m ⊗ Z) s × Tsr (ι n ⊗ Z) s)) (⟦ inj₂ (inj₂ (lsplit s m n Z)) ⟧ᴸ q b) v
+                ≈ dot (TanO (Tsr (ι (m +ₙ n) ⊗ Z) s)) b (⟦ inj₂ (inj₂ (lconcat s m n Z)) ⟧ᴸ q v)
+    concatAdj f32 m n Z b (u , v) = concatE f32 (f32 ≟ˢ s₀) m n Z b u v (λ a → FinP.splitAt-↑ˡ m a n) (λ b′ → FinP.splitAt-↑ʳ m n b′)
+    concatAdj f64 m n Z b (u , v) = concatE f64 (f64 ≟ˢ s₀) m n Z b u v (λ a → FinP.splitAt-↑ˡ m a n) (λ b′ → FinP.splitAt-↑ʳ m n b′)
+    concatAdj i1    _ _ _ _ _ = +-identityʳ _
+    concatAdj i32   _ _ _ _ _ = +-identityʳ _
+    concatAdj i64   _ _ _ _ _ = +-identityʳ _
+    concatAdj index _ _ _ _ _ = +-identityʳ _
+adjΛ (inj₂ (inj₂ (lsplit s m n Z))) q b v d =
+  trans (dotC (TanO (Tsr (ι (m +ₙ n) ⊗ Z) s)) _ _)
+        (trans (sym (adjΛ (inj₂ (inj₂ (lconcat s m n Z))) q v b d))
+               (dotC (TanO (Tsr (ι m ⊗ Z) s × Tsr (ι n ⊗ Z) s)) _ _))
+adjΛ (inj₂ (inj₂ (lreshape s S T {eq}))) q b v d = reshapeAdj s b v
+  where
+    open LSum (Rs s₀) using (∑; ∑-cong; ∑-δˡ)
+    open import Linear.Sum.Base (Raw s₀) using (δ; δᶠ)
+    open Semiring (Rs s₀) using (_*_; 1#; *-congʳ; *-congˡ; *-identityˡ; *-identityʳ; zeroˡ; zeroʳ)
+    cast-inv : ∀ {m n} .(e₁ : m ≡ n) .(e₂ : n ≡ m) (k : Fin m) → cast e₂ (cast e₁ k) ≡ k
+    cast-inv {suc _} {suc _} _  _  zero    = refl
+    cast-inv {suc m} {suc n} e₁ e₂ (suc k) = cong suc (cast-inv {m} {n} (cong Data.Nat.Base.pred e₁) (cong Data.Nat.Base.pred e₂) k)
+    cast-inv {suc _} {zero}  () _  _
+    φᵣ : P T → P S
+    φᵣ = reshapeIx S T eq
+    ψᵣ : P S → P T
+    ψᵣ = reshapeIx T S (sizeEqSym S T eq)
+    ψφ : ∀ t → ψᵣ (φᵣ t) ≡ t
+    ψφ t = ≡trans (cong (fromFin ⌜ T ⌝) (≡trans (cong (cast _) (toFin-fromFin ⌜ S ⌝ _)) (cast-inv {size ⌜ T ⌝} {size ⌜ S ⌝} _ _ (toFin ⌜ T ⌝ t))))
+                  (fromFin-toFin ⌜ T ⌝ t)
+    φψ : ∀ s′ → φᵣ (ψᵣ s′) ≡ s′
+    φψ s′ = ≡trans (cong (fromFin ⌜ S ⌝) (≡trans (cong (cast _) (toFin-fromFin ⌜ T ⌝ _)) (cast-inv {size ⌜ S ⌝} {size ⌜ T ⌝} _ _ (toFin ⌜ S ⌝ s′))))
+                   (fromFin-toFin ⌜ S ⌝ s′)
+    δᶠ-eq : ∀ {n} (i j : Fin n) → i ≡ j → δᶠ i j ≈ 1#
+    δᶠ-eq zero    zero    refl = ≈refl
+    δᶠ-eq (suc i) (suc j) e    = δᶠ-eq i j (FinP.suc-injective e)
+    δᶠ-neq : ∀ {n} (i j : Fin n) → ¬ (i ≡ j) → δᶠ i j ≈ 0#
+    δᶠ-neq zero    zero    n = ⊥-elim (n refl)
+    δᶠ-neq zero    (suc j) _ = ≈refl
+    δᶠ-neq (suc i) zero    _ = ≈refl
+    δᶠ-neq (suc i) (suc j) n = δᶠ-neq i j (λ e → n (cong suc e))
+    δ-eq : ∀ Q (a b : Pos Q) → a ≡ b → δ Q a b ≈ 1#
+    δ-eq 𝟏ˢ      _        _        _    = ≈refl
+    δ-eq (ιˢ n)  i        j        e    = δᶠ-eq i j e
+    δ-eq (A ⊗ˢ B) (a , b)  (c , d)  e    =
+      trans (*-congˡ (δ-eq B b d (cong proj₂ e))) (trans (*-identityʳ _) (δ-eq A a c (cong proj₁ e)))
+    δ-eq (A ⊕ˢ B) (inj₁ a) (inj₁ c) e    = δ-eq A a c (inj₁-inj e)
+      where inj₁-inj : ∀ {A B : Set} {x y : A} → _≡_ {A = A Data.Sum.Base.⊎ B} (inj₁ x) (inj₁ y) → x ≡ y
+            inj₁-inj refl = refl
+    δ-eq (A ⊕ˢ B) (inj₂ b) (inj₂ d) e    = δ-eq B b d (inj₂-inj e)
+      where inj₂-inj : ∀ {A B : Set} {x y : B} → _≡_ {A = A Data.Sum.Base.⊎ B} (inj₂ x) (inj₂ y) → x ≡ y
+            inj₂-inj refl = refl
+    δ-neq : ∀ Q (a b : Pos Q) → ¬ (a ≡ b) → δ Q a b ≈ 0#
+    δ-neq 𝟏ˢ      _        _        n = ⊥-elim (n refl)
+    δ-neq (ιˢ n)  i        j        n′ = δᶠ-neq i j n′
+    δ-neq (A ⊗ˢ B) (a , b)  (c , d)  n = go (toFin A a FinP.≟ toFin A c)
+      where
+        go : Dec (toFin A a ≡ toFin A c) → δ A a c * δ B b d ≈ 0#
+        go (yes ea) = trans (*-congˡ (δ-neq B b d (λ eb → n (cong₂-pair {Pos A} {Pos B} (≡trans (≡sym (fromFin-toFin A a)) (≡trans (cong (fromFin A) ea) (fromFin-toFin A c))) eb)))) (zeroʳ _)
+          where cong₂-pair : ∀ {X Y : Set} {x x′ : X} {y y′ : Y} → x ≡ x′ → y ≡ y′ → _≡_ {A = X ∧ₚ Y} (x , y) (x′ , y′)
+                cong₂-pair refl refl = refl
+        go (no ¬ea) = trans (*-congʳ (δ-neq A a c (λ ea → ¬ea (cong (toFin A) ea)))) (zeroˡ _)
+    δ-neq (A ⊕ˢ B) (inj₁ a) (inj₁ c) n = δ-neq A a c (λ e → n (cong inj₁ e))
+    δ-neq (A ⊕ˢ B) (inj₁ a) (inj₂ d) _ = ≈refl
+    δ-neq (A ⊕ˢ B) (inj₂ b) (inj₁ c) _ = ≈refl
+    δ-neq (A ⊕ˢ B) (inj₂ b) (inj₂ d) n = δ-neq B b d (λ e → n (cong inj₂ e))
+    δ-bij : ∀ a b → δ ⌜ S ⌝ a (φᵣ b) ≈ δ ⌜ T ⌝ (ψᵣ a) b
+    δ-bij a b = go (toFin ⌜ T ⌝ (ψᵣ a) FinP.≟ toFin ⌜ T ⌝ b)
+      where
+        go : Dec (toFin ⌜ T ⌝ (ψᵣ a) ≡ toFin ⌜ T ⌝ b) → δ ⌜ S ⌝ a (φᵣ b) ≈ δ ⌜ T ⌝ (ψᵣ a) b
+        go (yes e) =
+          let eqT : ψᵣ a ≡ b
+              eqT = ≡trans (≡sym (fromFin-toFin ⌜ T ⌝ (ψᵣ a))) (≡trans (cong (fromFin ⌜ T ⌝) e) (fromFin-toFin ⌜ T ⌝ b))
+          in trans (δ-eq ⌜ S ⌝ a (φᵣ b) (≡trans (≡sym (φψ a)) (cong φᵣ eqT))) (sym (δ-eq ⌜ T ⌝ (ψᵣ a) b eqT))
+        go (no ¬e) =
+          trans (δ-neq ⌜ S ⌝ a (φᵣ b) (λ eqS → ¬e (cong (toFin ⌜ T ⌝) (≡trans (cong ψᵣ eqS) (ψφ b)))))
+                (sym (δ-neq ⌜ T ⌝ (ψᵣ a) b (λ eqT → ¬e (cong (toFin ⌜ T ⌝) eqT))))
+    scat≡pull : ∀ (b : P T → Car s₀) (a : P S) → Linear.Einsum.Base.scatterᶠ (Raw s₀) φᵣ b a ≈ b (ψᵣ a)
+    scat≡pull b a = trans (∑-cong ⌜ T ⌝ (λ t → *-congʳ (δ-bij a t))) (∑-δˡ ⌜ T ⌝ (ψᵣ a) b)
+    reshapeF : ∀ s (fl : True (isFloat s)) b v →
+               dot (TanO (Tsr S s)) (⟦ inj₂ (inj₂ (lreshape s T S {sizeEqSym S T eq})) ⟧ᴸ q b) v
+               ≈ dot (TanO (Tsr T s)) b (⟦ inj₂ (inj₂ (lreshape s S T {eq})) ⟧ᴸ q v)
+    reshapeF s fl b v = go s (s ≟ˢ s₀) fl b v
+      where
+        dotTE-no : ∀ s Q (e : Dec (s ≡ s₀)) → ¬ (s ≡ s₀) → ∀ a b → BA.dotTE s Q e a b ≈ 0#
+        dotTE-no _ _ (yes p) n _ _ = ⊥-elim (n p)
+        dotTE-no _ _ (no _)  _ _ _ = ≈refl
+        go : ∀ s → Dec (s ≡ s₀) → (fl : True (isFloat s)) →
+             ∀ b v →
+             dot (TanO (Tsr S s)) (⟦ inj₂ (inj₂ (lreshape s T S {sizeEqSym S T eq})) ⟧ᴸ q b) v
+             ≈ dot (TanO (Tsr T s)) b (⟦ inj₂ (inj₂ (lreshape s S T {eq})) ⟧ᴸ q v)
+        go f32 (yes refl) _ b v =
+          trans (∑-cong ⌜ S ⌝ (λ a → *-congʳ (sym (scat≡pull b a))))
+                (trans (dotC (TanO (Tsr S f32)) _ _)
+                       (trans (sym (gs-float f32 U.tt φᵣ φᵣ (λ _ → refl) v b)) (dotC (TanO (Tsr T f32)) _ _)))
+        go f64 (yes refl) _ b v =
+          trans (∑-cong ⌜ S ⌝ (λ a → *-congʳ (sym (scat≡pull b a))))
+                (trans (dotC (TanO (Tsr S f64)) _ _)
+                       (trans (sym (gs-float f64 U.tt φᵣ φᵣ (λ _ → refl) v b)) (dotC (TanO (Tsr T f64)) _ _)))
+        go f32 (no ¬e) _ _ _ = trans (dotTE-no f32 S (f32 ≟ˢ s₀) ¬e _ _) (sym (dotTE-no f32 T (f32 ≟ˢ s₀) ¬e _ _))
+        go f64 (no ¬e) _ _ _ = trans (dotTE-no f64 S (f64 ≟ˢ s₀) ¬e _ _) (sym (dotTE-no f64 T (f64 ≟ˢ s₀) ¬e _ _))
+    reshapeAdj : ∀ s b v →
+                 dot (TanO (Tsr S s)) (⟦ inj₂ (inj₂ (lreshape s T S {sizeEqSym S T eq})) ⟧ᴸ q b) v
+                 ≈ dot (TanO (Tsr T s)) b (⟦ inj₂ (inj₂ (lreshape s S T {eq})) ⟧ᴸ q v)
+    reshapeAdj f32 b v = reshapeF f32 U.tt b v
+    reshapeAdj f64 b v = reshapeF f64 U.tt b v
+    reshapeAdj i1    _ _ = ≈refl
+    reshapeAdj i32   _ _ = ≈refl
+    reshapeAdj i64   _ _ = ≈refl
+    reshapeAdj index _ _ = ≈refl
 
 -- The transpose theorem for every linear term over Full, on its domain:
 --   DefL f x → ⟨ ⟦ fᵀ ⟧ x b , v ⟩ ≈ ⟨ b , ⟦ f ⟧ x v ⟩.

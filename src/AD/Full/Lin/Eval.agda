@@ -44,7 +44,9 @@ open import Data.Bool.Base using () renaming (T to True)
 open import Data.List.Base using (List; _++_; []; _∷_)
 open import Data.Maybe.Base using (Maybe; just; nothing; _>>=_)
 open import Data.Sum.Base using (inj₁; inj₂)
-open import Data.Nat.Base using (suc)
+open import Data.Nat.Base using (suc; _+_)
+open import Data.Nat.Properties using (+-identityʳ)
+open import Relation.Binary.PropositionalEquality.Core using (subst)
 
 open import Syntax.Ty
 open import Syntax.Lin.Obj using (LObj; 𝟘; ⌈_⌉) renaming (_⊕_ to _⊕ˡ_)
@@ -53,7 +55,7 @@ open import Signature.Arith using (S; add; mul; const; isFloat; isWord)
 open import Signature.Real using (Body; sub; div)
 open import Signature.Cmp using (cast)
 open import Signature.Linalg
-open import Signature.Iota using (gather)
+open import Signature.Iota using (gather; scatterAdd; slice; pad; concat; reshape)
 open import Signature.Full using (Σ)
 open import Signature.Linalg.MapFuse.Base using (_++ᵐ_; L; R)
 open import Linear.Index using (_⇒ⁱ_; ι; _⊗_)
@@ -300,14 +302,63 @@ evGather s fl t n Y Z w p =
   ∘ (gen (inj₂ (inj₂ (gather s t n Y Z {w})))
      ∘ ⟨ fromTanSc s (tensor (ι (suc n) ⊗ Z) s) fl ∘ (π₁ ∘ π₂) , π₂ ∘ (p ∘ π₁) ⟩)
 
+evScatterAdd : ∀ s .(fl : True (isFloat s)) t n Y Z .(w : True (isWord t)) {Γ} → Γ ⇒ GP s t n Y Z →
+               Γ × lobj (TanO (Tsr (Y ⊗ Z) s)) ⇒ lobj (TanO (GP s t n Y Z))
+evScatterAdd s fl t n Y Z w p =
+  ⟨ toTanSc s (tensor (ι (suc n) ⊗ Z) s) fl
+    ∘ (gen (inj₂ (inj₂ (scatterAdd s t n Y Z {w})))
+       ∘ ⟨ fromTanSc s (tensor (Y ⊗ Z) s) fl ∘ π₂ , π₂ ∘ (p ∘ π₁) ⟩)
+  , zeroO (TanO (Tsr Y t)) ∘ ! ⟩
+
 evΛI : ∀ {P X Y Γ} → ΛI P X Y → Γ ⇒ P → Maybe (Γ × lobj X ⇒ lobj Y)
-evΛI (lgatherIx f32 t n Y Z {w})   p = just (evGather f32 _ t n Y Z w p)
-evΛI (lgatherIx f64 t n Y Z {w})   p = just (evGather f64 _ t n Y Z w p)
-evΛI (lgatherIx i1 t n Y Z)        p = just !
-evΛI (lgatherIx i32 t n Y Z)       p = just !
-evΛI (lgatherIx i64 t n Y Z)       p = just !
-evΛI (lgatherIx index t n Y Z)     p = just !
-evΛI (lscatterIx s t n Y Z)        p = nothing
+evΛI (lgatherIx f32 t n Y Z {w})    p = just (evGather f32 _ t n Y Z w p)
+evΛI (lgatherIx f64 t n Y Z {w})    p = just (evGather f64 _ t n Y Z w p)
+evΛI (lgatherIx i1 t n Y Z)         p = just !
+evΛI (lgatherIx i32 t n Y Z)        p = just !
+evΛI (lgatherIx i64 t n Y Z)        p = just !
+evΛI (lgatherIx index t n Y Z)      p = just !
+evΛI (lscatterIx f32 t n Y Z {w})   p = just (evScatterAdd f32 _ t n Y Z w p)
+evΛI (lscatterIx f64 t n Y Z {w})   p = just (evScatterAdd f64 _ t n Y Z w p)
+evΛI (lscatterIx i1 t n Y Z)        p = just (zeroO (TanO (GP i1 t n Y Z)) ∘ !)
+evΛI (lscatterIx i32 t n Y Z)       p = just (zeroO (TanO (GP i32 t n Y Z)) ∘ !)
+evΛI (lscatterIx i64 t n Y Z)       p = just (zeroO (TanO (GP i64 t n Y Z)) ∘ !)
+evΛI (lscatterIx index t n Y Z)     p = just (zeroO (TanO (GP index t n Y Z)) ∘ !)
+evΛI (lslice f32 lo m hi Z)         p = just (viaT f32 _ _ _ (gen (inj₂ (inj₂ (slice f32 lo m hi Z)))))
+evΛI (lslice f64 lo m hi Z)         p = just (viaT f64 _ _ _ (gen (inj₂ (inj₂ (slice f64 lo m hi Z)))))
+evΛI (lslice i1 lo m hi Z)          p = just !
+evΛI (lslice i32 lo m hi Z)         p = just !
+evΛI (lslice i64 lo m hi Z)         p = just !
+evΛI (lslice index lo m hi Z)       p = just !
+evΛI (lpad f32 lo m hi Z)           p = just (viaT f32 _ _ _ (gen (inj₂ (inj₂ (pad f32 lo m hi Z)))))
+evΛI (lpad f64 lo m hi Z)           p = just (viaT f64 _ _ _ (gen (inj₂ (inj₂ (pad f64 lo m hi Z)))))
+evΛI (lpad i1 lo m hi Z)            p = just !
+evΛI (lpad i32 lo m hi Z)           p = just !
+evΛI (lpad i64 lo m hi Z)           p = just !
+evΛI (lpad index lo m hi Z)         p = just !
+evΛI (lconcat f32 m n Z)            p = just (gen (inj₂ (inj₂ (concat f32 m n Z))) ∘ π₂)
+evΛI (lconcat f64 m n Z)            p = just (gen (inj₂ (inj₂ (concat f64 m n Z))) ∘ π₂)
+evΛI (lconcat i1 m n Z)             p = just !
+evΛI (lconcat i32 m n Z)            p = just !
+evΛI (lconcat i64 m n Z)            p = just !
+evΛI (lconcat index m n Z)          p = just !
+evΛI (lsplit f32 m n Z)             p =
+  just ⟨ gen (inj₂ (inj₂ (slice f32 0 m n Z))) ∘ π₂
+       , subst (λ k → Tsr (ι (m + k) ⊗ Z) f32 ⇒ Tsr (ι n ⊗ Z) f32) (+-identityʳ n)
+               (gen (inj₂ (inj₂ (slice f32 m n 0 Z)))) ∘ π₂ ⟩
+evΛI (lsplit f64 m n Z)             p =
+  just ⟨ gen (inj₂ (inj₂ (slice f64 0 m n Z))) ∘ π₂
+       , subst (λ k → Tsr (ι (m + k) ⊗ Z) f64 ⇒ Tsr (ι n ⊗ Z) f64) (+-identityʳ n)
+               (gen (inj₂ (inj₂ (slice f64 m n 0 Z)))) ∘ π₂ ⟩
+evΛI (lsplit i1 m n Z)              p = just (zeroO _ ∘ !)
+evΛI (lsplit i32 m n Z)             p = just (zeroO _ ∘ !)
+evΛI (lsplit i64 m n Z)             p = just (zeroO _ ∘ !)
+evΛI (lsplit index m n Z)           p = just (zeroO _ ∘ !)
+evΛI (lreshape f32 S T {eq})        p = just (viaT f32 _ _ _ (gen (inj₂ (inj₂ (reshape f32 S T {eq})))))
+evΛI (lreshape f64 S T {eq})        p = just (viaT f64 _ _ _ (gen (inj₂ (inj₂ (reshape f64 S T {eq})))))
+evΛI (lreshape i1 S T)              p = just !
+evΛI (lreshape i32 S T)             p = just !
+evΛI (lreshape i64 S T)             p = just !
+evΛI (lreshape index S T)           p = just !
 
 evΛ : ∀ {P X Y Γ} → ΛF P X Y → Γ ⇒ P → Maybe (Γ × lobj X ⇒ lobj Y)
 evΛ (inj₁ (inj₁ l)) p = just (evΛB l p)

@@ -22,7 +22,7 @@ open import Signature.Arith using (isFloat; isWord)
 open import Syntax.Ty
 open import Syntax.Lin.Obj using (LObj; 𝟘; ⌈_⌉) renaming (_⊕_ to _⊕ˡ_)
 open import Signature.Arith using (S; add; mul; const)
-open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp; select)
+open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; tanh; log1p; expm1; absf; erf; floor; ceil; powf; atan2; xori; shrui; shli; remui; uitofp; select)
 open import Syntax.Free Body as F hiding (Δ)
 open import AD.Tan
 open import AD.Body.Lin
@@ -94,6 +94,15 @@ scGen (inj₂ (log s))     _ = tt
 scGen (inj₂ (sqrt s))    _ = tt
 scGen (inj₂ (sin s))     _ = tt
 scGen (inj₂ (cos s))     _ = tt
+scGen (inj₂ (tanh s))    _ = tt
+scGen (inj₂ (log1p s))   _ = tt
+scGen (inj₂ (expm1 s))   _ = tt
+scGen (inj₂ (absf s))    _ = tt
+scGen (inj₂ (erf s))     _ = tt
+scGen (inj₂ (floor s))   _ = tt
+scGen (inj₂ (ceil s))    _ = tt
+scGen (inj₂ (powf s))    _ = tt
+scGen (inj₂ (atan2 s))   _ = tt
 scGen (inj₂ (xori s))    _ = tt
 scGen (inj₂ (shrui s))   _ = tt
 scGen (inj₂ (shli s))    _ = tt
@@ -247,6 +256,15 @@ okD (inj₂ (log s {fl})) = byFloat (λ s .fl → okT (Dᴸ (inj₂ (log s {fl})
 okD (inj₂ (sqrt s {fl})) = byFloat (λ s .fl → okT (Dᴸ (inj₂ (sqrt s {fl})))) tt tt s fl
 okD (inj₂ (sin s {fl})) = byFloat (λ s .fl → okT (Dᴸ (inj₂ (sin s {fl})))) tt tt s fl
 okD (inj₂ (cos s {fl})) = byFloat (λ s .fl → okT (Dᴸ (inj₂ (cos s {fl})))) tt tt s fl
+okD (inj₂ (tanh s {fl})) = byFloat (λ s .fl → okT (Dᴸ (inj₂ (tanh s {fl})))) tt tt s fl
+okD (inj₂ (log1p s {fl})) = byFloat (λ s .fl → okT (Dᴸ (inj₂ (log1p s {fl})))) tt tt s fl
+okD (inj₂ (expm1 s {fl})) = byFloat (λ s .fl → okT (Dᴸ (inj₂ (expm1 s {fl})))) tt tt s fl
+okD (inj₂ (absf s {fl})) = byFloat (λ s .fl → okT (Dᴸ (inj₂ (absf s {fl})))) tt tt s fl
+okD (inj₂ (erf s {fl})) = byFloat (λ s .fl → okT (Dᴸ (inj₂ (erf s {fl})))) tt tt s fl
+okD (inj₂ (floor s {fl})) = byFloat (λ s .fl → okT (Dᴸ (inj₂ (floor s {fl})))) tt tt s fl
+okD (inj₂ (ceil s {fl})) = byFloat (λ s .fl → okT (Dᴸ (inj₂ (ceil s {fl})))) tt tt s fl
+okD (inj₂ (powf s {fl})) = byFloat (λ s .fl → okT (Dᴸ (inj₂ (powf s {fl})))) tt tt s fl
+okD (inj₂ (atan2 s {fl})) = byFloat (λ s .fl → okT (Dᴸ (inj₂ (atan2 s {fl})))) tt tt s fl
 okD (inj₂ (xori s {w})) = byWord (λ s .w → okT (Dᴸ (inj₂ (xori s {w})))) tt tt s w
 okD (inj₂ (shrui s {w})) = byWord (λ s .w → okT (Dᴸ (inj₂ (shrui s {w})))) tt tt s w
 okD (inj₂ (shli s {w})) = byWord (λ s .w → okT (Dᴸ (inj₂ (shli s {w})))) tt tt s w

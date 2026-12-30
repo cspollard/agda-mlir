@@ -33,7 +33,7 @@ open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl; cong;
 
 open import Syntax.Ty
 open import Signature.Arith using (S; add; mul; const)
-open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp; select)
+open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; tanh; log1p; expm1; absf; erf; floor; ceil; powf; atan2; xori; shrui; shli; remui; uitofp; select)
 open import Syntax.Free Body hiding (Δ)
 import AD.Forward Body Body as Fwd
 open import AD.Body.Semantics Rs ops s₀ law using (Tᴳ; module M)
@@ -75,6 +75,15 @@ Dᴳ-ok (inj₂ (log s))      x       v       = refl
 Dᴳ-ok (inj₂ (sqrt s))     x       v       = refl
 Dᴳ-ok (inj₂ (sin s))      x       v       = refl
 Dᴳ-ok (inj₂ (cos s))      x       v       = refl
+Dᴳ-ok (inj₂ (tanh s))     x       v       = refl
+Dᴳ-ok (inj₂ (log1p s))    x       v       = refl
+Dᴳ-ok (inj₂ (expm1 s))    x       v       = refl
+Dᴳ-ok (inj₂ (absf s))     x       v       = refl
+Dᴳ-ok (inj₂ (erf s))      x       v       = refl
+Dᴳ-ok (inj₂ (floor s))    x       v       = refl
+Dᴳ-ok (inj₂ (ceil s))     x       v       = refl
+Dᴳ-ok (inj₂ (powf s))     (x , y) (v , w) = refl
+Dᴳ-ok (inj₂ (atan2 s))    (x , y) (v , w) = refl
 Dᴳ-ok (inj₂ (xori s))     (x , y) (v , w) = refl
 Dᴳ-ok (inj₂ (shrui s))    (x , y) (v , w) = refl
 Dᴳ-ok (inj₂ (shli s))     (x , y) (v , w) = refl

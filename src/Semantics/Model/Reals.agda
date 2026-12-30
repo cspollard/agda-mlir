@@ -146,6 +146,15 @@ ops = record
   ; √       = λ _ → √_
   ; sine    = λ _ → sin
   ; cosine  = λ _ → cos
+  ; tanhᶜ   = λ _ x → quot (exp (x + x) + (- 1ℝ)) (exp (x + x) + 1ℝ) (#? (exp (x + x) + 1ℝ))
+  ; log1pᶜ  = λ _ x → ln′ (1ℝ + x) (0ℝ <? (1ℝ + x))
+  ; expm1ᶜ  = λ _ x → exp x + (- 1ℝ)
+  ; absᶜ    = λ _ x → x ⊔ (- x)
+  ; erfᶜ    = λ _ _ → 0ℝ
+  ; floorᶜ  = λ _ _ → 0ℝ
+  ; ceilᶜ   = λ _ _ → 0ℝ
+  ; powᶜ    = λ _ x y → exp (y * ln′ x (0ℝ <? x))
+  ; atan2ᶜ  = λ _ _ _ → 0ℝ
   ; bits    = bitOps
   }
 

@@ -55,6 +55,8 @@ data Real : Sig where
   sub div max ge : (s : Scalar) → .{True (isFloat s)} → Real (S s × S s) (S s)
   exp log     : (s : Scalar) → .{True (isFloat s)} → Real (S s) (S s)
   sqrt sin cos : (s : Scalar) → .{True (isFloat s)} → Real (S s) (S s)
+  tanh log1p expm1 absf erf floor ceil : (s : Scalar) → .{True (isFloat s)} → Real (S s) (S s)
+  powf atan2 : (s : Scalar) → .{True (isFloat s)} → Real (S s × S s) (S s)
   xori shrui shli remui : (s : Scalar) → .{True (isWord s)} → Real (S s × S s) (S s)
   uitofp      : (s t : Scalar) → .{True (isWord s ∧ isFloat t)} → Real (S s) (S t)
   -- select (c , x , y): x where c ≠ 0, y where c = 0 (c is usually the
@@ -94,6 +96,8 @@ record RealOps {c ℓ} (R : Scalar → RawSemiring c ℓ) : Set c where
     -∞          : ∀ s → Car s          -- the unit of max
     √           : ∀ s → Car s → Car s   -- square root (unconstrained at < 0)
     sine cosine : ∀ s → Car s → Car s
+    tanhᶜ log1pᶜ expm1ᶜ absᶜ erfᶜ floorᶜ ceilᶜ : ∀ s → Car s → Car s
+    powᶜ atan2ᶜ : ∀ s → Car s → Car s → Car s
     bits        : BitOps R             -- integer bit operations
 
 module Reference {c ℓ} (R : Scalar → RawSemiring c ℓ) (ops : RealOps R) where
@@ -114,6 +118,15 @@ module Reference {c ℓ} (R : Scalar → RawSemiring c ℓ) (ops : RealOps R) wh
   ⟦ inj₂ (sqrt s) ⟧ᴳ x       = √ s x
   ⟦ inj₂ (sin s)  ⟧ᴳ x       = sine s x
   ⟦ inj₂ (cos s)  ⟧ᴳ x       = cosine s x
+  ⟦ inj₂ (tanh s)  ⟧ᴳ x      = tanhᶜ s x
+  ⟦ inj₂ (log1p s) ⟧ᴳ x      = log1pᶜ s x
+  ⟦ inj₂ (expm1 s) ⟧ᴳ x      = expm1ᶜ s x
+  ⟦ inj₂ (absf s)  ⟧ᴳ x      = absᶜ s x
+  ⟦ inj₂ (erf s)   ⟧ᴳ x      = erfᶜ s x
+  ⟦ inj₂ (floor s) ⟧ᴳ x      = floorᶜ s x
+  ⟦ inj₂ (ceil s)  ⟧ᴳ x      = ceilᶜ s x
+  ⟦ inj₂ (powf s)  ⟧ᴳ (x , y) = powᶜ s x y
+  ⟦ inj₂ (atan2 s) ⟧ᴳ (x , y) = atan2ᶜ s x y
   ⟦ inj₂ (xori s)  ⟧ᴳ (x , y) = BitOps.xorᵇ bits s x y
   ⟦ inj₂ (shrui s) ⟧ᴳ (x , y) = BitOps.shrᵇ bits s x y
   ⟦ inj₂ (shli s)  ⟧ᴳ (x , y) = BitOps.shlᵇ bits s x y
@@ -145,6 +158,15 @@ printReal (log s) (‵ x)       (‵ r) = (r ++ " = math.log " ++ x ++ " : " ++ 
 printReal (sqrt s) (‵ x)      (‵ r) = (r ++ " = math.sqrt " ++ x ++ " : " ++ showScalar s) ∷ []
 printReal (sin s) (‵ x)       (‵ r) = (r ++ " = math.sin " ++ x ++ " : " ++ showScalar s) ∷ []
 printReal (cos s) (‵ x)       (‵ r) = (r ++ " = math.cos " ++ x ++ " : " ++ showScalar s) ∷ []
+printReal (tanh s) (‵ x)      (‵ r) = (r ++ " = math.tanh " ++ x ++ " : " ++ showScalar s) ∷ []
+printReal (log1p s) (‵ x)     (‵ r) = (r ++ " = math.log1p " ++ x ++ " : " ++ showScalar s) ∷ []
+printReal (expm1 s) (‵ x)     (‵ r) = (r ++ " = math.expm1 " ++ x ++ " : " ++ showScalar s) ∷ []
+printReal (absf s) (‵ x)      (‵ r) = (r ++ " = math.absf " ++ x ++ " : " ++ showScalar s) ∷ []
+printReal (erf s) (‵ x)       (‵ r) = (r ++ " = math.erf " ++ x ++ " : " ++ showScalar s) ∷ []
+printReal (floor s) (‵ x)     (‵ r) = (r ++ " = math.floor " ++ x ++ " : " ++ showScalar s) ∷ []
+printReal (ceil s) (‵ x)      (‵ r) = (r ++ " = math.ceil " ++ x ++ " : " ++ showScalar s) ∷ []
+printReal (powf s) (‵ x , ‵ y) (‵ r) = (r ++ " = math.powf " ++ x ++ ", " ++ y ++ " : " ++ showScalar s) ∷ []
+printReal (atan2 s) (‵ x , ‵ y) (‵ r) = (r ++ " = math.atan2 " ++ x ++ ", " ++ y ++ " : " ++ showScalar s) ∷ []
 printReal (xori s)  (‵ x , ‵ y) (‵ r) = bin "xori" s r x y ∷ []
 printReal (shrui s) (‵ x , ‵ y) (‵ r) = bin "shrui" s r x y ∷ []
 printReal (shli s)  (‵ x , ‵ y) (‵ r) = bin "shli" s r x y ∷ []

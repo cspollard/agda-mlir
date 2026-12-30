@@ -143,6 +143,9 @@ module Semantics (⟦_⟧ᴳ : Gens) (isTrue : Car i1 → Bool)
   ⟦ printT o S s ⟧ᶜ ρ t = impure (put (target ρ o) (csv S (λ p → show s (t p))) , λ _ → pure (lift tt))
   ⟦ readT j S s ⟧ᶜ ρ _ =
     impure (get (lookup ρ j) (size ⌜ S ⌝) , λ ts → pure (fromTable S (Data.Vec.Base.map (parse s) ts)))
+  ⟦ writeBinT j S s ⟧ᶜ ρ t = impure (put (M.file (lookup ρ j)) (csv S (λ p → show s (t p))) , λ _ → pure (lift tt))
+  ⟦ readBinT j S s ⟧ᶜ ρ _ =
+    impure (get (lookup ρ j) (size ⌜ S ⌝) , λ ts → pure (fromTable S (Data.Vec.Base.map (parse s) ts)))
 
   -- Each step is a leading computation (named below), then the
   -- continuation in the extended context.

@@ -313,16 +313,22 @@ adds one should add an entry.
   proven).
 
 *Elementary functions (`math.*` lowering).*
-- `math.exp`, `math.log`, `math.sin`, `math.cos` and `math.sqrt` are
-  lowered by `--convert-math-to-llvm` to the LLVM intrinsics
-  (`llvm.exp/log/sin/cos/sqrt.f32/f64`; vector forms are scalarised),
-  and `llc` turns them into calls to the platform libm (macOS
-  `libsystem_m`: `expf`/`logf`/`sinf`/`cosf` and the f64 versions)
-  except `sqrt`, which is the `fsqrt` instruction, correctly rounded.
+- `math.exp`, `math.log`, `math.sin`, `math.cos`, `math.sqrt`, `math.tanh`,
+  `math.log1p`, `math.expm1`, `math.absf`, `math.erf`, `math.floor`,
+  `math.ceil`, `math.powf` and `math.atan2` are lowered by
+  `--convert-math-to-libm --convert-math-to-llvm` to platform libm calls
+  (or hardware instructions via `opt -O3` for `sqrt`, `fabs`, `floor`, `ceil`).
   No polynomial approximation (`--math-polynomial-approximation`) and
   no vector library are used. libm's functions are not correctly
   rounded (Apple documents < 1 ulp, not ≤ 0.5), so results depend on
-  the platform's libm. Measured (`make test-rng`): the oracle (Agda's
+  the platform's libm. For `math.erf`, the oracle (`Semantics.Float`)
+  uses a pure Agda non-alternating series / continued fraction accurate
+  to ~1e-16; `math.log1p` and `math.expm1` use stabilized double-precision
+  formulas in the oracle. For `scatterAdd` (`Signature.Iota`), entries
+  mapping to the same output index are accumulated in the sequential
+  `scf.for` loop order rather than the reference semantics' sum order
+  (and out-of-range unsigned indices clamp to `n`, matching `gather`).
+  Measured (`make test-rng`): the oracle (Agda's
   `Float`, whose functions are GHC's calls into the same libm) agrees
   with emitted f64 Box–Muller samples bit for bit, and with f32 ones
   to 4.2e-7 (the oracle computes f32 in double); a NumPy replay (its

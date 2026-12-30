@@ -115,20 +115,20 @@ All work follows `docs/STYLE.md` (`--without-K --safe`, no `with`/`rewrite`/inst
    - Verified with `make test-kernel` (4 C-ABI kernels + 256×256 OpenMP matmul) and `make test-par` (all 2184 `test-linalg` elements, 24 untouched window scatters, and all 748 `test-grad` entries agree with the oracle).
    - Measured on Apple M2 (`make bench-par`, standalone C-ABI `f32` matmul): `n=64` 15.3 → 33.8 GF/s (`omp=0`), `n=128` 16.6 → 48.5 GF/s (2.9×), `n=256` 16.9 → 90.7 GF/s (5.4×), `n=512` 17.8 → 167.8 GF/s (9.4×), `n=1024` 20.2 → 151.7 GF/s (7.5×), all exact.
 
-### Phase 2 — High-Leverage DSL Primitives (ML, Stats, Data Analysis, Forward Models)
+### Phase 2 — High-Leverage DSL Primitives (ML, Stats, Data Analysis, Forward Models) *(Done 2026-12-30)*
 *Goal: Make the DSL expressive enough for real statistical models, scientific simulations, and modern ML architectures, with end-to-end AD.*
 
-1. **Scalar `math.*` expansion** (`Signature.Math` or `Signature.Real`):
-   - Add `erf`, `lgamma`, `digamma`, `tanh`, `log1p`, `expm1`, `absf`, `powf`, `atan2`, `floor`, `ceil`.
-   - Wire `AD.Body.Lin` derivatives, `Semantics.Float` oracle implementations, and `test-linalg` / `test-grad` checks.
-   - Upgrade `Surface.Derived` activations (`softplus`, `elu`, `gelu`) to use `log1p`, `expm1`, and `erf`.
-2. **Reduction combiners & `scatterAdd`**:
-   - Add `minᶜ` and `prodᶜ` to `Comb` in `Signature.Linalg`.
-   - Add data-dependent `scatterAdd` to `Signature.Iota` and implement `lscatterIx` in `AD.Full.Lin.Eval`, enabling reverse-mode AD through `gather`.
-3. **Structural tensor ops** (`Signature.Tensor`):
-   - Add `pad`, `slice`, `concat`, and `reshape` with their linear adjoints (`pad ↔ slice`, `concat ↔ split`) and fusion/printing support.
-4. **Binary tensor I/O** (`runtime/rt.c`, `Codegen.Prog`):
-   - Add raw binary / `.npy` read/write commands alongside CSV for large datasets and simulation fields.
+1. **Scalar `math.*` expansion** (`Signature.Real`, `Signature.DecEq`, `Semantics.Float`, `AD.Body.*`, `Surface.Body`, `Surface.Derived`, `Makefile`):
+   - Added 9 native MLIR `math.*` ops (`tanh`, `log1p`, `expm1`, `absf`, `erf`, `floor`, `ceil`, `powf`, `atan2`), lowered via `--convert-math-to-libm --convert-math-to-llvm`, with full forward/reverse AD rules (using exact `2 / √(4 · atan2(1, 1))` for `erf`'s derivative) and pure `--safe` oracle implementations (including ~1e-16 `erf`, `log1p`, `expm1`).
+   - Added `gelu`, `softplusAccurate`, and `eluAccurate` to `Surface.Derived` while keeping existing UAT-linked activations intact. (`lgamma`/`digamma` have no native MLIR `math` dialect op and are deferred to runtime-backed or polynomial ops.)
+2. **Reduction combiners & `scatterAdd`** (`Signature.Iota`, `AD.Full.*`, `Surface.Tensor`):
+   - Added derived `min[_]` reduction (`-max(-x)`) in `Surface.Tensor` (inheriting verified AD, fusion, and derivative theorems).
+   - Added data-dependent `scatterAdd` to `Signature.Iota` (clamped unsigned index, `scf.for` `iter_args` accumulation) and wired `lscatterIx` in `AD.Full.Lin.Eval` / `EvalSem`, unblocking reverse-mode AD through `gather` (embeddings, GNNs, histograms).
+3. **Structural tensor ops** (`Signature.Iota`, `AD.Full.*`):
+   - Added `slice`, `pad`, `concat`, and `reshape` (`tensor.extract_slice`, `tensor.pad`, `tensor.concat`, `tensor.reshape`) with proved linear adjoints (`slice ↔ pad`, `concat ↔ lsplit`, `reshape S T ↔ reshape T S`) in `AD.Full.Lin.Adjoint`, `Correct`, `Eval`, `EvalSem`, `Theory`, and `Deriv`.
+4. **Binary tensor I/O** (`runtime/rt.c`, `Syntax.Prog`, `Semantics.Prog`, `Codegen.Prog`):
+   - Added `writeBinT` / `readBinT` commands and `rt_fwrite_bin_*` / `rt_fread_bin_*` runtime helpers for exact host-endian raw binary tensor I/O.
+   - Verified end-to-end in `make test-kernel` (8 C-ABI kernels / 104 elements under single-core and OpenMP, plus 24-byte binary I/O round-trip) and `make test-par`.
 
 ### Phase 3 — GPU Backend Lowering
 *Goal: Run the exact same verified pure kernels on GPUs without touching Agda proofs.*

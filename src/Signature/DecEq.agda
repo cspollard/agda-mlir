@@ -20,7 +20,7 @@ open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl; cong)
 open import Syntax.Sig using (Sig; _⊕_)
 open import Syntax.DecEq using (Dec₂; Same; agreed; yes!; ⌊_⌋; _≟ˢ_)
 open import Signature.Arith using (Arith; add; mul; const)
-open import Signature.Real using (Real; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp; select; Body)
+open import Signature.Real using (Real; sub; div; max; ge; exp; log; sqrt; sin; cos; tanh; log1p; expm1; absf; erf; floor; ceil; powf; atan2; xori; shrui; shli; remui; uitofp; select; Body)
 open import Signature.Cmp using (Cmp; lt; cast)
 
 eq⊕ : ∀ {Σ₁ Σ₂ : Sig} → Dec₂ Σ₁ → Dec₂ Σ₂ → Dec₂ (Σ₁ ⊕ Σ₂)
@@ -53,6 +53,15 @@ eqReal (log s) (log t) = ⌊ s ≟ˢ t ⌋ >>= λ { refl → yes! }
 eqReal (sqrt s) (sqrt t) = ⌊ s ≟ˢ t ⌋ >>= λ { refl → yes! }
 eqReal (sin s) (sin t) = ⌊ s ≟ˢ t ⌋ >>= λ { refl → yes! }
 eqReal (cos s) (cos t) = ⌊ s ≟ˢ t ⌋ >>= λ { refl → yes! }
+eqReal (tanh s) (tanh t) = ⌊ s ≟ˢ t ⌋ >>= λ { refl → yes! }
+eqReal (log1p s) (log1p t) = ⌊ s ≟ˢ t ⌋ >>= λ { refl → yes! }
+eqReal (expm1 s) (expm1 t) = ⌊ s ≟ˢ t ⌋ >>= λ { refl → yes! }
+eqReal (absf s) (absf t) = ⌊ s ≟ˢ t ⌋ >>= λ { refl → yes! }
+eqReal (erf s) (erf t) = ⌊ s ≟ˢ t ⌋ >>= λ { refl → yes! }
+eqReal (floor s) (floor t) = ⌊ s ≟ˢ t ⌋ >>= λ { refl → yes! }
+eqReal (ceil s) (ceil t) = ⌊ s ≟ˢ t ⌋ >>= λ { refl → yes! }
+eqReal (powf s) (powf t) = ⌊ s ≟ˢ t ⌋ >>= λ { refl → yes! }
+eqReal (atan2 s) (atan2 t) = ⌊ s ≟ˢ t ⌋ >>= λ { refl → yes! }
 eqReal (xori s)  (xori t)  = ⌊ s ≟ˢ t ⌋ >>= λ { refl → yes! }
 eqReal (shrui s) (shrui t) = ⌊ s ≟ˢ t ⌋ >>= λ { refl → yes! }
 eqReal (shli s)  (shli t)  = ⌊ s ≟ˢ t ⌋ >>= λ { refl → yes! }

@@ -42,7 +42,7 @@ open import Syntax.Ty
 open import Syntax.DecEq using (_≟ˢ_)
 open import Signature.Arith using (add; mul; const; isFloat)
 open import Data.Bool.Base using () renaming (T to True)
-open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp; select)
+open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; tanh; log1p; expm1; absf; erf; floor; ceil; powf; atan2; xori; shrui; shli; remui; uitofp; select)
 
 private
   Raw : Scalar → _
@@ -104,6 +104,26 @@ Tᴳ (inj₂ (log s))     x       v       = O._÷_ s v x
 Tᴳ (inj₂ (sqrt s))    x       v       = O._÷_ s v (S._+_ s (O.√ s x) (O.√ s x))
 Tᴳ (inj₂ (sin s))     x       v       = S._*_ s (O.cosine s x) v
 Tᴳ (inj₂ (cos s))     x       v       = O._−_ s (S.0# s) (S._*_ s (O.sine s x) v)
+Tᴳ (inj₂ (tanh s))    x       v       =
+  S._*_ s (O._−_ s (⟦ inj₁ (const s 1) ⟧ᴳ _) (S._*_ s (O.tanhᶜ s x) (O.tanhᶜ s x))) v
+Tᴳ (inj₂ (log1p s))   x       v       =
+  O._÷_ s v (S._+_ s (⟦ inj₁ (const s 1) ⟧ᴳ _) x)
+Tᴳ (inj₂ (expm1 s))   x       v       = S._*_ s (O.e^ s x) v
+Tᴳ (inj₂ (absf s))    x       v       =
+  S._*_ s (O._−_ s (S._+_ s g g) (⟦ inj₁ (const s 1) ⟧ᴳ _)) v
+  where g = O._≥ᶜ_ s x (⟦ inj₁ (const s 0) ⟧ᴳ _)
+Tᴳ (inj₂ (erf s))     x       v       =
+  S._*_ s (S._*_ s c2spi (O.e^ s (O._−_ s (⟦ inj₁ (const s 0) ⟧ᴳ _) (S._*_ s x x)))) v
+  where
+    one = ⟦ inj₁ (const s 1) ⟧ᴳ _
+    c2spi = O._÷_ s (⟦ inj₁ (const s 2) ⟧ᴳ _) (O.√ s (S._*_ s (⟦ inj₁ (const s 4) ⟧ᴳ _) (O.atan2ᶜ s one one)))
+Tᴳ (inj₂ (floor s))   _       _       = S.0# s
+Tᴳ (inj₂ (ceil s))    _       _       = S.0# s
+Tᴳ (inj₂ (powf s))    (x , y) (v , w) =
+  S._+_ s (O._÷_ s (S._*_ s (S._*_ s p y) v) x) (S._*_ s (S._*_ s p (O.ln s x)) w)
+  where p = O.powᶜ s x y
+Tᴳ (inj₂ (atan2 s))   (y , x) (dy , dx) =
+  O._÷_ s (O._−_ s (S._*_ s x dy) (S._*_ s y dx)) (S._+_ s (S._*_ s x x) (S._*_ s y y))
 Tᴳ (inj₂ (xori s))    _       _       = S.0# s
 Tᴳ (inj₂ (shrui s))   _       _       = S.0# s
 Tᴳ (inj₂ (shli s))    _       _       = S.0# s
@@ -113,10 +133,13 @@ Tᴳ (inj₂ (select s))  (c , _) (_ , (v , w)) =
   S._+_ s (S._*_ s (mask s c) v) (O._−_ s w (S._*_ s (mask s c) w))
 
 Defᴳ : ∀ {A B} → Body A B → ⟦ A ⟧ₒ → Set ℓ₂
-Defᴳ (inj₂ (div s)) (x , y) = DefS s (s ≟ˢ s₀) (λ y → y # S.0# s₀) y
-Defᴳ (inj₂ (log s)) x       = DefS s (s ≟ˢ s₀) (λ x → S.0# s₀ < x) x
-Defᴳ (inj₂ (sqrt s)) x      = DefS s (s ≟ˢ s₀) (λ x → S.0# s₀ < x) x
-Defᴳ _              _       = ⊤
+Defᴳ (inj₂ (div s))   (x , y) = DefS s (s ≟ˢ s₀) (λ y → y # S.0# s₀) y
+Defᴳ (inj₂ (log s))   x       = DefS s (s ≟ˢ s₀) (λ x → S.0# s₀ < x) x
+Defᴳ (inj₂ (sqrt s))  x       = DefS s (s ≟ˢ s₀) (λ x → S.0# s₀ < x) x
+Defᴳ (inj₂ (log1p s)) x       = DefS s (s ≟ˢ s₀) (λ y → y # S.0# s₀) (S._+_ s (⟦ inj₁ (const s 1) ⟧ᴳ _) x)
+Defᴳ (inj₂ (powf s))  (x , _) = DefS s (s ≟ˢ s₀) (λ x → S.0# s₀ < x) x
+Defᴳ (inj₂ (atan2 s)) (y , x) = DefS s (s ≟ˢ s₀) (λ r → r # S.0# s₀) (S._+_ s (S._*_ s x x) (S._*_ s y y))
+Defᴳ _                _       = ⊤
 
 module M = Base.Model ⟦_⟧ᴳ dotᵗ Tᴳ Defᴳ
 

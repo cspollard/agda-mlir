@@ -25,7 +25,7 @@ open import Relation.Binary.PropositionalEquality.Core using (_≡_; refl; cong�
 open import Syntax.Ty
 open import Syntax.Lin.Obj using (LObj; ⌈_⌉) renaming (_⊕_ to _⊕ˡ_)
 open import Signature.Arith using (S; add; mul; const; isFloat)
-open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; xori; shrui; shli; remui; uitofp; select)
+open import Signature.Real using (Body; sub; div; max; ge; exp; log; sqrt; sin; cos; tanh; log1p; expm1; absf; erf; floor; ceil; powf; atan2; xori; shrui; shli; remui; uitofp; select)
 open import Syntax.Free Body as F hiding (Δ)
 open import AD.Tan
 open import AD.Body.Lin
@@ -97,6 +97,30 @@ Dᴸ (inj₂ (sqrt s {fl})) = cast₁ s fl
 Dᴸ (inj₂ (sin s {fl})) = cast₁ s fl (lgen (mulL s) (gen (inj₂ (cos s {fl}))))
 Dᴸ (inj₂ (cos s {fl})) = cast₁ s fl
   (lgen (negl s {fl}) ! ∘ˡ lgen (mulL s) (gen (inj₂ (sin s {fl}))))
+Dᴸ (inj₂ (tanh s {fl})) = cast₁ s fl
+  (lgen (mulL s) (gen (inj₂ (sub s {fl})) ∘ ⟨ gen (inj₁ (const s 1)) ∘ ! , gen (inj₁ (mul s)) ∘ ⟨ t , t ⟩ ⟩))
+  where t = gen (inj₂ (tanh s {fl}))
+Dᴸ (inj₂ (log1p s {fl})) = cast₁ s fl
+  (lgen (divR s {fl}) (gen (inj₁ (add s)) ∘ ⟨ gen (inj₁ (const s 1)) ∘ ! , id ⟩))
+Dᴸ (inj₂ (expm1 s {fl})) = cast₁ s fl (lgen (mulL s) (gen (inj₂ (exp s {fl}))))
+Dᴸ (inj₂ (absf s {fl})) = cast₁ s fl
+  (lgen (mulL s) (gen (inj₂ (sub s {fl})) ∘ ⟨ gen (inj₁ (add s)) ∘ ⟨ g , g ⟩ , gen (inj₁ (const s 1)) ∘ ! ⟩))
+  where g = gen (inj₂ (ge s {fl})) ∘ ⟨ id , gen (inj₁ (const s 0)) ∘ ! ⟩
+Dᴸ (inj₂ (erf s {fl})) = cast₁ s fl
+  (lgen (mulL s) (gen (inj₁ (mul s)) ∘ ⟨ c2spi , gen (inj₂ (exp s {fl})) ∘ gen (inj₂ (sub s {fl})) ∘ ⟨ gen (inj₁ (const s 0)) ∘ ! , gen (inj₁ (mul s)) ∘ ⟨ id , id ⟩ ⟩ ⟩))
+  where
+    one   = gen (inj₁ (const s 1)) ∘ !
+    pi    = gen (inj₁ (mul s)) ∘ ⟨ gen (inj₁ (const s 4)) ∘ ! , gen (inj₂ (atan2 s {fl})) ∘ ⟨ one , one ⟩ ⟩
+    c2spi = gen (inj₂ (div s {fl})) ∘ ⟨ gen (inj₁ (const s 2)) ∘ ! , gen (inj₂ (sqrt s {fl})) ∘ pi ⟩
+Dᴸ (inj₂ (floor s)) = 0ˡ
+Dᴸ (inj₂ (ceil s))  = 0ˡ
+Dᴸ (inj₂ (powf s {fl})) = cast₂ s fl
+  ( (lgen (divR s {fl}) x₂ ∘ˡ (lgen (mulL s) (gen (inj₁ (mul s)) ∘ ⟨ p , y₂ ⟩) ∘ˡ π₁ˡ))
+    +ˡ (lgen (mulL s) (gen (inj₁ (mul s)) ∘ ⟨ p , gen (inj₂ (log s {fl})) ∘ x₂ ⟩) ∘ˡ π₂ˡ) )
+  where p = gen (inj₂ (powf s {fl}))
+Dᴸ (inj₂ (atan2 s {fl})) = cast₂ s fl
+  (lgen (divR s {fl}) r2 ∘ˡ (lgen (subl s {fl}) ! ∘ˡ ⟨ lgen (mulL s) y₂ ∘ˡ π₁ˡ , lgen (mulL s) x₂ ∘ˡ π₂ˡ ⟩ˡ))
+  where r2 = gen (inj₁ (add s)) ∘ ⟨ gen (inj₁ (mul s)) ∘ ⟨ y₂ , y₂ ⟩ , gen (inj₁ (mul s)) ∘ ⟨ x₂ , x₂ ⟩ ⟩
 Dᴸ (inj₂ (xori s))     = 0ˡ
 Dᴸ (inj₂ (shrui s))    = 0ˡ
 Dᴸ (inj₂ (shli s))     = 0ˡ

@@ -28,19 +28,21 @@
 module AD.Full.Lin where
 
 open import Data.Bool.Base using () renaming (T to True)
-open import Data.Nat.Base using (ℕ; suc)
+open import Data.Nat.Base using (ℕ; suc; _+_; _≡ᵇ_)
 open import Data.Sum.Base using (_⊎_; inj₁; inj₂)
 
 open import Syntax.Ty
 open import Syntax.Lin.Obj
 open import AD.Tan using (TanO)
-open import Signature.Arith using (S; isWord)
+open import Signature.Arith using (S; isWord; const)
 open import Signature.Real using (Body)
 open import Signature.Cmp using (Cmp; lt; cast)
-open import Signature.Linalg using (Linalg; Tsr)
-open import Signature.Iota using (Iota; iota; uitofpᵀ; scalarᵀ; gather)
+open import Signature.Linalg using (Linalg; Tsr; map; [])
+open import Signature.Iota using (Iota; iota; uitofpᵀ; scalarᵀ; gather; scatterAdd; slice; pad; concat; reshape; sizeEqSym)
 open import Signature.Full using (Σ)
-open import Linear.Index using (Prod; ι; _⊗_)
+open import Linear.Index using (Prod; ι; _⊗_; ⌜_⌝)
+open import Linear.Shape using (size)
+import Syntax.Free Body as B
 import Syntax.Free Σ as F
 
 import AD.Body.Lin as BL
@@ -65,6 +67,16 @@ data ΛI : Obj → LObj Ty → LObj Ty → Set where
                ΛI (GP s t n Y Z) (TanO (GP s t n Y Z)) (TanO (Tsr (Y ⊗ Z) s))
   lscatterIx : ∀ s t n Y Z .{w : True (isWord t)} →
                ΛI (GP s t n Y Z) (TanO (Tsr (Y ⊗ Z) s)) (TanO (GP s t n Y Z))
+  lslice     : ∀ s lo m hi Z →
+               ΛI 𝟙 (TanO (Tsr (ι (lo + (m + hi)) ⊗ Z) s)) (TanO (Tsr (ι m ⊗ Z) s))
+  lpad       : ∀ s lo m hi Z →
+               ΛI 𝟙 (TanO (Tsr (ι m ⊗ Z) s)) (TanO (Tsr (ι (lo + (m + hi)) ⊗ Z) s))
+  lconcat    : ∀ s m n Z →
+               ΛI 𝟙 (TanO (Tsr (ι m ⊗ Z) s × Tsr (ι n ⊗ Z) s)) (TanO (Tsr (ι (m + n) ⊗ Z) s))
+  lsplit     : ∀ s m n Z →
+               ΛI 𝟙 (TanO (Tsr (ι (m + n) ⊗ Z) s)) (TanO (Tsr (ι m ⊗ Z) s × Tsr (ι n ⊗ Z) s))
+  lreshape   : ∀ s S T .{eq : True (size ⌜ S ⌝ ≡ᵇ size ⌜ T ⌝)} →
+               ΛI 𝟙 (TanO (Tsr S s)) (TanO (Tsr T s))
 
 ------------------------------------------------------------------------
 -- The linear signature of Full: the sum of the four
@@ -114,6 +126,14 @@ Dᴸ (inj₂ (inj₂ (iota s n)))         = 0ˡ
 Dᴸ (inj₂ (inj₂ (uitofpᵀ s t Z)))    = 0ˡ
 Dᴸ (inj₂ (inj₂ (scalarᵀ s)))        = 0ˡ
 Dᴸ (inj₂ (inj₂ (gather s t n Y Z {w}))) = lgen (inj₂ (inj₂ (lgatherIx s t n Y Z {w}))) F.id
+Dᴸ (inj₂ (inj₂ (scatterAdd s t n Y Z {w}))) =
+  π₁ˡ ∘ˡ (lgen (inj₂ (inj₂ (lscatterIx s t n Y Z {w})))
+            (F.⟨ hL (map s [] (B.gen (inj₁ (const s 0)))) F.∘ F.! , F.π₂ ⟩)
+          ∘ˡ π₁ˡ)
+Dᴸ (inj₂ (inj₂ (slice s lo m hi Z)))  = lgen (inj₂ (inj₂ (lslice s lo m hi Z))) F.!
+Dᴸ (inj₂ (inj₂ (pad s lo m hi Z)))    = lgen (inj₂ (inj₂ (lpad s lo m hi Z))) F.!
+Dᴸ (inj₂ (inj₂ (concat s m n Z)))     = lgen (inj₂ (inj₂ (lconcat s m n Z))) F.!
+Dᴸ (inj₂ (inj₂ (reshape s S T {eq}))) = lgen (inj₂ (inj₂ (lreshape s S T {eq}))) F.!
 
 ------------------------------------------------------------------------
 -- Transposes
@@ -125,6 +145,11 @@ Dᴸ (inj₂ (inj₂ (gather s t n Y Z {w}))) = lgen (inj₂ (inj₂ (lgatherIx 
 Λᵀ (inj₂ (inj₁ l))                    = embL′ (LX.Λᵀ l)
 Λᵀ (inj₂ (inj₂ (lgatherIx s t n Y Z {w})))  = lgen (inj₂ (inj₂ (lscatterIx s t n Y Z {w}))) F.id
 Λᵀ (inj₂ (inj₂ (lscatterIx s t n Y Z {w}))) = lgen (inj₂ (inj₂ (lgatherIx s t n Y Z {w}))) F.id
+Λᵀ (inj₂ (inj₂ (lslice s lo m hi Z)))       = lgen (inj₂ (inj₂ (lpad s lo m hi Z))) F.id
+Λᵀ (inj₂ (inj₂ (lpad s lo m hi Z)))         = lgen (inj₂ (inj₂ (lslice s lo m hi Z))) F.id
+Λᵀ (inj₂ (inj₂ (lconcat s m n Z)))          = lgen (inj₂ (inj₂ (lsplit s m n Z))) F.id
+Λᵀ (inj₂ (inj₂ (lsplit s m n Z)))           = lgen (inj₂ (inj₂ (lconcat s m n Z))) F.id
+Λᵀ (inj₂ (inj₂ (lreshape s S T {eq})))      = lgen (inj₂ (inj₂ (lreshape s T S {sizeEqSym S T eq}))) F.id
 
 import AD.Lin.Tangent {Σ} ΛF as T
 open T.Extend Dᴸ public using (tan)
