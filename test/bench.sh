@@ -11,10 +11,10 @@ set -eu
 SIZES=${SIZES:-64 128 256 512 1024}
 printf "| n | loops GF/s | vector GF/s | NumPy 1 thread GF/s | NumPy (3 threads) GF/s |\n|---|---|---|---|---|\n"
 for n in $SIZES; do
-  reps=$(python3 -c "print(max(1, int(4e8 / (2 * $n ** 3))))")
-  lreps=$(python3 -c "print(max(1, int(1e8 / (2 * $n ** 3))))")
-  want=$(OPENBLAS_NUM_THREADS=1 python3 bench/numpy_matmul.py "$n" "$reps")
-  many=$(python3 bench/numpy_matmul.py "$n" "$reps" | head -1)
+  reps=$("${PYTHON:-python3}" -c "print(max(1, int(4e8 / (2 * $n ** 3))))")
+  lreps=$("${PYTHON:-python3}" -c "print(max(1, int(1e8 / (2 * $n ** 3))))")
+  want=$(OPENBLAS_NUM_THREADS=1 "${PYTHON:-python3}" bench/numpy_matmul.py "$n" "$reps")
+  many=$("${PYTHON:-python3}" bench/numpy_matmul.py "$n" "$reps" | head -1)
   vec=$(bench/run.sh vector "$n" "$reps")
   lop=$(bench/run.sh loops "$n" "$lreps")
   for got in "$vec" "$lop"; do
@@ -22,7 +22,7 @@ for n in $SIZES; do
       echo "FAIL n=$n: entries differ from NumPy"; exit 1
     fi
   done
-  gf() { python3 -c "print(f'{2 * $n ** 3 / $1 / 1e9:.1f}')"; }
+  gf() { "${PYTHON:-python3}" -c "print(f'{2 * $n ** 3 / $1 / 1e9:.1f}')"; }
   printf "| %s | %s | %s | %s | %s |\n" "$n" "$(gf "$(echo "$lop" | head -1)")" "$(gf "$(echo "$vec" | head -1)")" \
     "$(gf "$(echo "$want" | head -1)")" "$(gf "$many")"
 done

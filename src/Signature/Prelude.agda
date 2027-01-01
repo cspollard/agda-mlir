@@ -24,3 +24,4 @@ import Signature.Linalg.Theory       -- categorical equational theory of Linalg
 import Signature.Linalg.Theory.Sound -- soundness of Linalg theory in reference models
 import Signature.Raw                 -- raw MLIR escape-hatch signature
 import Signature.Real                -- float/math.* ops (sub, div, exp, log, erf, ...) and bit ops
+import Signature.Scan                -- stratified bounded scan n signature over Full (Σˢ)

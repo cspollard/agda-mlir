@@ -2,4 +2,5 @@ _build/
 build/
 *.agdai
 __pycache__/
+.venv/
 NEXT.md

@@ -27,12 +27,12 @@ fi
 # 1. Single-threaded C-ABI library
 eval "\"\$MLIR_OPT\" $B.mlir $LINALG_PIPELINE" | "$MLIR_TRANSLATE" --mlir-to-llvmir -o "$B.ll"
 test/cc_lib.sh "$B.ll" "$B.$EXT"
-python3 test/kernel.py --test "$B.$EXT" "$B.expected"
+"${PYTHON:-python3}" test/kernel.py --test "$B.$EXT" "$B.expected"
 
 # 2. Parallel OpenMP C-ABI library
 eval "\"\$MLIR_OPT\" $B.mlir $LINALG_PAR_PIPELINE" | "$MLIR_TRANSLATE" --mlir-to-llvmir -o "$B.par.ll"
 USE_OMP=1 test/cc_lib.sh "$B.par.ll" "$B.par.$EXT"
-python3 test/kernel.py --test "$B.par.$EXT" "$B.expected"
+"${PYTHON:-python3}" test/kernel.py --test "$B.par.$EXT" "$B.expected"
 
 # 3. Verify that parallel lowering actually emits OpenMP for a large kernel
 #    (n=256 > chunk target 64) and gives exact results via ctypes.
@@ -43,7 +43,7 @@ if [ "$OMP_CALLS" -lt 1 ]; then
   echo "FAIL: parallel matmul 256 emitted 0 OpenMP __kmpc_fork_call regions"; exit 1
 fi
 USE_OMP=1 test/cc_lib.sh "$B.mm256.par.ll" "$B.mm256.par.$EXT"
-python3 test/kernel.py --bench-matmul "$B.mm256.par.$EXT" 256 2
+"${PYTHON:-python3}" test/kernel.py --bench-matmul "$B.mm256.par.$EXT" 256 2
 echo "ok: parallel matmul 256 emitted $OMP_CALLS OpenMP fork region(s) and passed exact check"
 
 # 4. Phase 2 binary tensor I/O round-trip check

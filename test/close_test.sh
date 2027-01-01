@@ -20,7 +20,7 @@ Infinity -inf differ
 CASES
 ) || { echo "$out"; exit 1; }
 echo "$out"
-python3 - <<'PY'
+"${PYTHON:-python3}" - <<'PY'
 import sys
 sys.path.insert(0, "test")
 from io_close import same

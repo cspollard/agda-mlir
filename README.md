@@ -149,6 +149,7 @@ the 23 release series, not to a patch version.
 | `make mnist-train-cnn` | The same for the CNN |
 | `make bench` | Emitted matmul against NumPy |
 | `make test-kernel` | Standalone C-ABI kernels (`llvm.emit_c_interface`) compiled as shared libraries and invoked from Python via `ctypes` (single-core and OpenMP) |
+| `make test-scan` | Bounded differentiable `scan` (`scf.for` + `iter_args` + tape-based reverse AD) checked against the Agda Float oracle and central finite differences |
 | `make test-par` | `test-linalg` and `test-grad` lowered through the parallel OpenMP pipeline (`runtime/linalg-par.transform.mlir`) |
 | `make bench-par` | Single-threaded vs. parallel OpenMP matmul benchmark via standalone C-ABI `ctypes` |
 | `make test-gpu` | Upstream MLIR GPU lowering (`runtime/linalg-gpu.transform.mlir`) verifying NVVM PTX and ROCDL AMDGPU ISA generation |

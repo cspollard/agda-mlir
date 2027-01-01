@@ -17,8 +17,8 @@ mkdir -p $RAW
 for f in train-images-idx3-ubyte train-labels-idx1-ubyte t10k-images-idx3-ubyte t10k-labels-idx1-ubyte; do
   [ -f $RAW/$f.gz ] || curl -sSfL --max-time 300 -o $RAW/$f.gz $URL/$f.gz
 done
-[ -f $B/w1.csv ] || python3 -I test/mnist_train.py $RAW $B
-[ -f $B/cnn_k.csv ] || python3 -I test/mnist_train_cnn.py $RAW $B
+[ -f $B/w1.csv ] || "${PYTHON:-python3}" -I test/mnist_train.py $RAW $B
+[ -f $B/cnn_k.csv ] || "${PYTHON:-python3}" -I test/mnist_train_cnn.py $RAW $B
 for NET in mlp cnn; do
   case $NET in mlp) CMD=mnist; OUT=logits;; cnn) CMD=cnn-mnist; OUT=cnn_logits;; esac
   E=build/mnist_$NET
@@ -27,5 +27,5 @@ for NET in mlp cnn; do
   test/cc.sh $E.ll $E.exe
   rm -f $B/$OUT.csv
   /usr/bin/time -l ./$E.exe 2> $E.time
-  python3 -I test/mnist_check.py $NET $B $E.time
+  "${PYTHON:-python3}" -I test/mnist_check.py $NET $B $E.time
 done

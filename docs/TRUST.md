@@ -27,6 +27,7 @@ definition of what a program means.
 | The forward derivative is the true derivative, so the reverse derivative computes the true gradient | `AD.Full.Deriv` (`deriv`, `reverse-deriv`, `gradient¹`) |
 | The same for the MNIST training loss, assuming only that in each row of logits every entry stays below the maximum or equal to it | `NN.Loss.Deriv` (`loss-gradient`) |
 | All of the above for a loss at once: the SSA block generated for `grad` of the loss computes its true gradient | `AD.Full.EndToEnd` (`compiled-gradient`) |
+| The same for a loss over `Σˢ = Full ⊕ Scan` (including composed `loss ∘ scan` pipelines with multi-leaf carry and per-step inputs): the CSE'd SSA block generated for `AD.Scan.Lin.Emit.gradᵉ` computes its true gradient | `AD.Scan.EndToEnd` (`compiled-gradient`) |
 | For the two-layer MLP with that loss, which is what training differentiates: the block generated for `grad` computes the true gradient in inputs, targets and parameters, assuming no ReLU input is 0, and in each row of logits every entry stays below the maximum or equal to it | `NN.MLP.Deriv` (`mlp-gradient`; `mlp-grad`: `grad` succeeds) |
 | The same for the CNN with that loss, on images divided by 255, assuming no ReLU input is 0, and in each pooling window and row of logits every entry stays below the maximum or equal to it | `NN.CNN.Deriv` (`cnn-gradient`; `cnn-grad`: `grad` succeeds) |
 | The scalar assumptions below can be met (classically) | `Semantics.Model.Reals`, `Semantics.Model.Bishop` |
@@ -158,6 +159,7 @@ floats. Agreement is within a tolerance, on the programs tested.
 | `make test-random` | Random well-typed scalar programs, compiled, against the oracle |
 | `make test-linalg` | Tensor programs, compiled, against the oracle |
 | `make test-grad` | Gradients against finite differences (in the oracle), and compiled gradients against the oracle |
+| `make test-scan` | Composed `loss ∘ scan` with multi-leaf carry and per-step inputs, compiled via `scf.for`, against the oracle and central finite differences |
 | `make test-io` | Compiled effectful programs against the reference handler |
 | `make test-rng` | Generators and permutations against the oracle and NumPy |
 | `make mnist`, `make mnist-train*` | Inference and training against NumPy |

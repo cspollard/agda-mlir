@@ -11,18 +11,18 @@
 set -eu
 B=build/mnist
 D=$B/trained_cnn
-[ -f $B/trained/train_x.csv ] || python3 -I test/mnist_train_data.py $B/raw $B $B/trained
-[ -e $D/train_x.csv ] || python3 -I test/mnist_train_cnn_data.py $B/trained $D
+[ -f $B/trained/train_x.csv ] || "${PYTHON:-python3}" -I test/mnist_train_data.py $B/raw $B $B/trained
+[ -e $D/train_x.csv ] || "${PYTHON:-python3}" -I test/mnist_train_cnn_data.py $B/trained $D
 E=build/mnist_train_cnn
 build/agda-mlir-gen mnist-train-cnn > $E.mlir
 eval "\"\$MLIR_OPT\" $E.mlir $LINALG_PIPELINE" | "$MLIR_TRANSLATE" --mlir-to-llvmir -o $E.ll
 test/cc.sh $E.ll $E.exe
 rm -f $D/cnn_k.csv $D/init_*.csv
 /usr/bin/time -l ./$E.exe 2> $E.time
-python3 -I test/mnist_train_cnn_check.py $D 5 100 1 5 0 $E.time
+"${PYTHON:-python3}" -I test/mnist_train_cnn_check.py $D 5 100 1 5 0 $E.time
 I=build/mnist_trained_cnn
 build/agda-mlir-gen cnn-mnist-trained > $I.mlir
 eval "\"\$MLIR_OPT\" $I.mlir $LINALG_PIPELINE" | "$MLIR_TRANSLATE" --mlir-to-llvmir -o $I.ll
 test/cc.sh $I.ll $I.exe
 /usr/bin/time -l ./$I.exe 2> $I.time
-python3 -I test/mnist_check.py cnn $D $I.time
+"${PYTHON:-python3}" -I test/mnist_check.py cnn $D $I.time

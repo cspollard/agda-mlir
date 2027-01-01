@@ -48,4 +48,4 @@ iree-compile \
   build/iree_kernels.mlir \
   -o build/iree_kernels.vmfb
 
-python3 test/iree_check.py build/iree_kernels.vmfb build/iree_kernels.expected "$IREE_DEVICE" $CHECK_FLAGS
+"${PYTHON:-python3}" test/iree_check.py build/iree_kernels.vmfb build/iree_kernels.expected "$IREE_DEVICE" $CHECK_FLAGS

@@ -179,6 +179,10 @@ adds one should add an entry.
 - A window read's cotangent (`scatterᵃ`) is accumulated in the order of
   the emitted loops, not the order of the reference semantics' sum;
   float results differ in the last bits.
+- A bounded scan's reverse sweep (`Signature.Scan.scanRev`) accumulates
+  parameter cotangents backward from step `n - 1` down to `0`, matching
+  the emitted `scf.for` loop rather than forward summation order; float
+  results differ in the last bits.
 - Symbolic zeros: in `grad`, a zero cotangent is not propagated, so
   computations such as `0 · y` are skipped. They are 0 for finite `y`
   but NaN in IEEE for `y = ±∞` or NaN, so where IEEE gradients would be
@@ -492,7 +496,12 @@ Current state of the repository (all modules except `Driver.Main` are
   (`AD.Select`, `AD.Full.Lin.Emit`). Proved adjoint (`AD.Full.Lin.EmitCorrect`)
   and equal to `agda-reals`' `IsDerivative` up to CSE'd SSA blocks
   (`AD.Full.Deriv`, `AD.Full.EndToEnd`, `NN.Loss.Deriv`, `NN.MLP.Deriv`,
-  `NN.CNN.Deriv`).
+  `NN.CNN.Deriv`). Stratified bounded `scan n` (`Signature.Scan`,
+  `Σˢ = Full ⊕ Scan`) adds inline `scf.for` trajectory-tape forward and
+  reverse sweeps (`scan`, `scanRev`), with CHAD reverse AD (`AD.Scan.Lin.*`),
+  derivative soundness (`AD.Scan.Deriv`), end-to-end compiled-gradient
+  correctness (`AD.Scan.EndToEnd.compiled-gradient`), and oracle/finite-difference
+  testing (`make test-scan`).
 - **Models & UAT:** `NN.Layer`, `NN.MLP`, `NN.CNN`, `NN.Set`, `NN.Graph`,
   `NN.LayerNorm`, `NN.Attention`, `NN.Transformer`, `NN.Adam`, `NN.Loop`,
   `NN.Classify`, `NN.Random`. Universal approximation theorems live in the

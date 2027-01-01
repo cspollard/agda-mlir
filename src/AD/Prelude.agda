@@ -56,6 +56,18 @@ import AD.Linalg.Lin.Tangent  -- tangent map tan for linalg generators
 import AD.Linalg.Lin.Transpose -- transpose constructions for linalg linear generators
 import AD.Model               -- generic AD model specification (dot, T, Def)
 import AD.Model.Deriv         -- generic deriv & domain proofs over AD.Model
+import AD.Scan.Deriv          -- true gradient theorems (deriv, reverse-deriv, gradient¹) over Σˢ
+import AD.Scan.EndToEnd       -- end-to-end compiled gradient theorem over Σˢ
+import AD.Scan.Lin            -- linear fibre generators for Σˢ = Full ⊕ Scan
+import AD.Scan.Lin.Adjoint    -- transposes and adjΛ for scan linear generators
+import AD.Scan.Lin.Correct    -- T-rel correctness over Σˢ
+import AD.Scan.Lin.Domain     -- domain preservation (rev-adjoint-Def) over Σˢ
+import AD.Scan.Lin.Emit       -- Rᵉ and gradᵉ emission over Σˢ
+import AD.Scan.Lin.EmitCorrect -- rev-adjointᵉ over Σˢ
+import AD.Scan.Lin.Eval       -- linear evaluation over Σˢ
+import AD.Scan.Lin.EvalSem    -- semantic correctness of linear evaluation over Σˢ
+import AD.Scan.Lin.TapeVec    -- vector-space tape ops and dot-tape lemmas
+import AD.Scan.Semantics      -- AD specification (Tᴳ, Defᴳ, AD.Model M) for Σˢ
 import AD.Select              -- tangent/cotangent selection helpers for Rᵉ
 import AD.Share               -- sharing-aware AD helpers
 import AD.Tan                 -- tangent type (itself at float, 𝟘 at integer)

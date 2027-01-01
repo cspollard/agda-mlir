@@ -17,6 +17,7 @@ import Testing.Oracle       -- full-signature oracle semantics and memoisation
 import Testing.Perm         -- Feistel permutations and data-dependent gather tests
 import Testing.RNG          -- PRNG / Box-Muller / statistical smoke tests
 import Testing.Random       -- random well-typed scalar/arith program tests
+import Testing.Scan         -- bounded differentiable scan (scf.for + tape AD) tests
 import Testing.TensorIO     -- tensor CSV round-trip tests
 import Testing.Train        -- MLP training tests (SGD / AdamW on MNIST)
 import Testing.TrainCNN     -- CNN training tests on MNIST

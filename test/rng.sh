@@ -19,7 +19,7 @@ set +e
 code=$?
 set -e
 printf "rng: "
-python3 test/rng_compare.py $B.expected $B.stdout $B.stderr $code
+"${PYTHON:-python3}" test/rng_compare.py $B.expected $B.stdout $B.stderr $code
 
 S=build/rng-stats
 rm -rf $S; mkdir -p $S
@@ -28,7 +28,7 @@ eval "\"\$MLIR_OPT\" $S.mlir $LINALG_PIPELINE" | "$MLIR_TRANSLATE" --mlir-to-llv
 test/cc.sh $S.ll $S.exe
 ./$S.exe > /dev/null
 echo "rng-stats:"
-python3 test/rng_stats.py $S
+"${PYTHON:-python3}" test/rng_stats.py $S
 
 # 3. perm: Feistel permutations (NN.Random.permutation, permutationRow),
 #    foldInT, scalarT and the data-dependent gather (Testing.Perm):
@@ -46,8 +46,8 @@ set +e
 code=$?
 set -e
 printf "perm: "
-python3 test/rng_compare.py $P.expected $P.stdout $P.stderr $code
-python3 test/perm_check.py $P
+"${PYTHON:-python3}" test/rng_compare.py $P.expected $P.stdout $P.stderr $code
+"${PYTHON:-python3}" test/perm_check.py $P
 
 # 4. perm-big: the 60000-element permutations (240x250, 600x100; three
 #    keys and the MNIST epoch keys), too big for the oracle: bijections
@@ -59,6 +59,6 @@ build/agda-mlir-gen perm-big > $Q.mlir
 eval "\"\$MLIR_OPT\" $Q.mlir $LINALG_PIPELINE" | "$MLIR_TRANSLATE" --mlir-to-llvmir -o $Q.ll
 test/cc.sh $Q.ll $Q.exe
 ./$Q.exe > /dev/null
-python3 test/perm_check.py $Q
+"${PYTHON:-python3}" test/perm_check.py $Q
 echo "perm-big:"
-python3 test/perm_stats.py $Q
+"${PYTHON:-python3}" test/perm_stats.py $Q

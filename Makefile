@@ -16,12 +16,15 @@ CLANG          := $(LLVM_BIN)/clang
 LIBS := $(CURDIR)/build/libraries
 SUBLIBS := lib/agda-reals/agda-reals.agda-lib lib/agda-nn/agda-nn.agda-lib
 
+PYTHON ?= $(if $(wildcard $(CURDIR)/.venv/bin/python),$(CURDIR)/.venv/bin/python,python3)
+export PYTHON
+
 # Type-checking must fit in 4GB of heap; each module should check in
 # under a minute (see `make profile`).
 AGDA := agda --library-file=$(LIBS) +RTS -M4G -RTS
 # One Agda process per module: a single process checking the tree from
 # cold keeps every module's memory and can exceed the cap.
-CHECK := python3 scripts/check-each.py
+CHECK := $(PYTHON) scripts/check-each.py
 # The generated driver is capped too (baked into the executable).
 GHC_FLAGS := --ghc-flag=-with-rtsopts=-M4G
 
@@ -66,7 +69,7 @@ LINALG_PAR_PIPELINE := $(FUSE_PIPELINE) $(PAR_SCHEDULE_PIPELINE) \
   --convert-index-to-llvm --convert-func-to-llvm --convert-cf-to-llvm --convert-openmp-to-llvm --convert-ub-to-llvm \
   --reconcile-unrealized-casts
 
-.PHONY: docs-check test-harness check pins html htmlserve profile gen size-forward bench-forward test-forward hello poly raw test-random test-linalg test-io test-grad test-rng test-kernel test-par bench-par test-gpu test-iree mnist mnist-train mnist-train-adam mnist-train-cnn bench clean
+.PHONY: docs-check test-harness check pins html htmlserve profile gen size-forward bench-forward test-forward hello poly raw test-random test-linalg test-io test-grad test-rng test-kernel test-scan test-par bench-par test-gpu test-iree mnist mnist-train mnist-train-adam mnist-train-cnn bench clean
 .PRECIOUS: $(BUILD)/%.mlir $(BUILD)/%.ll
 
 check: $(LIBS)
@@ -80,7 +83,7 @@ pins:
 # The documents' links, module names and make targets, and the pins.
 # Seconds, no Agda; .githooks/pre-commit runs it.
 docs-check: pins
-	python3 -I test/docs_check.py
+	$(PYTHON) -I test/docs_check.py
 
 # Type-check with HTML output (build/html), then serve it locally.
 # Reuses interfaces from `check` and skips HTML regeneration when no
@@ -94,7 +97,7 @@ html: check
 	fi
 
 htmlserve: html
-	python3 -m http.server 8888 --directory $(HTML_DIR)
+	$(PYTHON) -m http.server 8888 --directory $(HTML_DIR)
 
 # Per-module type-checking times, from scratch.
 profile: $(LIBS)
@@ -124,7 +127,7 @@ hello poly raw: %: $(BUILD)/%.exe
 # The comparisons of the test scripts reject what they should.
 test-harness:
 	test/close_test.sh
-	python3 -I test/docs_check_test.py
+	$(PYTHON) -I test/docs_check_test.py
 
 # M2 exit test: random programs verify and agree with the oracle.
 N    ?= 200
@@ -214,6 +217,12 @@ test-kernel: $(GEN)
 	MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) \
 	LINALG_PIPELINE="$(LINALG_PIPELINE)" LINALG_PAR_PIPELINE="$(LINALG_PAR_PIPELINE)" \
 	test/kernel.sh
+
+# End-to-end test for pure differentiable bounded `scan n` (scf.for + tape-based AD).
+test-scan: $(GEN)
+	MLIR_OPT=$(MLIR_OPT) MLIR_TRANSLATE=$(MLIR_TRANSLATE) CLANG=$(CLANG) \
+	LINALG_PIPELINE="$(LINALG_PIPELINE)" \
+	test/scan.sh
 
 # Phase 1: run test-linalg and test-grad through the parallel OpenMP pipeline.
 test-par: $(GEN)
