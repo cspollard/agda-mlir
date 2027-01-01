@@ -23,8 +23,8 @@ of each change, with its measurements, is in PLAN.md §4
    with symbolic zeros instead.
 4. **Single-threaded unless it pays.** At MNIST sizes, threads lose:
    NumPy's threaded run is about 10× slower than its single-threaded
-   one. Multithreading is planned only above a size threshold, and only
-   over parallel loops (PLAN.md §4, next steps).
+   one. Multithreading is applied only above a size threshold, and only
+   over parallel loops (`runtime/linalg-par.transform.mlir`; PLAN.md §3).
 5. **Every speed-up is measured on the real workload** (MNIST training
    or inference), and on a standalone case when it targets one op.
 
@@ -122,8 +122,7 @@ vectoriser.
    PLAN.md.
 
 A contraction in a layout no rule lists stays as scalar loops. That
-is correct, just slow. Coverage checking is a next step (PLAN.md §4,
-item 6).
+is correct, just slow. Coverage checking is a next step (PLAN.md §4.2).
 
 ## Runtime and data
 
@@ -171,8 +170,7 @@ C), ms per call against the primal: elementwise 2.89 / 1.31 (2.21×), matmul
 10.64 / 3.31 (3.22×), row max 0.46 / 0.15 (3.01×), softmax 1.98 / 1.14
 (1.74×), MLP logits 16.73 / 5.09 (3.29×). These ratios are higher than on
 2026-12-19 (1.6× to 2.7×) although every time is lower: the primals sped up
-more than the derivatives (PLAN.md §4). All three variants, as measured
-then, are in ADPlan.md §7, "Closing Stage 2".
+more than the derivatives.
 
 For comparison (measured 2026-12-13, not repeated since), NumPy (OpenBLAS)
 runs the MLP training loop in 1.5 s of
@@ -181,5 +179,4 @@ compute on one thread and 16 s with its default threads. The CNN's
 training runs' memory is the training set, kept in memory (shuffled
 batches need random access).
 
-Where CNN training time goes and what comes next is in PLAN.md §4
-("Next, in order").
+Where CNN training time goes and what comes next is in PLAN.md §3 and §4.2.

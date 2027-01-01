@@ -2,8 +2,8 @@
 
 Read [docs/STYLE.md](docs/STYLE.md) before changing anything; its rules are binding. Read
 [docs/PERFORMANCE.md](docs/PERFORMANCE.md) before touching the pipeline, the schedule or the
-runtime. [README.md](README.md) lists the make targets; [PLAN.md](PLAN.md) holds the design,
-the work log, and the IEEE deviation list (§1.8).
+runtime. [README.md](README.md) lists the make targets; [PLAN.md](PLAN.md) holds the
+consolidated architecture, roadmap, and IEEE deviation list (§1.8).
 
 Key rules (details in STYLE.md):
 - No `with` clauses, no `rewrite`, no instance arguments, no postulates.

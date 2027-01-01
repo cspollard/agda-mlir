@@ -2,7 +2,7 @@
 
 Code: [`src/Syntax/Lin/Simplify.agda`](../src/Syntax/Lin/Simplify.agda)
 (the rules and `≈ˡ` proofs), [`src/Syntax/Lin/Model.agda`](../src/Syntax/Lin/Model.agda)
-(`Sem.AdjointS`: the semantic proofs). Background: ADPlan.md, Stage 3b.3–3b.4.
+(`Sem.AdjointS`: the semantic proofs).
 
 ## 1. What it is for
 
@@ -123,7 +123,7 @@ without these rules a zero add stays next to every reduction.
 |---|---|
 | `⟨ a , b ⟩ ∘ g = ⟨ a ∘ g , b ∘ g ⟩` for a big `g` | Copies `g`; exponential along a chain. Only a cheap `g` (rule I′) or a pairing with a zero component (rule I) is pushed in. |
 | `(f ∘ h) ∘ g = f ∘ (h ∘ g)`, simplifying `h ∘ g` first | Not sound: `f` would be applied to a vector that is only pairing-equal. The opposite direction is rule R. |
-| A pairing against a composite operand that is not a composition of simplifiable pieces | Left alone. What is left is one `x + 0` per weight update and a materialised broadcast, which is a matter for the emitter, not for these rules (ADPlan.md, 3b.4). |
+| A pairing against a composite operand that is not a composition of simplifiable pieces | Left alone. What is left is one `x + 0` per weight update and a materialised broadcast, which is a matter for the emitter, not for these rules. |
 | Normalising `x + x`, `0 ∘ f` hidden under `≈ˡ` | Only the literal `0ˡ` is recognised. |
 
 ## 5. Soundness: how to read the proofs
@@ -184,6 +184,5 @@ and for `x = −0` (IEEE gives `+0`). Recorded in PLAN.md §1.8 (symbolic zeros)
 4. If it can fire on a scalar body, extend `AD.Body.Lin.ScalarS` (`ok-*`).
 5. A wrong version of the rule must fail to type-check. Mutation-test it:
    break the right-hand side, check `Simplify.agda`, restore.
-6. Measure: `make size-forward` (its gradient column is `grad`, so `Rᵉ`, the
-   only one; `Rᵒ`'s counts are in ADPlan.md, 3b.4), then `make test-grad`, `make mnist-train` (97.51%) and
+6. Measure: `make size-forward` (its gradient column is `grad`), then `make test-grad`, `make mnist-train` (97.51%) and
    `make mnist-train-cnn` (97.43%).

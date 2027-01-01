@@ -26,8 +26,7 @@ expands it.
     with a new linear generator and its transpose if no existing one
     fits; and the matching cases of the proofs about them (`Link` or
     `Correct`: `T` is the linear part; `Adjoint`; `Eval`/`EvalSem`;
-    `Domain`).  The type checker lists the missing cases; ADPlan.md §3a
-    maps the modules.  A linear generator with no primal counterpart
+    `Domain`).  The type checker lists the missing cases.  A linear generator with no primal counterpart
     makes `ev`, and so `grad`, report "no derivative" (`nothing`);
   - its case in the derivative theorems: for a scalar primitive, a
     lemma from agda-reals' `IsDerivative` rules in

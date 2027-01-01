@@ -1,6 +1,6 @@
-# Spike: forward mode through Σ_Body L (ADPlan.md, Stage 0)
+# Spike: forward mode through Σ_Body L
 
-Scratch Agda for ADPlan.md Stage 0 (results in §7 there).  Not part of
+Historical scratch Agda for the initial CHAD linear-fibre spike.  Not part of
 the build (outside `src/`, not in `Everything`); module names are
 top-level, so check from the repository root with
 

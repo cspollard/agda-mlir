@@ -18,7 +18,7 @@ through MLIR.
   training loss (`NN.MLP.Deriv`, `NN.CNN.Deriv`; what they assume is in
   [docs/TRUST.md](docs/TRUST.md)).
   The gradient theorems are about `grad` as emitted
-  (`Rᵉ`, the transposed forward mode; [ADPlan.md](ADPlan.md) §0).
+  (`Rᵉ`, the transposed forward mode; [PLAN.md](PLAN.md) §1.2).
 - **Proofs are over abstract scalars** (agda-reals' ordered Heyting
   fields), never Agda floats. Emitted code is correct only up to
   floating-point effects, and every known deviation is listed in
@@ -39,7 +39,7 @@ through MLIR.
   checked against NumPy (competitive with single-threaded NumPy/OpenBLAS),
   plus standalone C-ABI kernels callable from Python `ctypes`, multi-core
   OpenMP CPU lowering, upstream MLIR GPU lowering (NVVM PTX & ROCDL AMDGPU),
-  and IREE backend integration ([ExpandPlan.md](ExpandPlan.md)).
+  and IREE backend integration ([PLAN.md](PLAN.md) §5).
 
 ## What a program looks like
 
@@ -87,14 +87,9 @@ program = compileᴾ do
 | [docs/STYLE.md](docs/STYLE.md) | Agda style rules, resource limits, proof conventions, the pre-commit checklist |
 | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | How to measure, how the pipeline and schedule work, how to add a schedule rule, current numbers |
 | [docs/SIMPLIFY.md](docs/SIMPLIFY.md) | The simplifying dagger `_ᵀˢ`: every rewrite and fusion rule, what is deliberately not a rule, and how the proofs line up |
-| [PLAN.md](PLAN.md) | Design (§1), milestones (§2), risks (§3), detailed work log and next steps (§4, including the authoring-ergonomics plan and an assessment of the project's reach, "Reach and impact"), status and module-by-module reference (§5) |
-| [ADPlan.md](ADPlan.md) | The plan for automatic differentiation as CHAD-style functors (forward `D⃗`, reverse `D⃖`) over a linear fibre language: design, stages 0–6, results and log (§7). §0 gives the current state (the restructure is finished, 2026-12-19) and the parked items with their triggers |
-| [DesignRoadmap.md](DesignRoadmap.md) | Review of the architecture, open design questions, the literature notes and spikes behind ADPlan.md |
-| [ExpandPlan.md](ExpandPlan.md) | Expansion roadmap for parallel CPU/GPU lowering, standalone C-ABI kernels, expanded `math.*` / structural / `scatterAdd` primitives, `parFor`, and scientific/statistical domains (Phases 1–3 complete) |
+| [PLAN.md](PLAN.md) | Consolidated architecture (§1, including IEEE 754 deviations §1.8), categorical semantics & verification gaps (§2), lowering control & performance roadmap (§3), active unfinished work, factorization & parked items (§4), and current status (§5) |
 | [UAT.md](https://github.com/cspollard/agda-nn/blob/main/UAT.md) (in agda-nn) | Universal approximation theorems (MLPs, general activations, deep sets, graph networks, transformers): status and open items (§0), conventions, hierarchy, statements, phases as built and literature |
-| [Factorization.md](Factorization.md) | Which parts of the project could be separate libraries |
 | [UPSTREAM.md](https://github.com/cspollard/agda-nn/blob/main/UPSTREAM.md) (in agda-nn) | The ledger of lemmas staged for agda-reals (`Upstream.*`), proposals, and lemmas dropped because agda-reals has them |
-| PLAN.md §1.8 | Every place where emitted code deviates from IEEE 754 or from what the proofs say. Must be kept current |
 
 ## Requirements
 
@@ -142,7 +137,7 @@ the 23 release series, not to a patch version.
 | `make test-harness` | The comparisons of the test scripts reject `NaN`, mismatched infinities and non-numbers, and `docs-check` rejects what it is there to find |
 | `make test-random [N=… SEED=…]` | Random well-typed programs: verify and agree with the oracle |
 | `make test-linalg` | Tensor programs (`linalg.generic`) agree with the oracle, including the activation functions of `Surface.Derived` at ±5 and ±100, and the set, graph, layer-norm, attention and transformer-block models; the schedule leaves window scatters alone |
-| `make test-grad` | Reverse-mode gradients (including layer norm, attention and a transformer block) agree with finite differences and, emitted, with the oracle (`grad` is the emission of the transposed forward mode, `AD.Full.Lin.Emit`; the earlier hand-written reverse mode `Rᵒ` was deleted 2026-12-19; it was about 6–7% faster on training: ADPlan.md Stage 3b) |
+| `make test-grad` | Reverse-mode gradients (including layer norm, attention and a transformer block) agree with finite differences and, emitted, with the oracle (`grad` is the emission of the transposed forward mode, `AD.Full.Lin.Emit`) |
 | `make size-forward` | Op counts of forward-mode AD (`D f`) against the primal and the reverse mode, before and after fusion |
 | `make test-forward` | Forward-mode derivatives agree with finite differences and, emitted, with the oracle |
 | `make bench-forward` | Run time of `D f` against the primal on larger programs (matmul, MLP, softmax), for three compilations of the rules |
@@ -172,7 +167,7 @@ Before every commit the full checklist in
 | `src/Semantics/` | The reference semantics, the float oracle (`Float`), lawful scalars (`Lawful`), I/O |
 | `src/Codegen/` | SSA blocks, the `emit` functor, its correctness, and MLIR printing |
 | `src/Linear/` | Shapes, sums, Lin R, index and affine maps, einsum and its adjoints |
-| `src/AD/` | The default reverse mode `grad` is the emission of the transposed forward mode (`Lin/`, `Full/Lin/Emit`, `Select`; ADPlan.md), specified against `Model` and the `*/Semantics` modules and proved adjoint to the tangent map in `Full/Lin/EmitCorrect`. The proofs that the tangents are true derivatives and that `grad` computes the true gradient (`*/Deriv`, `Model/Deriv`; generic linear lemmas in `Linear.Deriv`); the forward-mode bundle functor (`Forward`). The earlier hand-written reverse mode was deleted on 2026-12-19 (ADPlan.md 3b.5) |
+| `src/AD/` | The default reverse mode `grad` is the emission of the transposed forward mode (`Lin/`, `Full/Lin/Emit`, `Select`), specified against `Model` and the `*/Semantics` modules and proved adjoint to the tangent map in `Full/Lin/EmitCorrect`. The proofs that the tangents are true derivatives and that `grad` computes the true gradient (`*/Deriv`, `Model/Deriv`; generic linear lemmas in `Linear.Deriv`); the forward-mode bundle functor (`Forward`) |
 | `src/NN/` | Layers (`Layer`), MLP, CNN, deep sets (`Set`, `Aggregate`, `Stack`), message passing (`Graph`), attention and transformer blocks (`Attention`, `LayerNorm`, `Transformer`), softmax, argmax, losses, optimisers (`Train`), the training loop (`Loop`), inference (`Classify`), random numbers |
 | `src/Surface/` | Surface syntax for tensor programs (`Linalg`, and `Full` over the whole signature) |
 | `src/UAT/Link/` | Universal approximation for the compiled networks: the `NN` models (MLPs, deep stacks, sets, graphs, transformers) compute the abstract networks of agda-nn, so its theorems hold for them. The rest of `UAT.*` is in agda-nn |
