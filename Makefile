@@ -83,10 +83,15 @@ docs-check: pins
 	python3 -I test/docs_check.py
 
 # Type-check with HTML output (build/html), then serve it locally.
+# Reuses interfaces from `check` and skips HTML regeneration when no
+# .agda source is newer than $(HTML_DIR)/.stamp.
 HTML_DIR := $(BUILD)/html
 html: check
-	$(AGDA) --html --html-dir=$(HTML_DIR) src/AgdaMLIR/Everything.agda
-	$(AGDA) --html --html-dir=$(HTML_DIR) src/AgdaMLIR/Models.agda
+	@if [ ! -f $(HTML_DIR)/.stamp ] || [ -n "$$(find src lib/agda-nn/src -name '*.agda' -newer $(HTML_DIR)/.stamp 2>/dev/null)" ]; then \
+	  $(AGDA) --html --html-dir=$(HTML_DIR) src/AgdaMLIR/Everything.agda && \
+	  $(AGDA) --html --html-dir=$(HTML_DIR) src/AgdaMLIR/Models.agda && \
+	  touch $(HTML_DIR)/.stamp; \
+	fi
 
 htmlserve: html
 	python3 -m http.server 8888 --directory $(HTML_DIR)
